@@ -1,3 +1,4 @@
+
 /*
  * Cryogenic Launcher - Discord Rich Presence.
  * Based on the Discord Social SDK RPC approach used by Aerix Launcher
@@ -18,7 +19,6 @@ import android.content.Intent
 import android.content.ServiceConnection
 import android.os.Handler
 import android.os.IBinder
-import android.os.Looper
 import android.os.SystemClock
 import com.discord.socialsdk.rpc.IDiscordRpcCallback
 import com.discord.socialsdk.rpc.IDiscordRpcConnection
@@ -39,9 +39,6 @@ object CryoDiscordPresence {
     private const val LARGE_IMAGE_KEY = "cryogenic"
     private const val LARGE_IMAGE_ASSET_ID = 1569439131594002493L
     private const val LARGE_IMAGE_TEXT = "Cryogenic Launcher"
-    /** Botão do status: leva às versões do Launcher no GitHub. */
-    private const val DOWNLOAD_LABEL = "Baixar"
-    private const val DOWNLOAD_URL = "https://github.com/RussoViller/Cryogenic-Launcher/releases"
     private const val MIN_SEND_INTERVAL_MS = 4_500L
     private const val RATE_LIMIT_BACKOFF_MS = 20_000L
     private const val MAX_TRACKED_FRAMES = 16
@@ -76,6 +73,7 @@ object CryoDiscordPresence {
             .apply { start() }
             .looper
     )
+
     private var appContext: Context? = null
     private var service: IDiscordRpcService? = null
     private var serviceBinder: IBinder? = null
@@ -84,14 +82,14 @@ object CryoDiscordPresence {
     private var bound = false
     private var ready = false
     private var wanted = false
+
     private enum class ImageMode { ASSET_URL, ASSET_ID, ASSET_KEY, NONE }
 
     private class SentFrame(
         val appId: Long,
         val imageMode: ImageMode,
         val frame: String,
-        val serverIcon: Boolean = false,
-        val button: Boolean = false
+        val serverIcon: Boolean = false
     )
 
     private var imageMode = ImageMode.ASSET_URL
@@ -111,10 +109,9 @@ object CryoDiscordPresence {
 
     /** Endereço público do servidor em que a pessoa está (ícone grande no Discord), ou null. */
     private var serverAddress: String? = null
+
     /** O Discord recusou a imagem do servidor: volta a usar só a imagem do Launcher. */
     private var serverIconRejected = false
-    /** O Discord recusou o botão "Baixar" nesta conexão: manda sem ele. */
-    private var buttonsRejected = false
 
     /** Música que está tocando no player do Launcher (null = nada tocando). */
     private var listening: String? = null
@@ -139,7 +136,8 @@ object CryoDiscordPresence {
         }
     }
 
-    private fun showMusic(): Boolean = runCatching { AllSettings.cryoDiscordShowMusic.getValue() }.getOrDefault(true)
+    private fun showMusic(): Boolean =
+        runCatching { AllSettings.cryoDiscordShowMusic.getValue() }.getOrDefault(true)
 
     private fun listeningText(): String? {
         val song = listening ?: return null
@@ -148,14 +146,16 @@ object CryoDiscordPresence {
         return ctx.getString(com.russoviller.cryogenic.R.string.cryo_discord_listening, song)
     }
 
-    private fun serverIconUrl(address: String) = "https://api.mcsrvstat.us/icon/$address"
+    private fun serverIconUrl(address: String) =
+        "https://api.mcsrvstat.us/icon/$address"
 
     private val resendDelays = longArrayOf(6000L)
 
     private fun logI(msg: String) = Logger.info(TAG, msg)
     private fun logW(msg: String, t: Throwable? = null) = Logger.warning(TAG, msg, t)
 
-    private fun largeImageUrl(appId: Long) = "https://cdn.discordapp.com/app-assets/$appId/$LARGE_IMAGE_ASSET_ID.png?size=1024"
+    private fun largeImageUrl(appId: Long) =
+        "https://cdn.discordapp.com/app-assets/$appId/$LARGE_IMAGE_ASSET_ID.png?size=1024"
 
     private fun publishStatus(status: Status, message: String? = null) {
         _status.value = Snapshot(status, connectedAppId, message)
@@ -234,12 +234,13 @@ object CryoDiscordPresence {
     }
 
     private val resendRunnable = Runnable { if (ready) sendActivity() }
-
     private val flushRunnable = Runnable { if (ready) sendActivity() }
 
-    fun isDiscordInstalled(context: Context): Boolean = resolveService(context.applicationContext) != null
+    fun isDiscordInstalled(context: Context): Boolean =
+        resolveService(context.applicationContext) != null
 
-    private fun enabled(): Boolean = runCatching { AllSettings.cryoDiscordPresence.getValue() }.getOrDefault(false)
+    private fun enabled(): Boolean =
+        runCatching { AllSettings.cryoDiscordPresence.getValue() }.getOrDefault(false)
 
     private fun customAppId(): Long? =
         runCatching { AllSettings.cryoDiscordAppId.getValue() }.getOrDefault("")
@@ -257,7 +258,8 @@ object CryoDiscordPresence {
         return candidates.firstOrNull { it !in rejectedIds }
     }
 
-    private fun usingMinecraftId(id: Long) = id == MINECRAFT_PRIMARY_APP_ID || id == MINECRAFT_LEGACY_APP_ID
+    private fun usingMinecraftId(id: Long) =
+        id == MINECRAFT_PRIMARY_APP_ID || id == MINECRAFT_LEGACY_APP_ID
 
     private fun resolveService(context: Context): Intent? {
         val pm = context.packageManager
@@ -266,7 +268,9 @@ object CryoDiscordPresence {
             val found = runCatching { pm.queryIntentServices(intent, 0) }.getOrNull()
             if (!found.isNullOrEmpty()) {
                 val info = found.first().serviceInfo
-                return Intent(ACTION).setComponent(ComponentName(info.packageName, info.name))
+                return Intent(ACTION).setComponent(
+                    ComponentName(info.packageName, info.name)
+                )
             }
         }
         return null
@@ -284,12 +288,14 @@ object CryoDiscordPresence {
             return
         }
         if (bound) return
+
         val intent = resolveService(app)
         if (intent == null) {
             logI("Discord app with RPC service not found")
             publishStatus(Status.NOT_INSTALLED)
             return
         }
+
         publishStatus(Status.CONNECTING)
         bound = try {
             app.bindService(intent, serviceConnection, Context.BIND_AUTO_CREATE)
@@ -309,15 +315,19 @@ object CryoDiscordPresence {
         if (!wanted || !enabled()) return
         val rpc = service ?: return
         val desired = desiredAppId()
+
         if (desired == null) {
             publishStatus(Status.ERROR, "Discord rejected every application ID")
             return
         }
+
         if (connection != null && connectedAppId == desired) {
             if (ready) sendActivity()
             return
         }
+
         if (connection != null) dropConnection()
+
         val conn = try {
             rpc.connect(desired, RPC_VERSION, callback)
         } catch (e: Exception) {
@@ -325,12 +335,14 @@ object CryoDiscordPresence {
             publishStatus(Status.ERROR, e.message ?: e.javaClass.simpleName)
             null
         }
+
         if (conn == null) {
             logW("Discord refused RPC connection for $desired")
             rejectedIds.add(desired)
             if (desiredAppId() != null) connectDesired() else scheduleRetry()
             return
         }
+
         connection = conn
         connectedAppId = desired
         ready = false
@@ -343,6 +355,7 @@ object CryoDiscordPresence {
         val json = runCatching { JSONObject(frame) }.getOrNull()
         val evt = json?.optString("evt").orEmpty()
         val cmd = json?.optString("cmd").orEmpty()
+
         when {
             evt == "READY" || (json == null && frame.contains("\"READY\"")) -> {
                 main.removeCallbacks(readyTimeout)
@@ -354,7 +367,10 @@ object CryoDiscordPresence {
                 sendActivity()
                 scheduleResends()
             }
-            evt == "ERROR" || (json == null && frame.contains("\"ERROR\"")) -> handleError(json, cmd, frame)
+
+            evt == "ERROR" || (json == null && frame.contains("\"ERROR\"")) ->
+                handleError(json, cmd, frame)
+
             cmd == "SET_ACTIVITY" -> {
                 val nonce = json?.optString("nonce").orEmpty()
                 val sent = sentFrames.remove(nonce)
@@ -368,17 +384,24 @@ object CryoDiscordPresence {
     private fun handleError(json: JSONObject?, cmd: String, frame: String) {
         val data = json?.optJSONObject("data")
         val code = data?.optInt("code", -1) ?: -1
-        val message = data?.optString("message")?.takeIf { it.isNotBlank() } ?: frame.take(160)
+        val message = data?.optString("message")?.takeIf { it.isNotBlank() }
+            ?: frame.take(160)
         val nonce = json?.optString("nonce").orEmpty()
         val sent = sentFrames.remove(nonce)
+
         logW("Discord RPC ERROR for cmd=$cmd app=$connectedAppId code=$code message=$message")
         logW("Discord RPC ERROR frame: $frame")
-        if (sent != null) logW("Rejected frame (image=${sent.imageMode}, app=${sent.appId}): ${sent.frame}")
+        if (sent != null) {
+            logW("Rejected frame (image=${sent.imageMode}, app=${sent.appId}): ${sent.frame}")
+        }
+
         if (cmd != "SET_ACTIVITY") {
             publishStatus(Status.ERROR, message)
             return
         }
+
         val lower = message.lowercase()
+
         when {
             "rate" in lower || "limit" in lower || "too many" in lower -> {
                 logW("SET_ACTIVITY rate limited, retrying in ${RATE_LIMIT_BACKOFF_MS}ms with the same image")
@@ -386,33 +409,33 @@ object CryoDiscordPresence {
                 main.removeCallbacks(flushRunnable)
                 main.postDelayed(flushRunnable, RATE_LIMIT_BACKOFF_MS)
             }
-            sent != null && sent.button && "button" in lower -> {
-                logW("Discord rejected the download button; sending without it")
-                buttonsRejected = true
-                sendActivity()
-            }
+
             sent != null && sent.serverIcon && isImageError(lower) -> {
                 logW("Discord rejected the server icon; using the launcher image only")
                 serverIconRejected = true
                 sendActivity()
             }
+
             sent != null && sent.imageMode != ImageMode.NONE && isImageError(lower) -> {
                 val next = when (sent.imageMode) {
                     ImageMode.ASSET_URL -> ImageMode.ASSET_ID
                     ImageMode.ASSET_ID -> ImageMode.ASSET_KEY
                     else -> ImageMode.NONE
                 }
+
                 logW("Discord rejected image mode ${sent.imageMode}; switching to $next")
                 if (next.ordinal > imageMode.ordinal) imageMode = next
                 if (next == ImageMode.NONE) publishStatus(Status.ERROR, message)
                 sendActivity()
             }
+
             else -> publishStatus(Status.ERROR, message)
         }
     }
 
     private fun isImageError(lower: String): Boolean =
-        listOf("asset", "image", "large", "small", "url", "media", "external").any { it in lower }
+        listOf("asset", "image", "large", "small", "url", "media", "external")
+            .any { it in lower }
 
     private fun handleClose(code: Int, message: String?) {
         val closed = connectedAppId
@@ -421,14 +444,21 @@ object CryoDiscordPresence {
         ready = false
         connection = null
         connectedAppId = 0L
+
         if (!wanted || closed == 0L) return
-        val invalidId = code == CLOSE_INVALID_CLIENT_ID || message?.contains("client", ignoreCase = true) == true
+
+        val invalidId = code == CLOSE_INVALID_CLIENT_ID ||
+            message?.contains("client", ignoreCase = true) == true
+
         if (invalidId) {
             rejectedIds.add(closed)
             publishStatus(Status.ERROR, "Invalid application ID $closed ($code)")
             connectDesired()
         } else if (code != CLOSE_NORMAL) {
-            publishStatus(Status.ERROR, "Discord closed the connection ($code ${message.orEmpty()})".trim())
+            publishStatus(
+                Status.ERROR,
+                "Discord closed the connection ($code ${message.orEmpty()})".trim()
+            )
             scheduleRetry()
         }
     }
@@ -441,6 +471,7 @@ object CryoDiscordPresence {
         connection = null
         connectedAppId = 0L
         ready = false
+
         if (wanted) {
             publishStatus(Status.ERROR, reason)
             unbind()
@@ -451,7 +482,8 @@ object CryoDiscordPresence {
     private fun scheduleRetry() {
         if (!wanted) return
         main.removeCallbacks(retryRunnable)
-        val delay = (2000L shl retryCount.coerceAtMost(5)).coerceAtMost(MAX_BACKOFF_MS)
+        val delay = (2000L shl retryCount.coerceAtMost(5))
+            .coerceAtMost(MAX_BACKOFF_MS)
         retryCount++
         main.postDelayed(retryRunnable, delay)
     }
@@ -469,6 +501,7 @@ object CryoDiscordPresence {
     fun inLauncher(context: Context, launcherDetails: String, section: String) {
         lastLauncherSection = section
         val app = context.applicationContext
+
         main.post {
             appContext = app
             handingOff = false
@@ -477,8 +510,11 @@ object CryoDiscordPresence {
             serverAddress = null
             details = launcherDetails
             state = section
+
             if (startedAt == 0L) startedAt = System.currentTimeMillis()
+
             attach(app)
+
             if (ready) {
                 sendActivity()
                 scheduleResends()
@@ -488,6 +524,7 @@ object CryoDiscordPresence {
 
     fun playing(context: Context, playingDetails: String, playingState: String) {
         val app = context.applicationContext
+
         main.post {
             appContext = app
             wanted = true
@@ -496,7 +533,9 @@ object CryoDiscordPresence {
             details = playingDetails
             state = playingState
             startedAt = System.currentTimeMillis()
+
             attach(app)
+
             if (ready) {
                 sendActivity()
                 scheduleResends()
@@ -507,15 +546,20 @@ object CryoDiscordPresence {
     /** Troca só a linha de baixo do status (ex.: servidor em que está jogando), mantendo o resto. */
     fun updatePlayingState(playingState: String, serverIconAddress: String? = null) {
         main.post {
-            if (!inGame || (state == playingState && serverAddress == serverIconAddress)) return@post
+            if (!inGame ||
+                (state == playingState && serverAddress == serverIconAddress)
+            ) return@post
+
             state = playingState
             serverAddress = serverIconAddress
+
             if (ready) sendActivity()
         }
     }
 
     fun handoffToGame() {
         handingOff = true
+
         main.post {
             wanted = false
             main.removeCallbacks(resendRunnable)
@@ -535,6 +579,7 @@ object CryoDiscordPresence {
             main.removeCallbacks(resendRunnable)
             main.removeCallbacks(retryRunnable)
             main.removeCallbacks(readyTimeout)
+
             val target = connection
             if (target != null && ready) {
                 runCatching { target.sendFrame(clearFrame()) }
@@ -542,6 +587,7 @@ object CryoDiscordPresence {
             } else {
                 detach()
             }
+
             startedAt = 0L
             publishStatus(Status.DISABLED)
         }
@@ -549,20 +595,27 @@ object CryoDiscordPresence {
 
     fun reconnect(context: Context) {
         val app = context.applicationContext
+
         main.post {
             rejectedIds.clear()
             retryCount = 0
             readyAttempts = 0
             imageMode = ImageMode.ASSET_URL
             serverIconRejected = false
-            buttonsRejected = false
             sentFrames.clear()
+
             detach()
             wanted = true
+
             if (details.isBlank()) {
-                details = app.getString(com.russoviller.cryogenic.R.string.cryo_discord_in_launcher)
-                state = app.getString(com.russoviller.cryogenic.R.string.cryo_discord_state_menu)
+                details = app.getString(
+                    com.russoviller.cryogenic.R.string.cryo_discord_in_launcher
+                )
+                state = app.getString(
+                    com.russoviller.cryogenic.R.string.cryo_discord_state_menu
+                )
             }
+
             if (startedAt == 0L) startedAt = System.currentTimeMillis()
             attach(app)
         }
@@ -576,10 +629,16 @@ object CryoDiscordPresence {
     fun settingsChanged(context: Context) {
         if (enabled()) {
             val app = context.applicationContext
+
             main.post {
-                details = app.getString(com.russoviller.cryogenic.R.string.cryo_discord_in_launcher)
-                state = app.getString(com.russoviller.cryogenic.R.string.cryo_discord_state_menu)
+                details = app.getString(
+                    com.russoviller.cryogenic.R.string.cryo_discord_in_launcher
+                )
+                state = app.getString(
+                    com.russoviller.cryogenic.R.string.cryo_discord_state_menu
+                )
             }
+
             reconnect(app)
         } else {
             stop()
@@ -624,58 +683,70 @@ object CryoDiscordPresence {
     private fun sendActivity() {
         val target = connection ?: return
         if (!ready || !wanted || !enabled()) return
+
         val now = SystemClock.elapsedRealtime()
         val wait = lastSentAt + MIN_SEND_INTERVAL_MS - now
+
         if (lastSentAt != 0L && wait > 0) {
             main.removeCallbacks(flushRunnable)
             main.postDelayed(flushRunnable, wait)
             return
         }
+
         main.removeCallbacks(flushRunnable)
+
         val appId = connectedAppId
         val usingMinecraft = usingMinecraftId(appId)
+
         val mode = when {
             usingMinecraft -> ImageMode.NONE
-            appId != CRYOGENIC_APP_ID && imageMode != ImageMode.NONE -> ImageMode.ASSET_URL
+            appId != CRYOGENIC_APP_ID && imageMode != ImageMode.NONE ->
+                ImageMode.ASSET_URL
             else -> imageMode
         }
+
         val activity = JSONObject()
             .put("name", if (usingMinecraft) "Minecraft" else "Cryogenic Launcher")
             .put("type", 0)
             .put("details", fit(details, "Cryogenic Launcher"))
+
         //No jogo, a segunda linha só existe quando há um servidor/mundo (ou música) para mostrar.
         //O Discord só tem duas linhas de texto: a música divide a segunda com o que já estava lá.
         val music = listeningText()
         val base = state.trim()
+
         val second = when {
             music == null -> base
             base.isEmpty() -> music
             else -> "$base · $music"
         }
+
         if (!inGame || second.isNotBlank()) {
-            activity.put("state", fit(second, if (inGame) "Minecraft" else "Launcher"))
+            activity.put(
+                "state",
+                fit(second, if (inGame) "Minecraft" else "Launcher")
+            )
         }
+
         activity
             .put("timestamps", JSONObject().put("start", startedAt.coerceAtLeast(1L)))
             .put("instance", false)
-        //botão à direita do status, para quem vê o perfil baixar o Launcher
-        val withButton = !buttonsRejected
-        if (withButton) {
-            activity.put(
-                "buttons",
-                org.json.JSONArray().put(JSONObject().put("label", DOWNLOAD_LABEL).put("url", DOWNLOAD_URL))
-            )
-        }
+
         val launcherImage = when (mode) {
             ImageMode.ASSET_KEY -> LARGE_IMAGE_KEY
             ImageMode.ASSET_ID -> LARGE_IMAGE_ASSET_ID.toString()
             ImageMode.ASSET_URL -> largeImageUrl(CRYOGENIC_APP_ID)
             ImageMode.NONE -> null
         }
+
         //Em um servidor: ícone do servidor grande e a imagem do Launcher pequena no canto
-        val server = serverAddress?.takeIf { inGame && !serverIconRejected && launcherImage != null }
+        val server = serverAddress?.takeIf {
+            inGame && !serverIconRejected && launcherImage != null
+        }
+
         if (launcherImage != null) {
             val assets = JSONObject()
+
             if (server != null) {
                 assets.put("large_image", serverIconUrl(server))
                     .put("large_text", fit(server, LARGE_IMAGE_TEXT))
@@ -685,21 +756,43 @@ object CryoDiscordPresence {
                 assets.put("large_image", launcherImage)
                     .put("large_text", LARGE_IMAGE_TEXT)
             }
+
             activity.put("assets", assets)
         }
+
         val nonce = UUID.randomUUID().toString()
+
         val frame = JSONObject()
             .put("cmd", "SET_ACTIVITY")
             .put("nonce", nonce)
-            .put("args", JSONObject().put("pid", HANDLER_PID).put("activity", activity))
+            .put(
+                "args",
+                JSONObject()
+                    .put("pid", HANDLER_PID)
+                    .put("activity", activity)
+            )
             .toString()
+
         try {
             target.sendFrame(frame)
             lastSentAt = now
-            sentFrames[nonce] = SentFrame(appId, mode, frame, server != null, withButton)
-            while (sentFrames.size > MAX_TRACKED_FRAMES) sentFrames.remove(sentFrames.keys.first())
+
+            sentFrames[nonce] = SentFrame(
+                appId,
+                mode,
+                frame,
+                server != null
+            )
+
+            while (sentFrames.size > MAX_TRACKED_FRAMES) {
+                sentFrames.remove(sentFrames.keys.first())
+            }
+
             logI("SET_ACTIVITY sent to $appId (image=$mode): $frame")
-            if (_status.value.status != Status.ERROR) publishStatus(Status.CONNECTED)
+
+            if (_status.value.status != Status.ERROR) {
+                publishStatus(Status.CONNECTED)
+            }
         } catch (e: Exception) {
             logW("sendFrame failed", e)
             publishStatus(Status.ERROR, e.message ?: e.javaClass.simpleName)
