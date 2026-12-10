@@ -53,6 +53,10 @@ const val LAUNCHER_EVENT_SCROLL_UP_SINGLE = "launcher.event.scroll_up.single"
 const val LAUNCHER_EVENT_SCROLL_DOWN = "launcher.event.scroll_down"
 /** 控制虚拟鼠标滚轮下-单次点击 */
 const val LAUNCHER_EVENT_SCROLL_DOWN_SINGLE = "launcher.event.scroll_down.single"
+/** ZL1: toggle the touch-control visibility mode. */
+const val LAUNCHER_EVENT_TOGGLE_CONTROLS = "launcher.event.toggle_controls"
+/** ZL1: switch virtual mouse click/slide mode. */
+const val LAUNCHER_EVENT_TOGGLE_MOUSE_MODE = "launcher.event.toggle_mouse_mode"
 
 /**
  * 点击按键时，处理启动器事件

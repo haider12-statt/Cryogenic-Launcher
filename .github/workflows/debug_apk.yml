@@ -88,9 +88,13 @@ jobs:
           mkdir -p "$HOME/.android"
           cp .github/ci/debug.keystore "$HOME/.android/debug.keystore"
 
-      - name: Build
+      - name: Run unit tests
         run: |
           chmod +x gradlew
+          ./gradlew :CryogenicLauncher:testDebugUnitTest --stacktrace
+
+      - name: Build
+        run: |
           ./gradlew :CryogenicLauncher:assembleDebug -Darch=${{ matrix.arch }} ${{ matrix.storage == 'is' && '-Dstorage=is' || '' }} --stacktrace
 
       - name: Upload APK

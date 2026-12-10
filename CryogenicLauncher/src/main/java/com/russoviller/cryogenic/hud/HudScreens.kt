@@ -250,12 +250,6 @@ fun HudSchemeManager(
     var importMenu by remember { mutableStateOf(false) }
     val accent = scheme.accent
     LaunchedEffect(scheme) { HudStore.refreshNow(scheme) }
-    // o ControlManager (HUD Cryogenic) também muda de fora: acompanha a lista dele
-    if (scheme == HudScheme.CRYOGENIC) {
-        val cryoList by com.russoviller.cryogenic.game.control.ControlManager.dataList.collectAsState()
-        LaunchedEffect(cryoList) { HudStore.refreshNow(scheme) }
-    }
-
     val active = entries.firstOrNull { it.file.name == activeName && it.layout != null }
     val focused = entries.firstOrNull { it.file.name == focusedName } ?: active ?: entries.firstOrNull()
 
@@ -289,7 +283,6 @@ fun HudSchemeManager(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 RoundAction(R.drawable.ic_refresh, stringResource(R.string.generic_refresh), accent) {
                     HudStore.refresh(scheme)
-                    if (scheme == HudScheme.CRYOGENIC) com.russoviller.cryogenic.game.control.ControlManager.refresh()
                 }
                 RoundAction(R.drawable.ic_add_box_outlined, stringResource(R.string.control_manage_create_new), accent) { creating = true }
                 //HUDs Bedrock: só no sistema PojaRush
@@ -643,7 +636,9 @@ fun HudPickerDialog(
     var tab by remember { mutableStateOf(scheme) }
     val entries by HudStore.entries(tab).collectAsState()
     val loading by HudStore.isLoading(tab).collectAsState()
-    LaunchedEffect(tab) { HudStore.refreshNow(tab) }
+    LaunchedEffect(tab) {
+        if (tab != HudScheme.CRYOGENIC) HudStore.refreshNow(tab)
+    }
     val accent = tab.accent
     val currentFile = remember(tab, scheme) { current(tab) }
     Dialog(onDismissRequest = onDismiss) {
@@ -671,6 +666,21 @@ fun HudPickerDialog(
                 }
             }
             Column(Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (tab == HudScheme.CRYOGENIC) {
+                    val zl1Profile = currentFile ?: File(com.russoviller.cryogenic.path.PathManager.DIR_CONTROL_LAYOUTS, "zl1-controls/primary.json")
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                            .background(if (tab == scheme) accent.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.06f))
+                            .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                            .clickable { onPick(tab, zl1Profile); onDismiss() }
+                            .padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text("ZL1 Touch Controls", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                        if (tab == scheme) Text("✓", color = accent, fontWeight = FontWeight.Black)
+                    }
+                } else {
                 val usable = entries.filter { it.layout != null }
                 if (usable.isEmpty()) {
                     if (loading) Box(Modifier.fillMaxWidth().height(60.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = accent) }
@@ -692,6 +702,7 @@ fun HudPickerDialog(
                         if (PojarushCodec.isBedrock(e.layout)) BedrockTag(accent)
                         if (sel) Text("✓", color = accent, fontWeight = FontWeight.Black)
                     }
+                }
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {

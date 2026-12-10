@@ -1,0 +1,37 @@
+package com.russoviller.cryogenic.hud
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class Zl1ControlImporterTest {
+    @Test fun importsButtonsDrawerJoystickAndLegacyMouseKeys() {
+        val source = """
+            {
+              "name":"My ZL1 HUD",
+              "mControlDataList":[
+                {"name":"Jump","keycodes":[32,0,0,0],"width":50,"height":50,"x":20,"y":20,"isToggle":true,"isSwipeable":true},
+                {"name":"Attack","keycodes":[-3,0,0,0],"width":50,"height":50,"x":100,"y":20,"passThruEnabled":true,"opacity":0.45},
+                {"name":"Mouse mode","keycodes":[-5,0,0,0],"width":50,"height":50,"x":160,"y":20},
+                {"name":"Toggle controls","keycodes":[-2,0,0,0],"width":50,"height":50,"x":220,"y":20}
+              ],
+              "mDrawerDataList":[
+                {"properties":{"name":"Tools","keycodes":[0,0,0,0],"width":50,"height":50,"x":200,"y":20},
+                 "buttonProperties":[{"name":"Inventory","keycodes":[18,0,0,0],"width":50,"height":50,"x":250,"y":20}],"orientation":"RIGHT"}
+              ],
+              "mJoystickDataList":[{"name":"Move","width":140,"height":140,"x":10,"y":500,"forwardLock":true}],
+              "scaledAt":100,"version":7
+            }
+        """.trimIndent()
+        val layout = Zl1ControlImporter.convert(source, "Imported", PojavConverter.Screen(2400, 1080, 2.75f))
+        assertEquals("My ZL1 HUD", layout.name)
+        assertTrue(layout.buttons.any { it.label == "Jump" && it.toggle && it.swipe })
+        assertTrue(layout.buttons.any { it.label == "Attack" && it.events.single().key == "GLFW_MOUSE_BUTTON_LEFT" && it.passThrough && it.opacity in 0.44f..0.46f })
+        assertTrue(layout.buttons.any { it.label == "Mouse mode" && it.events.single().key == "launcher.event.toggle_mouse_mode" })
+        assertTrue(layout.buttons.any { it.label == "Toggle controls" && it.events.single().key == "launcher.event.toggle_controls" })
+        assertEquals(1, layout.drawers.size)
+        assertEquals("Inventory", layout.drawers.single().buttons.single().label)
+        assertEquals(1, layout.joysticks.size)
+        assertTrue(layout.joysticks.single().forwardLock)
+    }
+}

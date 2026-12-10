@@ -888,7 +888,7 @@
     <string name="settings_tab_gamepad">Gamepad</string>
     <string name="settings_tab_launcher">Appearance</string>
     <string name="settings_tab_java_manage">Java</string>
-    <string name="settings_tab_control_manage">HUD Layouts</string>
+    <string name="settings_tab_control_manage">Touch Controls</string>
     <string name="settings_tab_info_about">About</string>
     <string name="settings_renderer_global_renderer_title">Global Renderer</string>
     <string name="settings_renderer_global_renderer_summary">The global default renderer uses a dynamic library translation layer to ensure the game runs smoothly on mobile devices</string>
@@ -2273,7 +2273,7 @@
     <string name="cryo_ctrl_layout_sub">Switches the HUD in use</string>
     <string name="cryo_ctrl_edit_sub">Move and configure the buttons</string>
     <string name="cryo_ctrl_ime_sub">Opens the keyboard by itself when the game asks for text</string>
-    <string name="cryo_layers_title">HUD layers</string>
+    <string name="cryo_layers_title">Control drawers</string>
     <string name="cryo_layers_hint">Show or hide layers right now, without opening the editor. When you reopen the game, they go back to how they\'re saved in the HUD.</string>
     <string name="cryo_layers_show_all">Show all</string>
     <string name="cryo_layers_hide_all">Hide all</string>

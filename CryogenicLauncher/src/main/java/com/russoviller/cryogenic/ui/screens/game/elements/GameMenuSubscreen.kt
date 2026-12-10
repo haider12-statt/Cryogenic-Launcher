@@ -129,10 +129,10 @@ fun GameMenuSubscreen(
     onRefreshWindowSize: () -> Unit,
     onInputMethod: () -> Unit,
     onSendKeycode: () -> Unit,
-    onReplacementControl: () -> Unit,
     onEditLayout: () -> Unit,
+    onSwitchHud: () -> Unit,
     onShowToast: (AndroidStringText, Int) -> Unit,
-    controlLayout: com.russoviller.layer_controller.observable.ObservableControlLayout? = null,
+    zlControlLayout: com.russoviller.cryogenic.game.control.zl.ZlControlLayout? = null,
     version: com.russoviller.cryogenic.game.version.installed.Version? = null
 ) {
     val color = cardColor(false)
@@ -150,14 +150,14 @@ fun GameMenuSubscreen(
         }),
         leftButtons = listOf(
             XModeButton(R.drawable.ic_dashboard_filled, stringResource(R.string.cryo_xmode_controls), panel = {
-                CryoControlOverview(
+                ZlControlOverview(
                     modifier = Modifier.fillMaxSize(),
-                    layout = controlLayout,
+                    layout = zlControlLayout ?: com.russoviller.cryogenic.game.control.zl.ZlControlLayout.survival(),
                     closeScreen = closeScreen,
                     onInputMethod = onInputMethod,
                     onSendKeycode = onSendKeycode,
-                    onReplacementControl = onReplacementControl,
-                    onEditLayout = onEditLayout
+                    onEditLayout = onEditLayout,
+                    onSwitchHud = onSwitchHud
                 )
             }),
             XModeButton(R.drawable.ic_mouse_filled, stringResource(R.string.cryo_xmode_mouse), panel = {
@@ -175,7 +175,7 @@ fun GameMenuSubscreen(
             }),
             //Atalho: mostrar/esconder camadas do HUD sem abrir o editor
             XModeButton(R.drawable.ic_cryo_layers, stringResource(R.string.cryo_layers_title), panel = {
-                CryoGameLayersPanel(modifier = Modifier.fillMaxSize(), layout = controlLayout)
+                ZlControlDrawersPanel(modifier = Modifier.fillMaxSize(), layout = zlControlLayout ?: com.russoviller.cryogenic.game.control.zl.ZlControlLayout.survival(), onEditLayout = { onEditLayout(); closeScreen() })
             })
         ),
         rightButtons = listOf(

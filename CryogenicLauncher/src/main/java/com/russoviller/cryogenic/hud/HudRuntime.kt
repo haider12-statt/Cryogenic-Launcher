@@ -35,7 +35,7 @@ import kotlin.math.max
 
 /**
  * Executa um HUD dos esquemas FCL / PojaRush durante o jogo.
- * O conteúdo (mouse virtual) fica por baixo, igual ao ControlBoxLayout do esquema Cryogenic.
+ * O conteúdo (mouse virtual) fica por baixo do novo overlay independente de controles ZL1.
  */
 class HudRuntime(
     val layout: HudLayout,

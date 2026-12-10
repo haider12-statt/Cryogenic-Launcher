@@ -8,7 +8,8 @@ import kotlin.math.roundToInt
 
 /**
  * Converte HUDs do Zalith Launcher 1 / PojavLauncher / MojoLauncher (mControlDataList…)
- * para o formato de HUD do Cryogenic (LayerController, editorVersion 12).
+ * para uma representação intermediária de camadas. O novo importador ZL1 converte essa
+ * representação para o runtime independente de controles.
  *
  * As posições dinâmicas (${right} - ${width} …) são calculadas com o tamanho da tela deste aparelho.
  */
@@ -163,7 +164,8 @@ object PojavConverter {
             code == SPECIAL_MOUSE_MIDDLE -> key(HudKeys.mouseName(HudKeys.MOUSE_MIDDLE))
             code == SPECIAL_SCROLL_UP -> launcher("launcher.event.scroll_up")
             code == SPECIAL_SCROLL_DOWN -> launcher("launcher.event.scroll_down")
-            code == SPECIAL_TOGGLE_CONTROLS || code == SPECIAL_VIRTUAL_MOUSE -> { ctx.skipped++; null }
+            code == SPECIAL_TOGGLE_CONTROLS -> launcher("launcher.event.toggle_controls")
+            code == SPECIAL_VIRTUAL_MOUSE -> launcher("launcher.event.toggle_mouse_mode")
             else -> { ctx.skipped++; null }
         }
     }

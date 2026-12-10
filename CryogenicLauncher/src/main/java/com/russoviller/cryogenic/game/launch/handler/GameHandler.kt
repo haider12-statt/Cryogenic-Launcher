@@ -29,7 +29,6 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import com.russoviller.inputmap.keycodes.LwjglGlfwKeycode
 import com.russoviller.cryogenic.bridge.ZLBridge
-import com.russoviller.cryogenic.game.control.ControlManager
 import com.russoviller.cryogenic.game.input.EfficientAndroidLWJGLKeycode
 import com.russoviller.cryogenic.game.input.LWJGLCharSender
 import com.russoviller.cryogenic.game.launch.GameLauncher
@@ -248,11 +247,4 @@ class GameHandler(
         )
     }
 
-    private fun refreshControls() {
-        ControlManager.refresh()
-    }
-
-    init {
-        refreshControls()
-    }
 }

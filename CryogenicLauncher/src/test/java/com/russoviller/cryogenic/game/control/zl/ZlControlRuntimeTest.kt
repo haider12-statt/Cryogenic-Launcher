@@ -1,0 +1,111 @@
+package com.russoviller.cryogenic.game.control.zl
+
+import com.russoviller.layer_controller.event.ClickEvent
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ZlControlRuntimeTest {
+    private val jump = ZlEvent(key = "GLFW_KEY_SPACE")
+    private val forward = ZlEvent(key = "GLFW_KEY_W")
+
+    @Test fun sharedKeyIsReleasedOnlyAfterLastPointer() {
+        val events = mutableListOf<Pair<String, Boolean>>()
+        val runtime = ZlControlRuntime { event, down -> events += event.key to down }
+        runtime.setLayout(ZlControlLayout(buttons = listOf(
+            ZlButton("a", "A", ZlBounds(0f, 0f, .3f, .3f), listOf(jump)),
+            ZlButton("b", "B", ZlBounds(.4f, 0f, .3f, .3f), listOf(jump))
+        )))
+        assertTrue(runtime.pointerDown(1, .1f, .1f))
+        assertTrue(runtime.pointerDown(2, .5f, .1f))
+        runtime.pointerUp(1)
+        assertEquals(listOf("GLFW_KEY_SPACE" to true), events)
+        runtime.pointerUp(2)
+        assertEquals(listOf("GLFW_KEY_SPACE" to true, "GLFW_KEY_SPACE" to false), events)
+    }
+
+    @Test fun toggleStaysPressedUntilTappedAgain() {
+        val events = mutableListOf<Boolean>()
+        val runtime = ZlControlRuntime { _, down -> events += down }
+        runtime.setLayout(ZlControlLayout(buttons = listOf(
+            ZlButton("sprint", "Sprint", ZlBounds(0f, 0f, .4f, .4f), listOf(forward), toggle = true)
+        )))
+        runtime.pointerDown(1, .2f, .2f); runtime.pointerUp(1)
+        assertEquals(listOf(true), events)
+        runtime.pointerDown(2, .2f, .2f); runtime.pointerUp(2)
+        assertEquals(listOf(true, false), events)
+    }
+
+    @Test fun swipeBetweenButtonsWithSameKeyDoesNotFlicker() {
+        val events = mutableListOf<Boolean>()
+        val runtime = ZlControlRuntime { _, down -> events += down }
+        runtime.setLayout(ZlControlLayout(buttons = listOf(
+            ZlButton("one", "1", ZlBounds(0f, 0f, .3f, .4f), listOf(jump), swipe = true),
+            ZlButton("two", "2", ZlBounds(.3f, 0f, .3f, .4f), listOf(jump), swipe = true)
+        )))
+        runtime.pointerDown(7, .1f, .2f)
+        runtime.pointerMove(7, .4f, .2f)
+        runtime.pointerUp(7)
+        assertEquals(listOf(true, false), events)
+    }
+
+    @Test fun joystickChangesDirectionAndReleasesOnCancel() {
+        val events = mutableListOf<Pair<String, Boolean>>()
+        val runtime = ZlControlRuntime { event, down -> events += event.key to down }
+        runtime.setLayout(ZlControlLayout(joysticks = listOf(
+            ZlJoystick("move", ZlBounds(.1f, .1f, .8f, .8f), up = listOf(forward), deadZone = .1f)
+        )))
+        runtime.pointerDown(4, .5f, .15f)
+        runtime.pointerMove(4, .5f, .5f)
+        runtime.pointerUp(4)
+        assertEquals(listOf("GLFW_KEY_W" to true, "GLFW_KEY_W" to false), events)
+    }
+
+    @Test fun forwardLockKeepsForwardWhileTurning() {
+        val events = mutableListOf<Pair<String, Boolean>>()
+        val runtime = ZlControlRuntime { event, down -> events += event.key to down }
+        runtime.setLayout(ZlControlLayout(joysticks = listOf(
+            ZlJoystick(
+                "move", ZlBounds(.1f, .1f, .8f, .8f),
+                up = listOf(forward), right = listOf(ZlEvent(key = "GLFW_KEY_D")),
+                deadZone = .1f, forwardLock = true
+            )
+        )))
+        runtime.pointerDown(9, .5f, .1f)
+        runtime.pointerMove(9, .9f, .5f)
+        runtime.pointerUp(9)
+        assertEquals(
+            listOf(
+                "GLFW_KEY_W" to true,
+                "GLFW_KEY_D" to true,
+                "GLFW_KEY_D" to false,
+                "GLFW_KEY_W" to false
+            ),
+            events
+        )
+    }
+
+    @Test fun passThroughButtonLeavesPointerAvailableToMouseLayer() {
+        val runtime = ZlControlRuntime { _, _ -> }
+        runtime.setLayout(ZlControlLayout(buttons = listOf(
+            ZlButton("transparent", "T", ZlBounds(0f, 0f, .5f, .5f), listOf(jump), passThrough = true)
+        )))
+        assertTrue(runtime.pointerDown(12, .2f, .2f))
+        assertFalse(runtime.consumesPointer(12))
+        runtime.pointerUp(12)
+        assertTrue(runtime.consumesPointer(12))
+    }
+
+    @Test fun releaseAllClearsEveryHeldKey() {
+        val events = mutableListOf<Boolean>()
+        val runtime = ZlControlRuntime { _, down -> events += down }
+        runtime.setLayout(ZlControlLayout(buttons = listOf(
+            ZlButton("jump", "Jump", ZlBounds(0f, 0f, .5f, .5f), listOf(jump))
+        )))
+        runtime.pointerDown(1, .2f, .2f)
+        runtime.releaseAll()
+        assertEquals(listOf(true, false), events)
+        assertFalse(runtime.pointerUp(1))
+    }
+}

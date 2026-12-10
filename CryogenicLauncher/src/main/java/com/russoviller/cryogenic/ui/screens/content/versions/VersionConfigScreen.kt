@@ -86,9 +86,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.getSystemService
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.russoviller.cryogenic.R
-import com.russoviller.cryogenic.game.control.ControlManager
 import com.russoviller.cryogenic.game.multirt.RuntimesManager
 import com.russoviller.cryogenic.game.plugin.driver.DriverPluginManager
 import com.russoviller.cryogenic.game.renderer.ConfigurableRenderer
@@ -281,8 +279,6 @@ private fun rememberConfigOptions(): ConfigOptions {
     val drivers = DriverPluginManager.getDriverList()
     val defaultGraphicsTitle = stringResource(R.string.settings_game_graphics_api_default)
     val defaultOpenGLTitle = stringResource(R.string.settings_game_graphics_api_default_opengl)
-    val controls by ControlManager.dataList.collectAsStateWithLifecycle()
-    val unspecifiedName = stringResource(R.string.generic_unspecified)
     return ConfigOptions(
         renderers = getIDList(renderers) { IDItem(it.getUniqueIdentifier(), it.getRendererName()) },
         drivers = getIDList(drivers) { IDItem(it.id, it.name) },
@@ -294,12 +290,7 @@ private fun rememberConfigOptions(): ConfigOptions {
             }
             IDItem(it.name, title)
         },
-        controls = getIDList(controls.filter { it.isSupport }) {
-            IDItem(
-                it.file.name,
-                it.controlLayout.info.name.translate().takeIf { name -> name.isNotEmptyOrBlank() } ?: unspecifiedName
-            )
-        },
+        controls = listOf(IDItem("zl1-controls/primary.json", "ZL1 Touch Controls")),
         javas = getIDList(RuntimesManager.getRuntimes().filter { it.isCompatible() }) { IDItem(it.name, it.name) }
     )
 }

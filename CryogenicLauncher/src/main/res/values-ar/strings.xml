@@ -889,7 +889,7 @@
     <string name="settings_tab_gamepad">يد التحكم</string>
     <string name="settings_tab_launcher">المظهر</string>
     <string name="settings_tab_java_manage">Java</string>
-    <string name="settings_tab_control_manage">تخطيطات HUD</string>
+    <string name="settings_tab_control_manage">التحكم باللمس</string>
     <string name="settings_tab_info_about">حول</string>
     <string name="settings_renderer_global_renderer_title">المُصيِّر العام</string>
     <string name="settings_renderer_global_renderer_summary">يستخدم المُصيِّر العام الافتراضي طبقة ترجمة للمكتبات الديناميكية لضمان تشغيل اللعبة بسلاسة على الأجهزة المحمولة</string>
@@ -2245,7 +2245,7 @@
     <string name="cryo_ctrl_layout_sub">يبدّل HUD المستخدم</string>
     <string name="cryo_ctrl_edit_sub">حرّك الأزرار واضبطها</string>
     <string name="cryo_ctrl_ime_sub">يفتح لوحة المفاتيح تلقائيًا عندما تطلب اللعبة نصًا</string>
-    <string name="cryo_layers_title">طبقات HUD</string>
+    <string name="cryo_layers_title">قوائم التحكم</string>
     <string name="cryo_layers_hint">أظهر الطبقات أو أخفها فورًا دون فتح المحرر. عند إعادة فتح اللعبة تعود كما هي محفوظة في HUD.</string>
     <string name="cryo_layers_show_all">إظهار الكل</string>
     <string name="cryo_layers_hide_all">إخفاء الكل</string>

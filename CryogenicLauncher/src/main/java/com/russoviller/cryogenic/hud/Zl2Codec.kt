@@ -7,8 +7,8 @@ import kotlinx.serialization.json.longOrNull
 import kotlin.math.roundToInt
 
 /**
- * Formato de HUD do Cryogenic (LayerController, o mesmo do Zalith Launcher 2).
- * Usado só pelo editor novo: o jogo continua usando o ControlBoxLayout.
+ * Leitor de compatibilidade para arquivos antigos do formato LayerController/ZL2.
+ * Não é usado pelo novo runtime ZL1 durante o jogo.
  * Caixas de texto, traduções, estilos de joystick e opções avançadas são mantidos ao salvar.
  */
 object Zl2Codec : HudCodec {

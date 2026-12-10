@@ -1,0 +1,163 @@
+package com.russoviller.cryogenic.ui.screens.game.elements
+
+import android.graphics.Paint
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.awaitPointerEvent
+import androidx.compose.ui.input.pointer.awaitPointerEventScope
+import androidx.compose.ui.input.pointer.pointerInput
+import com.russoviller.cryogenic.game.control.zl.ZlButton
+import com.russoviller.cryogenic.game.control.zl.ZlControlLayout
+import com.russoviller.cryogenic.game.control.zl.ZlControlRuntime
+import com.russoviller.cryogenic.game.control.zl.ZlJoystick
+
+@Composable
+fun ZlControlOverlay(
+    modifier: Modifier = Modifier,
+    layout: ZlControlLayout,
+    runtime: ZlControlRuntime,
+    opacity: Float = 0.72f,
+    enabled: Boolean = true,
+    content: @Composable () -> Unit
+) {
+    var drawRevision by remember(runtime) { mutableIntStateOf(0) }
+    val redrawVersion = drawRevision
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .pointerInput(runtime, layout, enabled) {
+                if (!enabled) return@pointerInput
+                val handled = LinkedHashSet<Long>()
+                try {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            event.changes.forEach { change ->
+                                val id = change.id.value
+                                val x = if (size.width > 0) change.position.x / size.width else 0f
+                                val y = if (size.height > 0) change.position.y / size.height else 0f
+                                when {
+                                    change.pressed && id !in handled -> {
+                                        if (runtime.pointerDown(id.toInt(), x, y)) {
+                                            handled += id
+                                            drawRevision++
+                                            if (runtime.consumesPointer(id.toInt())) change.consume()
+                                        }
+                                    }
+                                    change.pressed && id in handled -> {
+                                        runtime.pointerMove(id.toInt(), x, y)
+                                        drawRevision++
+                                        if (runtime.consumesPointer(id.toInt())) change.consume()
+                                    }
+                                    !change.pressed && id in handled -> {
+                                        val consume = runtime.consumesPointer(id.toInt())
+                                        runtime.pointerUp(id.toInt())
+                                        handled.remove(id)
+                                        drawRevision++
+                                        if (consume) change.consume()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } finally {
+                    runtime.releaseAll()
+                }
+            }
+    ) {
+        content()
+        if (enabled) {
+            Canvas(Modifier.fillMaxSize()) {
+                if (redrawVersion < 0) return@Canvas
+                val w = size.width
+                val h = size.height
+                val visibleButtons = layout.buttons + layout.drawers
+                    .filter { runtime.isDrawerOpen(it.id) }
+                    .flatMap { it.buttons }
+                visibleButtons.forEach { button -> drawButton(button, w, h, opacity) }
+                layout.drawers.forEach { drawer ->
+                    drawButton(
+                        ZlButton(drawer.id, drawer.label, drawer.bounds, emptyList()),
+                        w, h, opacity
+                    )
+                }
+                layout.joysticks.forEach { joystick -> drawJoystick(joystick, w, h, opacity) }
+            }
+        }
+    }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawButton(
+    button: ZlButton,
+    width: Float,
+    height: Float,
+    globalOpacity: Float
+) {
+    val left = button.bounds.x * width
+    val top = button.bounds.y * height
+    val bw = button.bounds.width * width
+    val bh = button.bounds.height * height
+    val alpha = (button.opacity * globalOpacity).coerceIn(0f, 1f)
+    val background = Color(button.backgroundColor)
+    val border = Color(button.borderColor)
+    val content = Color(button.contentColor)
+    val minSide = minOf(bw, bh)
+    drawRoundRect(
+        color = background.copy(alpha = background.alpha * alpha),
+        topLeft = Offset(left, top),
+        size = Size(bw, bh),
+        cornerRadius = CornerRadius(minSide * button.cornerRadius, minSide * button.cornerRadius)
+    )
+    drawRoundRect(
+        color = border.copy(alpha = border.alpha * alpha),
+        topLeft = Offset(left, top),
+        size = Size(bw, bh),
+        cornerRadius = CornerRadius(minSide * button.cornerRadius, minSide * button.cornerRadius),
+        style = Stroke(width = (minSide * button.borderWidth).coerceAtLeast(if (button.borderWidth > 0f) 1f else 0f))
+    )
+    if (button.label.isNotBlank()) {
+        drawIntoCanvas { canvas ->
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = content.toArgb()
+                textAlign = Paint.Align.CENTER
+                textSize = (bh * if (button.label.length > 4) .20f else .28f).coerceAtLeast(10f)
+                typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
+                this.alpha = (content.alpha * alpha * 255).toInt().coerceIn(0, 255)
+            }
+            canvas.nativeCanvas.drawText(button.label, left + bw / 2f, top + bh / 2f - (paint.ascent() + paint.descent()) / 2f, paint)
+        }
+    }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawJoystick(
+    joystick: ZlJoystick,
+    width: Float,
+    height: Float,
+    opacity: Float
+) {
+    val b = joystick.bounds
+    val diameter = minOf(b.width * width, b.height * height)
+    val cx = (b.x + b.width / 2f) * width
+    val cy = (b.y + b.height / 2f) * height
+    val radius = diameter / 2f
+    drawCircle(Color(0xFF17212B).copy(alpha = opacity * .50f), radius, Offset(cx, cy))
+    drawCircle(Color.White.copy(alpha = opacity * .75f), radius, Offset(cx, cy), style = Stroke(width = (radius * .035f).coerceAtLeast(1f)))
+    drawCircle(Color(0xFFB8D8F0).copy(alpha = opacity * .82f), radius * .31f, Offset(cx, cy))
+    drawCircle(Color.White.copy(alpha = opacity * .55f), radius * .31f, Offset(cx, cy), style = Stroke(width = (radius * .025f).coerceAtLeast(1f)))
+}

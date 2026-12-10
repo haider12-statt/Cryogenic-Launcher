@@ -322,7 +322,6 @@ object CryoConfigs {
         touched.forEach { runCatching { HudStore.refreshNow(it) } }
         withContext(Dispatchers.Main) {
             reselect.forEach { (scheme, file) -> runCatching { HudStore.select(scheme, file) } }
-            if (HudScheme.CRYOGENIC in touched) runCatching { com.russoviller.cryogenic.game.control.ControlManager.refresh() }
         }
         return count
     }

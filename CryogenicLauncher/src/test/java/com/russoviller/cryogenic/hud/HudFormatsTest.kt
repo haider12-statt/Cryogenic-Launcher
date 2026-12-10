@@ -172,7 +172,9 @@ class HudFormatsTest {
         assertEquals(com.russoviller.layer_controller.event.ClickEvent.Type.SwitchLayer, drawerBtn.clickEvents.single().type)
         assertTrue(layout.layers.first().hide)
         assertEquals(2, layout.layers.first().normalButtons.size)
-        assertTrue(r.skippedKeys >= 2)
+        assertTrue(r.skippedKeys >= 1)
+        val strange = main.normalButtons.first { it.text.default == "Strange" }
+        assertTrue(strange.clickEvents.any { it.key == "launcher.event.toggle_mouse_mode" })
         // arquivo real do PojavLauncher (opcional)
         System.getProperty("cryo.pojavSample")?.takeIf { it.isNotBlank() && File(it).isFile }?.let { path ->
             val real = PojavConverter.convert(File(path).readText(), "real", screen)

@@ -49,7 +49,6 @@ import com.russoviller.cryogenic.coroutine.TaskSystem
 import com.russoviller.cryogenic.filemanager.FileManagerLauncher
 import com.russoviller.cryogenic.filemanager.events.FileManagerEvent
 import com.russoviller.cryogenic.filemanager.events.FileManagerEventRegistrar
-import com.russoviller.cryogenic.game.control.ControlManager
 import com.russoviller.cryogenic.game.path.getVersionsHome
 import com.russoviller.cryogenic.game.plugin.PluginLoader
 import com.russoviller.cryogenic.game.renderer.Renderers
@@ -666,7 +665,6 @@ class MainActivity : BaseAppCompatActivity() {
                 dispatcher = Dispatchers.IO,
                 task = {
                     var done = 0
-                    var converted: com.russoviller.cryogenic.hud.PojavConverter.Result? = null
                     uris.forEach { uri ->
                         val bytes = try {
                             contentResolver.openInputStream(uri)?.use { it.readBytes() }
@@ -688,52 +686,31 @@ class MainActivity : BaseAppCompatActivity() {
                         } else bytes.decodeToString()
                         val format = com.russoviller.cryogenic.hud.HudDetector.detect(text)
                         if (scheme == com.russoviller.cryogenic.hud.HudScheme.CRYOGENIC) {
-                            when (format) {
-                                com.russoviller.cryogenic.hud.HudFormat.FCL,
-                                com.russoviller.cryogenic.hud.HudFormat.POJARUSH -> {
-                                    mismatch(format, scheme)
-                                    return@forEach
-                                }
-                                com.russoviller.cryogenic.hud.HudFormat.CRYOGENIC -> if (pojavOnly) {
-                                    showError(
-                                        title = androidText(R.string.cryo_hud_import_denied),
-                                        message = androidText(R.string.cryo_hud_import_not_pojav)
-                                    )
-                                    return@forEach
-                                }
-                                else -> {}
+                            if (format != com.russoviller.cryogenic.hud.HudFormat.POJAV) {
+                                showError(
+                                    title = androidText(R.string.cryo_hud_import_denied),
+                                    message = androidText(R.string.cryo_hud_import_not_pojav)
+                                )
+                                return@forEach
                             }
-                            val json = if (format == com.russoviller.cryogenic.hud.HudFormat.POJAV) {
-                                try {
-                                    com.russoviller.cryogenic.hud.PojavConverter.convert(text, fileName.substringBeforeLast('.'), screen)
-                                        .also { converted = it }.json
-                                } catch (e: Exception) {
-                                    showError(message = buildAppendedText {
-                                        append(R.string.cryo_hud_convert_failed)
-                                        append("\n")
-                                        append(e.getMessageOrToString())
-                                    })
-                                    return@forEach
-                                }
-                            } else text
-                            ControlManager.importControl(
-                                inputStream = json.byteInputStream(),
-                                onSerializationError = {
-                                    showError(
-                                        message = buildAppendedText {
-                                            append(R.string.control_manage_import_failed_to_parse)
-                                            append("\n")
-                                            append(it.getMessageOrToString())
-                                        }
-                                    )
-                                },
-                                catchedError = {
-                                    showError(message = androidText(it.getMessageOrToString()))
-                                },
-                                onFinished = {
-                                    done++
-                                }
-                            )
+                            try {
+                                val imported = com.russoviller.cryogenic.hud.Zl1ControlImporter.convert(
+                                    text,
+                                    fileName.substringBeforeLast('.'),
+                                    screen
+                                )
+                                com.russoviller.cryogenic.game.control.zl.ZlControlStore.save(
+                                    File(com.russoviller.cryogenic.path.PathManager.DIR_CONTROL_LAYOUTS, "zl1-controls/primary.json"),
+                                    imported
+                                )
+                                done++
+                            } catch (e: Exception) {
+                                showError(message = buildAppendedText {
+                                    append(R.string.cryo_hud_convert_failed)
+                                    append("\n")
+                                    append(e.getMessageOrToString())
+                                })
+                            }
                         } else {
                             when (val r = com.russoviller.cryogenic.hud.HudStore.import(scheme, text, fileName, bedrock)) {
                                 is com.russoviller.cryogenic.hud.HudStore.ImportResult.Ok -> done++
@@ -748,15 +725,14 @@ class MainActivity : BaseAppCompatActivity() {
                             }
                         }
                     }
-                    if (scheme == com.russoviller.cryogenic.hud.HudScheme.CRYOGENIC) ControlManager.refresh()
-                    com.russoviller.cryogenic.hud.HudStore.refresh(scheme)
+                    if (scheme != com.russoviller.cryogenic.hud.HudScheme.CRYOGENIC) {
+                        com.russoviller.cryogenic.hud.HudStore.refresh(scheme)
+                    }
                     if (done > 0) {
-                        val conv = converted
                         withContext(Dispatchers.Main) {
                             com.russoviller.cryogenic.utils.CryoToast.makeText(
                                 this@MainActivity,
-                                if (conv != null) getString(R.string.cryo_hud_converted, conv.buttons, conv.joysticks)
-                                else getString(R.string.generic_done),
+                                getString(R.string.generic_done),
                                 Toast.LENGTH_SHORT
                             ).show()
                         }
@@ -860,7 +836,6 @@ class MainActivity : BaseAppCompatActivity() {
         )
         //De volta ao Launcher: as animações voltam
         com.russoviller.cryogenic.ui.components.CryoTheme.inGame = false
-        ControlManager.checkDefaultAndRefresh(this@MainActivity)
         com.russoviller.cryogenic.hud.HudStore.init(this@MainActivity)
         com.russoviller.cryogenic.discord.CryoDiscordPresence.inLauncher(
             this,

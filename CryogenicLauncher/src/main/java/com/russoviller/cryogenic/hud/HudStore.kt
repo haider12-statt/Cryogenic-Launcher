@@ -26,7 +26,7 @@ class HudSchemeMismatchException(val found: HudFormat, val target: HudScheme) :
 
 val HudScheme.title: String
     get() = when (this) {
-        HudScheme.CRYOGENIC -> "Cryogenic"
+        HudScheme.CRYOGENIC -> "ZL1 Controls"
         HudScheme.FCL -> "FCL"
         HudScheme.POJARUSH -> "PojaRush"
     }
@@ -45,7 +45,7 @@ object HudDetector {
     fun detect(text: String): HudFormat = runCatching { detect(HudJson.parseObject(text)) }.getOrDefault(HudFormat.UNKNOWN)
 }
 
-/** Arquivos de HUD dos esquemas FCL e PojaRush (o Cryogenic continua no ControlManager). */
+/** Legacy HUD file store for optional FCL and PojaRush schemes. */
 object HudStore {
     private const val TAG = "HudStore"
 
@@ -105,7 +105,6 @@ object HudStore {
 
     fun select(scheme: HudScheme, file: File) {
         setting(scheme).save(file.name)
-        if (scheme == HudScheme.CRYOGENIC) com.russoviller.cryogenic.game.control.ControlManager.refresh()
     }
 
     fun codec(scheme: HudScheme): HudCodec = requireNotNull(HudCodecs.of(scheme)) { "No codec for $scheme" }
@@ -136,7 +135,6 @@ object HudStore {
             file.writeText(tmp.readText())
             tmp.delete()
         }
-        if (layout.scheme == HudScheme.CRYOGENIC) com.russoviller.cryogenic.game.control.ControlManager.refresh()
     }
 
     private fun newFile(scheme: HudScheme): File {
@@ -235,7 +233,6 @@ object HudStore {
     fun delete(scheme: HudScheme, entry: Entry) {
         entry.file.delete()
         refresh(scheme)
-        if (scheme == HudScheme.CRYOGENIC) com.russoviller.cryogenic.game.control.ControlManager.refresh()
     }
 
     /** Arquivo para compartilhar: .zip com as imagens quando o HUD usa PNG, senão o próprio .json. */

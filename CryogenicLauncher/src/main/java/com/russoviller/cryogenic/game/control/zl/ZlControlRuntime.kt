@@ -1,0 +1,312 @@
+package com.russoviller.cryogenic.game.control.zl
+
+import com.russoviller.layer_controller.event.ClickEvent
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlin.math.atan2
+import kotlin.math.sqrt
+
+/** Normalized, resolution-independent ZL1-style touch layout. */
+@Serializable
+data class ZlControlLayout(
+    val version: Int = 1,
+    val name: String = "Survival",
+    val buttons: List<ZlButton> = emptyList(),
+    val joysticks: List<ZlJoystick> = emptyList(),
+    val drawers: List<ZlDrawer> = emptyList()
+) {
+    companion object {
+        fun survival() = ZlControlLayout(
+            buttons = listOf(
+                ZlButton("attack", "ATK", ZlBounds(.755f, .38f, .105f, .19f), listOf(ZlEvent(key = "GLFW_MOUSE_BUTTON_LEFT")), swipe = true),
+                ZlButton("use", "USE", ZlBounds(.875f, .48f, .095f, .17f), listOf(ZlEvent(key = "GLFW_MOUSE_BUTTON_RIGHT")), swipe = true),
+                ZlButton("jump", "JUMP", ZlBounds(.86f, .72f, .11f, .18f), listOf(ZlEvent(key = "GLFW_KEY_SPACE")), swipe = true),
+                ZlButton("sneak", "SNEAK", ZlBounds(.72f, .76f, .11f, .14f), listOf(ZlEvent(key = "GLFW_KEY_LEFT_SHIFT")), toggle = true),
+                ZlButton("inventory", "INV", ZlBounds(.58f, .83f, .09f, .12f), listOf(ZlEvent(key = "GLFW_KEY_E"))),
+                ZlButton("chat", "CHAT", ZlBounds(.42f, .86f, .09f, .11f), listOf(ZlEvent(key = "GLFW_KEY_T"))),
+                ZlButton("menu", "MENU", ZlBounds(.02f, .03f, .10f, .10f), listOf(ZlEvent(ClickEvent.Type.LauncherEvent, "launcher.event.switch_menu")))
+            ),
+            joysticks = listOf(
+                ZlJoystick(
+                    id = "movement", bounds = ZlBounds(.035f, .53f, .27f, .42f),
+                    up = listOf(ZlEvent(key = "GLFW_KEY_W")), down = listOf(ZlEvent(key = "GLFW_KEY_S")),
+                    left = listOf(ZlEvent(key = "GLFW_KEY_A")), right = listOf(ZlEvent(key = "GLFW_KEY_D")),
+                    deadZone = .18f, forwardLock = true
+                )
+            )
+        )
+    }
+    fun validate() {
+        val ids = (buttons.map { it.id } + joysticks.map { it.id } + drawers.map { it.id } + drawers.flatMap { it.buttons }.map { it.id }).toList()
+        require(ids.size == ids.toSet().size) { "Control IDs must be unique" }
+        (buttons + drawers.flatMap { it.buttons }).forEach { button ->
+            button.bounds.validate()
+            require(button.opacity in 0f..1f) { "Button opacity must be between 0 and 1" }
+            require(button.borderWidth in 0f..0.25f && button.cornerRadius in 0f..0.5f) { "Invalid button styling" }
+            require(button.events.all { it.key.isNotBlank() }) { "Button events cannot have blank keys" }
+        }
+        joysticks.forEach {
+            it.bounds.validate()
+            require(it.deadZone in 0f..0.9f) { "Joystick dead zone must be between 0 and 0.9" }
+        }
+        drawers.forEach { drawer ->
+            drawer.bounds.validate()
+            require(drawer.buttons.none { it.id == drawer.id }) { "Drawer cannot contain itself" }
+        }
+    }
+}
+
+@Serializable
+data class ZlBounds(val x: Float, val y: Float, val width: Float, val height: Float) {
+    fun validate() {
+        require(x in 0f..1f && y in 0f..1f && width > 0f && height > 0f)
+        require(x + width <= 1.001f && y + height <= 1.001f)
+    }
+    fun contains(px: Float, py: Float) = px >= x && py >= y && px <= x + width && py <= y + height
+}
+
+@Serializable
+data class ZlButton(
+    val id: String,
+    val label: String,
+    val bounds: ZlBounds,
+    val events: List<ZlEvent>,
+    val toggle: Boolean = false,
+    val swipe: Boolean = false,
+    val passThrough: Boolean = false,
+    val opacity: Float = 0.72f,
+    val backgroundColor: Int = 0xFF17212B.toInt(),
+    val contentColor: Int = -1,
+    val borderColor: Int = 0x99FFFFFF.toInt(),
+    val borderWidth: Float = .035f,
+    val cornerRadius: Float = .22f,
+    val drawerId: String? = null
+)
+
+@Serializable
+data class ZlJoystick(
+    val id: String,
+    val bounds: ZlBounds,
+    val up: List<ZlEvent> = emptyList(),
+    val down: List<ZlEvent> = emptyList(),
+    val left: List<ZlEvent> = emptyList(),
+    val right: List<ZlEvent> = emptyList(),
+    val deadZone: Float = 0.18f,
+    val forwardLock: Boolean = false
+)
+
+@Serializable
+data class ZlDrawer(
+    val id: String,
+    val label: String,
+    val bounds: ZlBounds,
+    val buttons: List<ZlButton>,
+    val direction: DrawerDirection = DrawerDirection.RIGHT
+)
+
+@Serializable
+enum class DrawerDirection { RIGHT, LEFT, UP, DOWN, FREE }
+
+@Serializable
+data class ZlEvent(
+    @SerialName("type") val type: ClickEvent.Type = ClickEvent.Type.Key,
+    @SerialName("key") val key: String
+) {
+    fun asClickEvent() = ClickEvent(type, key)
+}
+
+/**
+ * Multi-pointer input owner. A key is emitted down only for its first owner and up only
+ * after its last owner releases it; this prevents stuck keys and cross-button flicker.
+ */
+class ZlControlRuntime(
+    private val emit: (ClickEvent, Boolean) -> Unit
+) {
+    private val pointerOwners = LinkedHashMap<Int, String>()
+    private val pointerButtonIds = LinkedHashMap<Int, String>()
+    private val pointerPassThrough = LinkedHashMap<Int, Boolean>()
+    private val keyOwners = LinkedHashMap<ClickEvent, MutableSet<String>>()
+    private val toggled = LinkedHashSet<String>()
+    private val openDrawers = LinkedHashSet<String>()
+    private val activeJoystickEvents = LinkedHashMap<String, Set<ClickEvent>>()
+    private val forwardLockedOwners = LinkedHashSet<String>()
+    private var layout: ZlControlLayout = ZlControlLayout()
+
+    fun setLayout(value: ZlControlLayout) {
+        value.validate()
+        releaseAll()
+        layout = value
+    }
+
+    fun isDrawerOpen(id: String) = id in openDrawers
+    fun consumesPointer(pointerId: Int) = pointerPassThrough[pointerId] != true
+
+    fun pointerDown(pointerId: Int, x: Float, y: Float): Boolean {
+        if (pointerId in pointerOwners) pointerUp(pointerId)
+        val normalizedX = x.coerceIn(0f, 1f)
+        val normalizedY = y.coerceIn(0f, 1f)
+        val visibleButtons = layout.buttons + layout.drawers.filter { it.id in openDrawers }.flatMap { it.buttons }
+        val button = visibleButtons.asReversed().firstOrNull { it.bounds.contains(normalizedX, normalizedY) }
+        if (button != null) {
+            val owner = "pointer:$pointerId:${button.id}"
+            pointerOwners[pointerId] = owner
+            pointerButtonIds[pointerId] = button.id
+            pointerPassThrough[pointerId] = button.passThrough
+            if (button.toggle) {
+                if (button.id in toggled) {
+                    toggled.remove(button.id)
+                    releaseOwner(button.id, button.events)
+                } else {
+                    toggled.add(button.id)
+                    pressOwner(button.id, button.events)
+                }
+            } else pressOwner(owner, button.events)
+            return true
+        }
+        val drawer = layout.drawers.asReversed().firstOrNull { it.bounds.contains(normalizedX, normalizedY) }
+        if (drawer != null) {
+            if (!openDrawers.add(drawer.id)) openDrawers.remove(drawer.id)
+            return true
+        }
+        val joystick = layout.joysticks.asReversed().firstOrNull { it.bounds.contains(normalizedX, normalizedY) }
+        if (joystick != null) {
+            val owner = "joystick:$pointerId:${joystick.id}"
+            pointerOwners[pointerId] = owner
+            updateJoystick(joystick, owner, normalizedX, normalizedY)
+            return true
+        }
+        return false
+    }
+
+    fun pointerMove(pointerId: Int, x: Float, y: Float): Boolean {
+        val owner = pointerOwners[pointerId] ?: return false
+        val nx = x.coerceIn(0f, 1f)
+        val ny = y.coerceIn(0f, 1f)
+        val joystickId = owner.takeIf { it.startsWith("joystick:") }?.substringAfterLast(":")
+        val joystick = joystickId?.let { id -> layout.joysticks.firstOrNull { it.id == id } }
+        if (joystick != null) {
+            updateJoystick(joystick, owner, nx, ny)
+            return true
+        }
+        val buttonId = pointerButtonIds[pointerId] ?: return true
+        val button = findButton(buttonId) ?: return true
+        if (button.swipe && !button.toggle) {
+            val target = (layout.buttons + layout.drawers.filter { it.id in openDrawers }.flatMap { it.buttons })
+                .asReversed().firstOrNull { it.bounds.contains(nx, ny) && it.swipe && !it.toggle }
+            if (target != null && target.id != buttonId) {
+                // Transfer ownership without an up/down pulse when both buttons share an event.
+                transferOwner(owner, owner, button.events, target.events)
+                pointerButtonIds[pointerId] = target.id
+                pointerPassThrough[pointerId] = target.passThrough
+            }
+        }
+        return true
+    }
+
+    fun pointerUp(pointerId: Int): Boolean {
+        val owner = pointerOwners.remove(pointerId) ?: return false
+        val buttonId = pointerButtonIds.remove(pointerId)
+        pointerPassThrough.remove(pointerId)
+        val joystickId = owner.takeIf { it.startsWith("joystick:") }?.substringAfterLast(":")
+        if (joystickId != null) {
+            val old = activeJoystickEvents.remove(owner).orEmpty()
+            forwardLockedOwners.remove(owner)
+            releaseClickOwner(owner, old)
+        } else {
+            val button = buttonId?.let(::findButton)
+            if (button != null && !button.toggle) releaseOwner(owner, button.events)
+        }
+        return true
+    }
+
+    fun releaseAll() {
+        keyOwners.keys.toList().forEach { emit(it, false) }
+        keyOwners.clear()
+        pointerOwners.clear()
+        pointerButtonIds.clear()
+        pointerPassThrough.clear()
+        activeJoystickEvents.clear()
+        forwardLockedOwners.clear()
+        toggled.clear()
+        openDrawers.clear()
+    }
+
+    private fun findButton(id: String): ZlButton? =
+        (layout.buttons + layout.drawers.flatMap { it.buttons }).firstOrNull { it.id == id }
+
+    private fun pressOwner(owner: String, events: List<ZlEvent>) {
+        events.map { it.asClickEvent() }.forEach { event ->
+            val owners = keyOwners.getOrPut(event) { LinkedHashSet() }
+            if (owners.add(owner) && owners.size == 1) emit(event, true)
+        }
+    }
+
+    private fun releaseOwner(owner: String, events: List<ZlEvent>) = releaseClickOwner(owner, events.map { it.asClickEvent() })
+
+    private fun releaseClickOwner(owner: String, events: Set<ClickEvent>) = releaseClickOwner(owner, events.toList())
+
+    private fun releaseClickOwner(owner: String, events: List<ClickEvent>) {
+        events.forEach { event ->
+            val owners = keyOwners[event] ?: return@forEach
+            owners.remove(owner)
+            if (owners.isEmpty()) {
+                keyOwners.remove(event)
+                emit(event, false)
+            }
+        }
+    }
+
+    private fun transferOwner(from: String, to: String, fromEvents: List<ZlEvent>, toEvents: List<ZlEvent>) {
+        val old = fromEvents.map { it.asClickEvent() }.toSet()
+        val new = toEvents.map { it.asClickEvent() }.toSet()
+        (old - new).forEach { releaseClickOwner(from, listOf(it)) }
+        (new - old).forEach { event ->
+            val owners = keyOwners.getOrPut(event) { LinkedHashSet() }
+            if (owners.add(to) && owners.size == 1) emit(event, true)
+        }
+        (old intersect new).forEach { event ->
+            val owners = keyOwners[event] ?: return@forEach
+            owners.remove(from)
+            owners.add(to)
+        }
+    }
+
+    private fun updateJoystick(joystick: ZlJoystick, owner: String, x: Float, y: Float) {
+        val b = joystick.bounds
+        val cx = b.x + b.width / 2f
+        val cy = b.y + b.height / 2f
+        val dx = (x - cx) / (b.width / 2f)
+        val dy = (y - cy) / (b.height / 2f)
+        val magnitude = sqrt(dx * dx + dy * dy).coerceAtMost(1f)
+        val baseNext = if (magnitude < joystick.deadZone.coerceIn(0f, 0.9f)) emptySet() else {
+            val angle = Math.toDegrees(atan2((-dy).toDouble(), dx.toDouble())).toFloat()
+            val verticalAxis = when {
+                angle in 22.5f..157.5f -> joystick.up
+                angle in -157.5f..-22.5f -> joystick.down
+                else -> emptyList()
+            }
+            val horizontalAxis = when {
+                angle in -67.5f..67.5f -> joystick.right
+                angle >= 112.5f || angle <= -112.5f -> joystick.left
+                else -> emptyList()
+            }
+            (verticalAxis + horizontalAxis).map { it.asClickEvent() }.toSet()
+        }
+        val forwardEvents = joystick.up.map { it.asClickEvent() }.toSet()
+        val backwardEvents = joystick.down.map { it.asClickEvent() }.toSet()
+        if (joystick.forwardLock) {
+            if (baseNext.isEmpty() || baseNext.any { it in backwardEvents }) forwardLockedOwners.remove(owner)
+            else if (baseNext.any { it in forwardEvents }) forwardLockedOwners.add(owner)
+        } else forwardLockedOwners.remove(owner)
+        val next = if (joystick.forwardLock && owner in forwardLockedOwners && baseNext.isNotEmpty()) {
+            baseNext + forwardEvents
+        } else baseNext
+        val old = activeJoystickEvents[owner].orEmpty()
+        (old - next).forEach { releaseClickOwner(owner, listOf(it)) }
+        (next - old).forEach { event ->
+            val owners = keyOwners.getOrPut(event) { LinkedHashSet() }
+            if (owners.add(owner) && owners.size == 1) emit(event, true)
+        }
+        activeJoystickEvents[owner] = next
+    }
+}
