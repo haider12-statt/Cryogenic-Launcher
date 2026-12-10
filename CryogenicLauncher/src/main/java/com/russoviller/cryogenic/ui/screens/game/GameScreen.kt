@@ -903,7 +903,7 @@ fun GameScreen(
             onSendKeycode = { viewModel.sendKeycodeState = SendKeycodeState.ShowDialog },
             onEditLayout = {
                 viewModel.gameMenuState = MenuState.HIDE
-                viewModel.startHudEditor()
+                viewModel.startControlEditor()
             },
             onSwitchHud = { viewModel.hudPickerVisible = true },
             onShowToast = { text, duration ->
