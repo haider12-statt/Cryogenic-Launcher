@@ -53,6 +53,132 @@ import com.russoviller.cryogenic.hud.PojavConverter
 import com.russoviller.cryogenic.hud.Zl1ControlImporter
 import kotlin.math.roundToInt
 
+
+private fun resizedControl(
+    layout: ZlControlLayout,
+    id: String,
+    bounds: ZlBounds
+): ZlControlLayout {
+    return layout.copy(
+        buttons = layout.buttons.map {
+            if (it.id == id) it.copy(bounds = bounds) else it
+        },
+        joysticks = layout.joysticks.map {
+            if (it.id == id) it.copy(bounds = bounds) else it
+        },
+        drawers = layout.drawers.map { drawer ->
+            drawer.copy(
+                bounds = if (drawer.id == id) bounds else drawer.bounds,
+                buttons = drawer.buttons.map {
+                    if (it.id == id) it.copy(bounds = bounds) else it
+                }
+            )
+        }
+    )
+}
+
+private fun deleteControl(
+    layout: ZlControlLayout,
+    id: String
+): ZlControlLayout {
+    return layout.copy(
+        buttons = layout.buttons.filterNot { it.id == id },
+        joysticks = layout.joysticks.filterNot { it.id == id },
+        drawers = layout.drawers
+            .filterNot { it.id == id }
+            .map { drawer ->
+                drawer.copy(
+                    buttons = drawer.buttons.filterNot { it.id == id }
+                )
+            }
+    )
+}
+
+private fun cloneButton(
+    layout: ZlControlLayout,
+    id: String
+): Pair<ZlControlLayout, String>? {
+    val newId = "clone_${java.util.UUID.randomUUID().toString().take(8)}"
+
+    fun moved(bounds: ZlBounds) = bounds.copy(
+        x = (bounds.x + .025f).coerceAtMost(1f - bounds.width),
+        y = (bounds.y + .025f).coerceAtMost(1f - bounds.height)
+    )
+
+    val top = layout.buttons.firstOrNull { it.id == id }
+
+    if (top != null) {
+        val copy = top.copy(
+            id = newId,
+            bounds = moved(top.bounds)
+        )
+        return layout.copy(buttons = layout.buttons + copy) to newId
+    }
+
+    val parent = layout.drawers.firstOrNull { drawer ->
+        drawer.buttons.any { it.id == id }
+    } ?: return null
+
+    val source = parent.buttons.first { it.id == id }
+    val copy = source.copy(
+        id = newId,
+        bounds = moved(source.bounds)
+    )
+
+    val updated = layout.copy(
+        drawers = layout.drawers.map { drawer ->
+            if (drawer.id == parent.id) {
+                drawer.copy(buttons = drawer.buttons + copy)
+            } else {
+                drawer
+            }
+        }
+    )
+
+    return updated to newId
+}
+
+private fun addDrawerButton(
+    layout: ZlControlLayout,
+    drawerId: String
+): ZlControlLayout? {
+    val drawer = layout.drawers.firstOrNull {
+        it.id == drawerId
+    } ?: return null
+
+    val width = .09f
+    val height = .12f
+
+    val rightX = drawer.bounds.x + drawer.bounds.width + .015f
+    val leftX = drawer.bounds.x - width - .015f
+
+    val x = if (rightX + width <= 1f) {
+        rightX
+    } else {
+        leftX.coerceAtLeast(0f)
+    }
+
+    val y = drawer.bounds.y.coerceIn(0f, 1f - height)
+    val id = "sub_${java.util.UUID.randomUUID().toString().take(8)}"
+
+    val child = ZlButton(
+        id,
+        "KEY",
+        ZlBounds(x, y, width, height),
+        listOf(ZlEvent(key = "GLFW_KEY_Q"))
+    )
+
+    return layout.copy(
+        drawers = layout.drawers.map {
+            if (it.id == drawerId) {
+                it.copy(buttons = it.buttons + child)
+            } else {
+                it
+            }
+        }
+    )
+}
+
 @Composable
 fun ZlControlEditor(
     layout: ZlControlLayout,
@@ -99,6 +225,7 @@ fun ZlControlEditor(
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = .30f))) {
         val screenWidthPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
         val screenHeightPx = constraints.maxHeight.toFloat().coerceAtLeast(1f)
+
         layout.buttons.forEach { button ->
             val initialX = button.bounds.x
             val initialY = button.bounds.y
@@ -256,6 +383,82 @@ fun ZlControlEditor(
             }
         }
 
+        val selectedBounds =
+            (layout.buttons + layout.drawers.flatMap { it.buttons })
+                .firstOrNull { it.id == selectedId }?.bounds
+                ?: layout.joysticks.firstOrNull {
+                    it.id == selectedId
+                }?.bounds
+                ?: layout.drawers.firstOrNull {
+                    it.id == selectedId
+                }?.bounds
+
+        if (selectedId != null && selectedBounds != null) {
+            val resizeId = selectedId!!
+
+            Box(
+                modifier = Modifier
+                    .offset(
+                        x = maxWidth * (
+                            selectedBounds.x + selectedBounds.width
+                        ) - 12.dp,
+                        y = maxHeight * (
+                            selectedBounds.y + selectedBounds.height
+                        ) - 12.dp
+                    )
+                    .size(24.dp)
+                    .background(
+                        MaterialTheme.colorScheme.primary,
+                        CircleShape
+                    )
+                    .border(
+                        2.dp,
+                        MaterialTheme.colorScheme.onPrimary,
+                        CircleShape
+                    )
+                    .pointerInput(resizeId, selectedBounds) {
+                        var width = selectedBounds.width
+                        var height = selectedBounds.height
+
+                        detectDragGestures { change, amount ->
+                            change.consume()
+
+                            width = (
+                                width + amount.x / screenWidthPx
+                            ).coerceIn(
+                                .04f,
+                                1f - selectedBounds.x
+                            )
+
+                            height = (
+                                height + amount.y / screenHeightPx
+                            ).coerceIn(
+                                .04f,
+                                1f - selectedBounds.y
+                            )
+
+                            onLayoutChange(
+                                resizedControl(
+                                    latestLayout,
+                                    resizeId,
+                                    selectedBounds.copy(
+                                        width = width,
+                                        height = height
+                                    )
+                                )
+                            )
+                        }
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    "↘",
+                    color = MaterialTheme.colorScheme.onPrimary
+                )
+            }
+        }
+
+
         Surface(
             modifier = Modifier.align(Alignment.TopCenter).padding(10.dp).widthIn(max = 760.dp),
             color = MaterialTheme.colorScheme.surface.copy(alpha = .96f),
@@ -305,17 +508,52 @@ fun ZlControlEditor(
                         selectedId = id
                     }) { Text("Add drawer") }
                     OutlinedButton(
+                        enabled = latestLayout.buttons.any {
+                            it.id == selectedId
+                        } || latestLayout.drawers.any { drawer ->
+                            drawer.buttons.any { it.id == selectedId }
+                        },
+                        onClick = {
+                            val id = selectedId ?: return@OutlinedButton
+
+                            cloneButton(latestLayout, id)?.let {
+                                (updated, newId) ->
+                                onLayoutChange(updated)
+                                selectedId = newId
+                            }
+                        }
+                    ) {
+                        Text("Clone")
+                    }
+
+                    OutlinedButton(
+                        enabled = latestLayout.drawers.any {
+                            it.id == selectedId
+                        },
+                        onClick = {
+                            val id = selectedId ?: return@OutlinedButton
+                            addDrawerButton(
+                                latestLayout,
+                                id
+                            )?.let(onLayoutChange)
+                        }
+                    ) {
+                        Text("Add sub-button")
+                    }
+
+                    OutlinedButton(
                         enabled = selectedId != null,
                         onClick = {
-                            val id = selectedId
-                            onLayoutChange(latestLayout.copy(
-                                buttons = latestLayout.buttons.filterNot { it.id == id },
-                                joysticks = latestLayout.joysticks.filterNot { it.id == id },
-                                drawers = latestLayout.drawers.filterNot { it.id == id }
-                            ))
+                            val id = selectedId ?: return@OutlinedButton
+                            onLayoutChange(
+                                deleteControl(latestLayout, id)
+                            )
                             selectedId = null
+                            editingButton = null
                         }
-                    ) { Text("Delete") }
+                    ) {
+                        Text("Delete")
+                    }
                 }
             }
         }
