@@ -649,7 +649,6 @@ private fun rememberGameViewModel(
 }
 
 @Composable
-@Composable
 fun GameScreen(
     version: Version,
     gameHandler: GameHandler,
