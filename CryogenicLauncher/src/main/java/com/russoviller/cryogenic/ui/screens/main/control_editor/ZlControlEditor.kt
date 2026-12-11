@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -512,16 +514,25 @@ fun ZlControlEditor(
 
 
         Surface(
-            modifier = Modifier.align(Alignment.TopCenter).offset { toolbarOffset }.padding(6.dp).widthIn(max = 460.dp),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .offset { toolbarOffset }
+                .padding(6.dp)
+                .widthIn(max = 360.dp)
+                .fillMaxWidth(),
             color = MaterialTheme.colorScheme.surface.copy(alpha = .96f),
             shape = RoundedCornerShape(18.dp),
             shadowElevation = 8.dp
         ) {
             androidx.compose.foundation.layout.Column(
-                modifier = Modifier.padding(5.dp),
+                modifier = Modifier.fillMaxWidth().padding(5.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Text("ZL Controls", modifier = Modifier.pointerInput(Unit) { detectDragGestures { change, amount -> change.consume(); toolbarOffset = IntOffset(toolbarOffset.x + amount.x.roundToInt(), toolbarOffset.y + amount.y.roundToInt()) } }, style = MaterialTheme.typography.titleSmall)
                     OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/plain")) }) { Text("Import ZL1") }
                     Button(onClick = onSave) { Text("Save") }
@@ -620,15 +631,19 @@ fun ZlControlEditor(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
                     .offset { panelOffset }
-                    .padding(10.dp)
-                    .widthIn(max = 250.dp),
+                    .padding(8.dp)
+                    .widthIn(max = 190.dp)
+                    .heightIn(max = 420.dp),
                 color = MaterialTheme.colorScheme.surface.copy(alpha = .97f),
                 shape = RoundedCornerShape(16.dp),
                 shadowElevation = 12.dp
             ) {
                 androidx.compose.foundation.layout.Column(
-                    modifier = Modifier.padding(12.dp).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(9.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Row(
                         modifier = Modifier
