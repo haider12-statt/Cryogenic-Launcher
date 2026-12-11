@@ -38,7 +38,7 @@ data class ZlControlLayout(
         )
     }
     fun validate() {
-        val ids = (buttons.map { it.id } + joysticks.map { it.id } + drawers.map { it.id } + drawers.flatMap { it.buttons }.map { it.id } + layers.map { it.id } + layers.flatMap { it.buttons }.map { it.id }).toList()
+        val ids = (buttons.map { it.id } + joysticks.map { it.id } + drawers.map { it.id } + drawers.flatMap { it.buttons }.map { it.id } + layers.map { it.id } + layers.flatMap { it.buttons }.map { it.id } + layers.flatMap { it.joysticks }.map { it.id }).toList()
         require(ids.size == ids.toSet().size) { "Control IDs must be unique" }
         (buttons + drawers.flatMap { it.buttons } + layers.flatMap { it.buttons }).forEach { button ->
             button.bounds.validate()
@@ -105,7 +105,7 @@ data class ZlJoystick(
 )
 
 @Serializable
-data class ZlLayer(val id: String, val buttons: List<ZlButton> = emptyList(), val initiallyVisible: Boolean = false)
+data class ZlLayer(val id: String, val buttons: List<ZlButton> = emptyList(), val joysticks: List<ZlJoystick> = emptyList(), val initiallyVisible: Boolean = false)
 
 @Serializable
 data class ZlDrawer(
@@ -156,7 +156,7 @@ class ZlControlRuntime(
     }
 
     fun isDrawerOpen(id: String) = id in openDrawers
-    fun visibleButtons(): List<ZlButton> = layout.buttons + layout.layers.filter { it.id in visibleLayers }.flatMap { it.buttons }
+    fun visibleButtons(): List<ZlButton> = layout.buttons + layout.layers.filter { it.id in visibleLayers }.flatMap { it.buttons }\n    fun visibleJoysticks(): List<ZlJoystick> = layout.joysticks + layout.layers.filter { it.id in visibleLayers }.flatMap { it.joysticks }
     fun joystickPosition(id: String): Pair<Float, Float>? =
         activeJoystickPositions.entries.lastOrNull { it.key.substringAfterLast(":") == id }?.value
     fun consumesPointer(pointerId: Int) = pointerPassThrough[pointerId] != true
@@ -188,7 +188,7 @@ class ZlControlRuntime(
             if (!openDrawers.add(drawer.id)) openDrawers.remove(drawer.id)
             return true
         }
-        val joystick = layout.joysticks.asReversed().firstOrNull { it.bounds.contains(normalizedX, normalizedY) }
+        val joystick = visibleJoysticks().asReversed().firstOrNull { it.bounds.contains(normalizedX, normalizedY) }
         if (joystick != null) {
             val owner = "joystick:$pointerId:${joystick.id}"
             pointerOwners[pointerId] = owner
@@ -204,7 +204,7 @@ class ZlControlRuntime(
         val nx = x.coerceIn(0f, 1f)
         val ny = y.coerceIn(0f, 1f)
         val joystickId = owner.takeIf { it.startsWith("joystick:") }?.substringAfterLast(":")
-        val joystick = joystickId?.let { id -> layout.joysticks.firstOrNull { it.id == id } }
+        val joystick = joystickId?.let { id -> (layout.joysticks + layout.layers.flatMap { it.joysticks }).firstOrNull { it.id == id } }
         if (joystick != null) {
             updateJoystick(joystick, owner, nx, ny)
             return true
