@@ -40,7 +40,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.foundation.border
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.layout.offset
@@ -187,6 +186,8 @@ fun ZlControlEditor(
     layout: ZlControlLayout,
     onLayoutChange: (ZlControlLayout) -> Unit,
     onSave: () -> Unit,
+    screenWidthPx: Int,
+    screenHeightPx: Int,
     onExit: () -> Unit
 ) {
     var selectedId by remember { mutableStateOf<String?>(null) }
@@ -258,7 +259,6 @@ fun ZlControlEditor(
 
     val latestLayout by rememberUpdatedState(layout)
     val context = LocalContext.current
-    val configuration = LocalConfiguration.current
     val density = LocalDensity.current.density
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -269,8 +269,8 @@ fun ZlControlEditor(
                     text,
                     "Imported ZL1",
                     PojavConverter.Screen(
-                        (configuration.screenWidthDp * density).roundToInt().coerceAtLeast(1),
-                        (configuration.screenHeightDp * density).roundToInt().coerceAtLeast(1),
+                        screenWidthPx.coerceAtLeast(1),
+                        screenHeightPx.coerceAtLeast(1),
                         density
                     )
                 )
