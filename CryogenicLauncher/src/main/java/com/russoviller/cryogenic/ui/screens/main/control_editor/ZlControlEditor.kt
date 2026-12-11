@@ -659,6 +659,8 @@ fun ZlControlEditor(
                             it.id == selectedId
                         } || latestLayout.drawers.any { drawer ->
                             drawer.buttons.any { it.id == selectedId }
+                        } || latestLayout.layers.any { layer ->
+                            layer.buttons.any { it.id == selectedId }
                         },
                         onClick = {
                             val id = selectedId ?: return@OutlinedButton
@@ -666,7 +668,7 @@ fun ZlControlEditor(
                             cloneButton(latestLayout, id)?.let {
                                 (updated, newId) ->
                                 onLayoutChange(updated)
-                                val cloned = (updated.buttons + updated.drawers.flatMap { it.buttons })
+                                val cloned = (updated.buttons + updated.drawers.flatMap { it.buttons } + updated.layers.flatMap { it.buttons })
                                     .firstOrNull { it.id == newId }
                                 if (cloned != null) selectButton(cloned)
                             }
@@ -930,6 +932,11 @@ fun ZlControlEditor(
                                                     if (it.id == original.id) updated else it
                                                 }
                                             )
+                                        },
+                                        layers = latestLayout.layers.map { layer ->
+                                            layer.copy(buttons = layer.buttons.map {
+                                                if (it.id == original.id) updated else it
+                                            })
                                         }
                                     )
                                 )
@@ -1009,6 +1016,11 @@ fun ZlControlEditor(
                                 latestLayout.copy(
                                     joysticks = latestLayout.joysticks.map {
                                         if (it.id == original.id) updated else it
+                                    },
+                                    layers = latestLayout.layers.map { layer ->
+                                        layer.copy(joysticks = layer.joysticks.map {
+                                            if (it.id == original.id) updated else it
+                                        })
                                     }
                                 )
                             )
