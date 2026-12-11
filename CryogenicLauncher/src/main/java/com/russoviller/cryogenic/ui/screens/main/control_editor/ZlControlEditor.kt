@@ -934,7 +934,11 @@ fun ZlControlEditor(
                                     events = draftKey.split(',')
                                         .map { it.trim() }
                                         .filter { it.isNotEmpty() }
-                                        .map { ZlEvent(key = it) },
+                                        .map { key ->
+                                            val eventType = original.events.firstOrNull { it.key == key }?.type
+                                                ?: com.russoviller.layer_controller.event.ClickEvent.Type.Key
+                                            ZlEvent(eventType, key)
+                                        },
                                     toggle = draftToggle,
                                     swipe = draftSwipe,
                                     passThrough = draftPassThrough,
