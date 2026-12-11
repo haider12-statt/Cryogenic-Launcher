@@ -748,7 +748,7 @@ fun GameScreen(
     ) {
         val screenSize = rememberBoxSize()
 
-        if (!viewModel.isEditingAny) {
+        if (!viewModel.isEditingAny || viewModel.isEditingLayout) {
             if (AllSettings.gamepadControl.state) {
                 GamepadOnActionListener(
                     gamepadViewModel = gamepadViewModel,

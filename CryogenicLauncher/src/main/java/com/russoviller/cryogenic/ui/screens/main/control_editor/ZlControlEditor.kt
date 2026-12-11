@@ -6,6 +6,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -187,6 +188,8 @@ fun ZlControlEditor(
     onExit: () -> Unit
 ) {
     var selectedId by remember { mutableStateOf<String?>(null) }
+    var scaleDraft by remember(selectedId) { mutableStateOf(1f) }
+    var scaleBaseBounds by remember(selectedId) { mutableStateOf<ZlBounds?>(null) }
     var editingButton by remember { mutableStateOf<ZlButton?>(null) }
     var draftLabel by remember { mutableStateOf("") }
     var draftKey by remember { mutableStateOf("") }
@@ -194,6 +197,62 @@ fun ZlControlEditor(
     var draftSwipe by remember { mutableStateOf(false) }
     var draftPassThrough by remember { mutableStateOf(false) }
     var draftOpacity by remember { mutableStateOf(.72f) }
+
+    var editingJoystick by remember { mutableStateOf<ZlJoystick?>(null) }
+    var joystickUp by remember { mutableStateOf("") }
+    var joystickDown by remember { mutableStateOf("") }
+    var joystickLeft by remember { mutableStateOf("") }
+    var joystickRight by remember { mutableStateOf("") }
+    var joystickDeadZone by remember { mutableStateOf(.18f) }
+    var joystickForwardLock by remember { mutableStateOf(false) }
+
+    var editingDrawer by remember { mutableStateOf<ZlDrawer?>(null) }
+    var drawerLabel by remember { mutableStateOf("") }
+    var drawerDirection by remember { mutableStateOf(DrawerDirection.RIGHT) }
+
+    var panelOffset by remember { mutableStateOf(IntOffset.Zero) }
+
+    fun selectButton(button: ZlButton) {
+        selectedId = button.id
+        editingJoystick = null
+        editingDrawer = null
+        editingButton = button
+        scaleDraft = 1f
+        scaleBaseBounds = null
+        draftLabel = button.label
+        draftKey = button.events.joinToString(", ") { it.key }
+        draftToggle = button.toggle
+        draftSwipe = button.swipe
+        draftPassThrough = button.passThrough
+        draftOpacity = button.opacity
+    }
+
+    fun selectJoystick(joystick: ZlJoystick) {
+        selectedId = joystick.id
+        editingButton = null
+        editingDrawer = null
+        editingJoystick = joystick
+        joystickUp = joystick.up.joinToString(", ") { it.key }
+        joystickDown = joystick.down.joinToString(", ") { it.key }
+        joystickLeft = joystick.left.joinToString(", ") { it.key }
+        joystickRight = joystick.right.joinToString(", ") { it.key }
+        joystickDeadZone = joystick.deadZone
+        joystickForwardLock = joystick.forwardLock
+        scaleDraft = 1f
+        scaleBaseBounds = null
+    }
+
+    fun selectDrawer(drawer: ZlDrawer) {
+        selectedId = drawer.id
+        editingButton = null
+        editingJoystick = null
+        editingDrawer = drawer
+        drawerLabel = drawer.label
+        drawerDirection = drawer.direction
+        scaleDraft = 1f
+        scaleBaseBounds = null
+    }
+
     val latestLayout by rememberUpdatedState(layout)
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
@@ -215,6 +274,9 @@ fun ZlControlEditor(
             }.onSuccess {
                 onLayoutChange(it)
                 selectedId = null
+                editingButton = null
+                editingJoystick = null
+                editingDrawer = null
                 Toast.makeText(context, "ZL1 controls imported", Toast.LENGTH_SHORT).show()
             }.onFailure {
                 Toast.makeText(context, "Import failed: ${it.message}", Toast.LENGTH_LONG).show()
@@ -222,7 +284,8 @@ fun ZlControlEditor(
         }
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = .30f))) {
+    Box(Modifier.fillMaxSize()) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
         val screenWidthPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
         val screenHeightPx = constraints.maxHeight.toFloat().coerceAtLeast(1f)
 
@@ -238,7 +301,7 @@ fun ZlControlEditor(
                     .offset { IntOffset((maxWidth * initialX).roundToPx(), (maxHeight * initialY).roundToPx()) }
                     .size(width = maxWidth * controlWidth, height = maxHeight * controlHeight)
                     .pointerInput(button.id) {
-                        detectDragGestures(onDrag = { change, amount ->
+                        detectDragGesturesAfterLongPress(onDragStart = { selectButton(button) }, onDrag = { change, amount ->
                             change.consume()
                             dragX = (dragX + amount.x / screenWidthPx).coerceIn(0f, 1f - controlWidth)
                             dragY = (dragY + amount.y / screenHeightPx).coerceIn(0f, 1f - controlHeight)
@@ -248,16 +311,7 @@ fun ZlControlEditor(
                             onLayoutChange(current.copy(buttons = current.buttons.map { if (it.id == button.id) updated else it }))
                         })
                     }
-                    .clickable {
-                        selectedId = button.id
-                        editingButton = button
-                        draftLabel = button.label
-                        draftKey = button.events.joinToString(", ") { it.key }
-                        draftToggle = button.toggle
-                        draftSwipe = button.swipe
-                        draftPassThrough = button.passThrough
-                        draftOpacity = button.opacity
-                    }
+                    .clickable { selectButton(button) }
                     .border(2.dp, if (selectedId == button.id) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp)),
                 color = MaterialTheme.colorScheme.surface.copy(alpha = .82f),
                 shape = RoundedCornerShape(12.dp)
@@ -281,7 +335,7 @@ fun ZlControlEditor(
                         .offset { IntOffset((maxWidth * initialX).roundToPx(), (maxHeight * initialY).roundToPx()) }
                         .size(width = maxWidth * controlWidth, height = maxHeight * controlHeight)
                         .pointerInput("${drawer.id}:${button.id}") {
-                            detectDragGestures(onDrag = { change, amount ->
+                            detectDragGesturesAfterLongPress(onDragStart = { selectButton(button) }, onDrag = { change, amount ->
                                 change.consume()
                                 dragX = (dragX + amount.x / screenWidthPx).coerceIn(0f, 1f - controlWidth)
                                 dragY = (dragY + amount.y / screenHeightPx).coerceIn(0f, 1f - controlHeight)
@@ -296,16 +350,7 @@ fun ZlControlEditor(
                                 onLayoutChange(current.copy(drawers = updatedDrawers))
                             })
                         }
-                        .clickable {
-                            selectedId = button.id
-                            editingButton = button
-                            draftLabel = button.label
-                            draftKey = button.events.joinToString(", ") { it.key }
-                            draftToggle = button.toggle
-                            draftSwipe = button.swipe
-                            draftPassThrough = button.passThrough
-                            draftOpacity = button.opacity
-                        }
+                        .clickable { selectButton(button) }
                         .border(2.dp, if (selectedId == button.id) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary, RoundedCornerShape(12.dp)),
                     color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = .82f),
                     shape = RoundedCornerShape(12.dp)
@@ -329,7 +374,7 @@ fun ZlControlEditor(
                     .offset { IntOffset((maxWidth * initialX).roundToPx(), (maxHeight * initialY).roundToPx()) }
                     .size(width = maxWidth * joystickWidth, height = maxHeight * joystickHeight)
                     .pointerInput(joystick.id) {
-                        detectDragGestures(onDrag = { change, amount ->
+                        detectDragGesturesAfterLongPress(onDragStart = { selectJoystick(joystick) }, onDrag = { change, amount ->
                             change.consume()
                             dragX = (dragX + amount.x / screenWidthPx).coerceIn(0f, 1f - joystickWidth)
                             dragY = (dragY + amount.y / screenHeightPx).coerceIn(0f, 1f - joystickHeight)
@@ -339,7 +384,7 @@ fun ZlControlEditor(
                             onLayoutChange(current.copy(joysticks = current.joysticks.map { if (it.id == joystick.id) updated else it }))
                         })
                     }
-                    .clickable { selectedId = joystick.id }
+                    .clickable { selectJoystick(joystick) }
                     .border(2.dp, if (selectedId == joystick.id) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, CircleShape),
                 color = MaterialTheme.colorScheme.surface.copy(alpha = .62f),
                 shape = CircleShape
@@ -362,7 +407,7 @@ fun ZlControlEditor(
                     .offset { IntOffset((maxWidth * initialX).roundToPx(), (maxHeight * initialY).roundToPx()) }
                     .size(width = maxWidth * drawerWidth, height = maxHeight * drawerHeight)
                     .pointerInput(drawer.id) {
-                        detectDragGestures(onDrag = { change, amount ->
+                        detectDragGesturesAfterLongPress(onDragStart = { selectDrawer(drawer) }, onDrag = { change, amount ->
                             change.consume()
                             dragX = (dragX + amount.x / screenWidthPx).coerceIn(0f, 1f - drawerWidth)
                             dragY = (dragY + amount.y / screenHeightPx).coerceIn(0f, 1f - drawerHeight)
@@ -372,7 +417,7 @@ fun ZlControlEditor(
                             onLayoutChange(current.copy(drawers = current.drawers.map { if (it.id == drawer.id) updated else it }))
                         })
                     }
-                    .clickable { selectedId = drawer.id }
+                    .clickable { selectDrawer(drawer) }
                     .border(2.dp, if (selectedId == drawer.id) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary, RoundedCornerShape(12.dp)),
                 color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = .75f),
                 shape = RoundedCornerShape(12.dp)
@@ -420,7 +465,7 @@ fun ZlControlEditor(
                         var width = selectedBounds.width
                         var height = selectedBounds.height
 
-                        detectDragGestures { change, amount ->
+                        detectDragGesturesAfterLongPress { change, amount ->
                             change.consume()
 
                             width = (
@@ -480,20 +525,18 @@ fun ZlControlEditor(
                         val id = "custom_${java.util.UUID.randomUUID().toString().take(8)}"
                         val added = ZlButton(id, "KEY", ZlBounds(.42f, .36f, .10f, .14f), listOf(ZlEvent(key = "GLFW_KEY_Q")))
                         onLayoutChange(latestLayout.copy(buttons = latestLayout.buttons + added))
-                        selectedId = id
-                        editingButton = added
-                        draftLabel = added.label
-                        draftKey = "GLFW_KEY_Q"
+                        selectButton(added)
                     }) { Text("Add button") }
                     OutlinedButton(onClick = {
                         val id = "joystick_${java.util.UUID.randomUUID().toString().take(8)}"
-                        onLayoutChange(latestLayout.copy(joysticks = latestLayout.joysticks + ZlJoystick(
+                        val added = ZlJoystick(
                             id, ZlBounds(.04f, .52f, .26f, .42f),
                             up = listOf(ZlEvent(key = "GLFW_KEY_W")), down = listOf(ZlEvent(key = "GLFW_KEY_S")),
                             left = listOf(ZlEvent(key = "GLFW_KEY_A")), right = listOf(ZlEvent(key = "GLFW_KEY_D")),
                             forwardLock = true
-                        )))
-                        selectedId = id
+                        )
+                        onLayoutChange(latestLayout.copy(joysticks = latestLayout.joysticks + added))
+                        selectJoystick(added)
                     }) { Text("Add joystick") }
                     OutlinedButton(onClick = {
                         val id = "drawer_${java.util.UUID.randomUUID().toString().take(8)}"
@@ -505,7 +548,7 @@ fun ZlControlEditor(
                             ), DrawerDirection.RIGHT
                         )
                         onLayoutChange(latestLayout.copy(drawers = latestLayout.drawers + drawer))
-                        selectedId = id
+                        selectDrawer(drawer)
                     }) { Text("Add drawer") }
                     OutlinedButton(
                         enabled = latestLayout.buttons.any {
@@ -519,7 +562,9 @@ fun ZlControlEditor(
                             cloneButton(latestLayout, id)?.let {
                                 (updated, newId) ->
                                 onLayoutChange(updated)
-                                selectedId = newId
+                                val cloned = (updated.buttons + updated.drawers.flatMap { it.buttons })
+                                    .firstOrNull { it.id == newId }
+                                if (cloned != null) selectButton(cloned)
                             }
                         }
                     ) {
@@ -532,10 +577,12 @@ fun ZlControlEditor(
                         },
                         onClick = {
                             val id = selectedId ?: return@OutlinedButton
-                            addDrawerButton(
-                                latestLayout,
-                                id
-                            )?.let(onLayoutChange)
+                            val updated = addDrawerButton(latestLayout, id)
+                                ?: return@OutlinedButton
+                            onLayoutChange(updated)
+                            val added = updated.drawers.firstOrNull { it.id == id }
+                                ?.buttons?.lastOrNull()
+                            if (added != null) selectButton(added)
                         }
                     ) {
                         Text("Add sub-button")
@@ -550,6 +597,8 @@ fun ZlControlEditor(
                             )
                             selectedId = null
                             editingButton = null
+                            editingJoystick = null
+                            editingDrawer = null
                         }
                     ) {
                         Text("Delete")
@@ -559,51 +608,339 @@ fun ZlControlEditor(
         }
     }
 
-    editingButton?.let { original ->
-        AlertDialog(
-            onDismissRequest = { editingButton = null },
-            title = { Text("Edit control") },
-            text = {
-                androidx.compose.foundation.layout.Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    TextField(value = draftLabel, onValueChange = { draftLabel = it }, label = { Text("Label") }, singleLine = true)
-                    TextField(value = draftKey, onValueChange = { draftKey = it }, label = { Text("GLFW keys / events") }, singleLine = true)
-                    Text("Separate multiple events with commas.", style = MaterialTheme.typography.bodySmall)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = draftToggle, onCheckedChange = { draftToggle = it })
-                        Text("Toggle / sticky")
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = draftSwipe, onCheckedChange = { draftSwipe = it })
-                        Text("Swipe between buttons")
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = draftPassThrough, onCheckedChange = { draftPassThrough = it })
-                        Text("Pass touch through to mouse")
-                    }
-                    Text("Opacity ${(draftOpacity * 100).toInt()}%", style = MaterialTheme.typography.bodySmall)
-                    Slider(value = draftOpacity, onValueChange = { draftOpacity = it }, valueRange = .1f..1f)
-                }
-            },
-            confirmButton = {
-                Button(onClick = {
-                    val updated = original.copy(
-                        label = draftLabel,
-                        events = draftKey.split(',').map { it.trim() }.filter { it.isNotEmpty() }.map { ZlEvent(key = it) },
-                        toggle = draftToggle,
-                        swipe = draftSwipe,
-                        passThrough = draftPassThrough,
-                        opacity = draftOpacity
-                    )
-                    onLayoutChange(latestLayout.copy(
-                        buttons = latestLayout.buttons.map { if (it.id == original.id) updated else it },
-                        drawers = latestLayout.drawers.map { drawer ->
-                            drawer.copy(buttons = drawer.buttons.map { if (it.id == original.id) updated else it })
+        if (selectedId != null) {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .offset { panelOffset }
+                    .padding(10.dp)
+                    .widthIn(max = 285.dp),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = .97f),
+                shape = RoundedCornerShape(16.dp),
+                shadowElevation = 12.dp
+            ) {
+                androidx.compose.foundation.layout.Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .pointerInput(Unit) {
+                                detectDragGestures { change, amount ->
+                                    change.consume()
+                                    panelOffset = IntOffset(
+                                        panelOffset.x + amount.x.roundToInt(),
+                                        panelOffset.y + amount.y.roundToInt()
+                                    )
+                                }
+                            },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "CONTROL EDITOR",
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        TextButton(onClick = {
+                            selectedId = null
+                            editingButton = null
+                            editingJoystick = null
+                            editingDrawer = null
+                            panelOffset = IntOffset.Zero
+                        }) {
+                            Text("✕")
                         }
-                    ))
-                    editingButton = null
-                }) { Text("Apply") }
-            },
-            dismissButton = { TextButton(onClick = { editingButton = null }) { Text("Cancel") } }
-        )
+                    }
+
+                    Text(
+                        editingButton?.let { it.label.ifBlank { it.id } }
+                            ?: "Selected: ${selectedId}",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+
+                    val selectedBoundsForPanel =
+                        (latestLayout.buttons + latestLayout.drawers.flatMap { it.buttons })
+                            .firstOrNull { it.id == selectedId }?.bounds
+                            ?: latestLayout.joysticks.firstOrNull { it.id == selectedId }?.bounds
+                            ?: latestLayout.drawers.firstOrNull { it.id == selectedId }?.bounds
+
+                    selectedBoundsForPanel?.let { bounds ->
+                        Text("SIZE & SCALE", style = MaterialTheme.typography.labelLarge)
+
+                        Text("X · Width ${(bounds.width * 100).toInt()}%")
+                        Slider(
+                            value = bounds.width.coerceIn(.04f, (1f - bounds.x).coerceAtLeast(.04f)),
+                            onValueChange = { value ->
+                                onLayoutChange(
+                                    resizedControl(
+                                        latestLayout,
+                                        selectedId ?: return@Slider,
+                                        bounds.copy(width = value)
+                                    )
+                                )
+                            },
+                            valueRange = .04f..(1f - bounds.x).coerceAtLeast(.04f)
+                        )
+
+                        Text("Y · Height ${(bounds.height * 100).toInt()}%")
+                        Slider(
+                            value = bounds.height.coerceIn(.04f, (1f - bounds.y).coerceAtLeast(.04f)),
+                            onValueChange = { value ->
+                                onLayoutChange(
+                                    resizedControl(
+                                        latestLayout,
+                                        selectedId ?: return@Slider,
+                                        bounds.copy(height = value)
+                                    )
+                                )
+                            },
+                            valueRange = .04f..(1f - bounds.y).coerceAtLeast(.04f)
+                        )
+
+                        Text("Z · Scale ${"%.2f".format(scaleDraft)}×")
+                        Slider(
+                            value = scaleDraft,
+                            onValueChange = { factor ->
+                                val id = selectedId ?: return@Slider
+                                val base = scaleBaseBounds ?: bounds.also {
+                                    scaleBaseBounds = it
+                                }
+                                val width = (base.width * factor).coerceIn(.04f, 1f)
+                                val height = (base.height * factor).coerceIn(.04f, 1f)
+                                val centerX = base.x + base.width / 2f
+                                val centerY = base.y + base.height / 2f
+                                val newBounds = ZlBounds(
+                                    (centerX - width / 2f).coerceIn(0f, 1f - width),
+                                    (centerY - height / 2f).coerceIn(0f, 1f - height),
+                                    width,
+                                    height
+                                )
+                                scaleDraft = factor
+                                onLayoutChange(resizedControl(latestLayout, id, newBounds))
+                            },
+                            valueRange = .5f..2f
+                        )
+                    }
+
+                    editingButton?.let { original ->
+                        TextField(
+                            value = draftLabel,
+                            onValueChange = { draftLabel = it },
+                            label = { Text("Label") },
+                            singleLine = true
+                        )
+
+                        TextField(
+                            value = draftKey,
+                            onValueChange = { draftKey = it },
+                            label = { Text("GLFW keys / events") },
+                            singleLine = true
+                        )
+
+                        Text(
+                            "Separate multiple events with commas.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = draftToggle,
+                                onCheckedChange = { draftToggle = it }
+                            )
+                            Text("Toggle / sticky")
+                        }
+
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = draftSwipe,
+                                onCheckedChange = { draftSwipe = it }
+                            )
+                            Text("Swipe between buttons")
+                        }
+
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = draftPassThrough,
+                                onCheckedChange = { draftPassThrough = it }
+                            )
+                            Text("Pass touch through")
+                        }
+
+                        Text(
+                            "Opacity ${(draftOpacity * 100).toInt()}%",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+
+                        Slider(
+                            value = draftOpacity,
+                            onValueChange = { draftOpacity = it },
+                            valueRange = .1f..1f
+                        )
+
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Button(onClick = {
+                                val updated = original.copy(
+                                    label = draftLabel,
+                                    events = draftKey.split(',')
+                                        .map { it.trim() }
+                                        .filter { it.isNotEmpty() }
+                                        .map { ZlEvent(key = it) },
+                                    toggle = draftToggle,
+                                    swipe = draftSwipe,
+                                    passThrough = draftPassThrough,
+                                    opacity = draftOpacity
+                                )
+
+                                onLayoutChange(
+                                    latestLayout.copy(
+                                        buttons = latestLayout.buttons.map {
+                                            if (it.id == original.id) updated else it
+                                        },
+                                        drawers = latestLayout.drawers.map { drawer ->
+                                            drawer.copy(
+                                                buttons = drawer.buttons.map {
+                                                    if (it.id == original.id) updated else it
+                                                }
+                                            )
+                                        }
+                                    )
+                                )
+                                editingButton = updated
+                            }) {
+                                Text("Apply")
+                            }
+
+                            TextButton(onClick = {
+                                editingButton = null
+                                editingJoystick = null
+                                editingDrawer = null
+                                selectedId = null
+                                panelOffset = IntOffset.Zero
+                            }) {
+                                Text("Close")
+                            }
+                        }
+                    } ?: editingJoystick?.let { original ->
+                        Text("JOYSTICK SETTINGS", style = MaterialTheme.typography.labelLarge)
+
+                        TextField(
+                            value = joystickUp,
+                            onValueChange = { joystickUp = it },
+                            label = { Text("Up · GLFW events") },
+                            singleLine = true
+                        )
+                        TextField(
+                            value = joystickDown,
+                            onValueChange = { joystickDown = it },
+                            label = { Text("Down · GLFW events") },
+                            singleLine = true
+                        )
+                        TextField(
+                            value = joystickLeft,
+                            onValueChange = { joystickLeft = it },
+                            label = { Text("Left · GLFW events") },
+                            singleLine = true
+                        )
+                        TextField(
+                            value = joystickRight,
+                            onValueChange = { joystickRight = it },
+                            label = { Text("Right · GLFW events") },
+                            singleLine = true
+                        )
+
+                        Text("Dead Zone ${(joystickDeadZone * 100).toInt()}%")
+                        Slider(
+                            value = joystickDeadZone,
+                            onValueChange = { joystickDeadZone = it },
+                            valueRange = 0f..0.9f
+                        )
+
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = joystickForwardLock,
+                                onCheckedChange = { joystickForwardLock = it }
+                            )
+                            Text("Forward Lock")
+                        }
+
+                        Button(onClick = {
+                            fun parseEvents(value: String) = value.split(',')
+                                .map { it.trim() }
+                                .filter { it.isNotEmpty() }
+                                .map { ZlEvent(key = it) }
+
+                            val updated = original.copy(
+                                up = parseEvents(joystickUp),
+                                down = parseEvents(joystickDown),
+                                left = parseEvents(joystickLeft),
+                                right = parseEvents(joystickRight),
+                                deadZone = joystickDeadZone,
+                                forwardLock = joystickForwardLock
+                            )
+                            onLayoutChange(
+                                latestLayout.copy(
+                                    joysticks = latestLayout.joysticks.map {
+                                        if (it.id == original.id) updated else it
+                                    }
+                                )
+                            )
+                            editingJoystick = updated
+                        }) {
+                            Text("Apply joystick")
+                        }
+
+                    } ?: editingDrawer?.let { original ->
+                        Text("DRAWER SETTINGS", style = MaterialTheme.typography.labelLarge)
+
+                        TextField(
+                            value = drawerLabel,
+                            onValueChange = { drawerLabel = it },
+                            label = { Text("Drawer name") },
+                            singleLine = true
+                        )
+
+                        Text("Direction: ${drawerDirection.name}")
+                        OutlinedButton(onClick = {
+                            val directions = listOf(
+                                DrawerDirection.RIGHT,
+                                DrawerDirection.LEFT,
+                                DrawerDirection.UP,
+                                DrawerDirection.DOWN,
+                                DrawerDirection.FREE
+                            )
+                            val index = directions.indexOf(drawerDirection)
+                            drawerDirection = directions[(index + 1) % directions.size]
+                        }) {
+                            Text("Change direction")
+                        }
+
+                        Button(onClick = {
+                            val updated = original.copy(
+                                label = drawerLabel,
+                                direction = drawerDirection
+                            )
+                            onLayoutChange(
+                                latestLayout.copy(
+                                    drawers = latestLayout.drawers.map {
+                                        if (it.id == original.id) updated else it
+                                    }
+                                )
+                            )
+                            editingDrawer = updated
+                        }) {
+                            Text("Apply drawer")
+                        }
+
+                    } ?: Text(
+                        "Select a control to edit its properties. Drag this title bar to move the panel.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+        }
+
     }
 }
