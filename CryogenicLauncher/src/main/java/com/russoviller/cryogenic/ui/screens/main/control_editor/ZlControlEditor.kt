@@ -545,12 +545,12 @@ fun ZlControlEditor(
                     .offset(
                         x = maxWidth * (
                             selectedBounds.x + selectedBounds.width
-                        ) - 12.dp,
+                        ) - 20.dp,
                         y = maxHeight * (
                             selectedBounds.y + selectedBounds.height
-                        ) - 12.dp
+                        ) - 20.dp
                     )
-                    .size(24.dp)
+                    .size(40.dp)
                     .background(
                         MaterialTheme.colorScheme.primary,
                         CircleShape
@@ -819,7 +819,7 @@ fun ZlControlEditor(
                     .padding(8.dp)
                     .widthIn(max = 190.dp)
                     .heightIn(max = 420.dp),
-                color = MaterialTheme.colorScheme.surface.copy(alpha = .97f),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = .90f),
                 shape = RoundedCornerShape(16.dp),
                 shadowElevation = 12.dp
             ) {
@@ -912,8 +912,8 @@ fun ZlControlEditor(
                                 val base = scaleBaseBounds ?: bounds.also {
                                     scaleBaseBounds = it
                                 }
-                                val width = (base.width * factor).coerceIn(.04f, 1f)
-                                val height = (base.height * factor).coerceIn(.04f, 1f)
+                                val width = (base.width * factor).coerceIn(.04f, 1f - base.x)
+                                val height = (base.height * factor).coerceIn(.04f, 1f - base.y)
                                 val centerX = base.x + base.width / 2f
                                 val centerY = base.y + base.height / 2f
                                 val newBounds = ZlBounds(
@@ -998,7 +998,7 @@ fun ZlControlEditor(
                         Slider(
                             value = draftOpacity,
                             onValueChange = { draftOpacity = it },
-                            valueRange = .1f..1f
+                            valueRange = 0f..1f
                         )
 
                         Row(
