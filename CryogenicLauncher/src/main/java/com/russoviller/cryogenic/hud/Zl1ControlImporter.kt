@@ -35,28 +35,7 @@ object Zl1ControlImporter {
         }
 
         val joysticks = main.objects("joystickButtons").mapIndexedNotNull { index, source ->
-            val size = source.float("sizeDp") * screen.density
-            val position = source.obj("position") ?: return@mapIndexedNotNull null
-            val freeX = (screen.width - size).coerceAtLeast(0f)
-            val freeY = (screen.height - size).coerceAtLeast(0f)
-            val x = position.int("x") / 10000f * freeX
-            val y = position.int("y") / 10000f * freeY
-            ZlJoystick(
-                id = source.str("uuid").ifBlank { "joystick_${index + 1}_${joysticksSafeId(source)}" },
-                bounds = ZlBounds(
-                    (x / screen.width).coerceIn(0f, 1f),
-                    (y / screen.height).coerceIn(0f, 1f),
-                    (size / screen.width).coerceIn(.02f, 1f),
-                    (size / screen.height).coerceIn(.02f, 1f)
-                ),
-                up = listOf(ZlEvent(key = "GLFW_KEY_W")),
-                down = listOf(ZlEvent(key = "GLFW_KEY_S")),
-                left = listOf(ZlEvent(key = "GLFW_KEY_A")),
-                right = listOf(ZlEvent(key = "GLFW_KEY_D")),
-                deadZone = source.float("deadZoneRatio", .15f).coerceIn(0f, .9f),
-                forwardLock = source.bool("canLock", false),
-                absolute = source.bool("absolute", false)
-            )
+            joystick(source, index, screen)
         }
 
         val importedLayers = hiddenLayers.values.mapNotNull { layer ->
@@ -64,6 +43,7 @@ object Zl1ControlImporter {
             ZlLayer(
                 id = id,
                 buttons = layer.objects("normalButtons").mapNotNull { button(it, screen, styles) },
+                joysticks = layer.objects("joystickButtons").mapIndexedNotNull { index, source -> joystick(source, index, screen, id) },
                 initiallyVisible = false
             )
         }
@@ -75,6 +55,37 @@ object Zl1ControlImporter {
             drawers = drawers,
             layers = importedLayers
         ).also { it.validate() }
+    }
+
+    private fun joystick(
+        source: JsonObject,
+        index: Int,
+        screen: PojavConverter.Screen,
+        layerId: String? = null
+    ): ZlJoystick? {
+        val size = source.float("sizeDp") * screen.density
+        val position = source.obj("position") ?: return null
+        val freeX = (screen.width - size).coerceAtLeast(0f)
+        val freeY = (screen.height - size).coerceAtLeast(0f)
+        val x = position.int("x") / 10000f * freeX
+        val y = position.int("y") / 10000f * freeY
+        val sourceId = source.str("uuid").ifBlank { "joystick_${index + 1}_${joysticksSafeId(source)}" }
+        return ZlJoystick(
+            id = if (layerId == null) sourceId else "${layerId}_$sourceId",
+            bounds = ZlBounds(
+                (x / screen.width).coerceIn(0f, 1f),
+                (y / screen.height).coerceIn(0f, 1f),
+                (size / screen.width).coerceIn(.02f, 1f),
+                (size / screen.height).coerceIn(.02f, 1f)
+            ),
+            up = listOf(ZlEvent(key = "GLFW_KEY_W")),
+            down = listOf(ZlEvent(key = "GLFW_KEY_S")),
+            left = listOf(ZlEvent(key = "GLFW_KEY_A")),
+            right = listOf(ZlEvent(key = "GLFW_KEY_D")),
+            deadZone = source.float("deadZoneRatio", .15f).coerceIn(0f, .9f),
+            forwardLock = source.bool("canLock", false),
+            absolute = source.bool("absolute", false)
+        )
     }
 
     private fun button(source: JsonObject, screen: PojavConverter.Screen, styles: Map<String, JsonObject>): ZlButton? {
