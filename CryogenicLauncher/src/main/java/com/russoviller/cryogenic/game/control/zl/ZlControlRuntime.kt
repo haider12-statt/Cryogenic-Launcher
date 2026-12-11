@@ -307,21 +307,6 @@ class ZlControlRuntime(
         }
     }
 
-    private fun transferOwner(from: String, to: String, fromEvents: List<ZlEvent>, toEvents: List<ZlEvent>) {
-        val old = fromEvents.map { it.asClickEvent() }.toSet()
-        val new = toEvents.map { it.asClickEvent() }.toSet()
-        (old - new).forEach { releaseClickOwner(from, listOf(it)) }
-        (new - old).forEach { event ->
-            val owners = keyOwners.getOrPut(event) { LinkedHashSet() }
-            if (owners.add(to) && owners.size == 1) emit(event, true)
-        }
-        (old intersect new).forEach { event ->
-            val owners = keyOwners[event] ?: return@forEach
-            owners.remove(from)
-            owners.add(to)
-        }
-    }
-
     private fun applyLayerEvent(event: ClickEvent): Boolean {
         if (!event.type.isAboutLayers()) return false
 
