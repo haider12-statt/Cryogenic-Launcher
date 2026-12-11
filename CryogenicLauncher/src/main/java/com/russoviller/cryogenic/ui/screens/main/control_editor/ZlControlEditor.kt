@@ -543,66 +543,43 @@ fun ZlControlEditor(
 
         if (selectedId != null && selectedBounds != null) {
             val resizeId = selectedId!!
+            // Keep the pointer gesture alive while bounds update on every drag frame.
+            // Keying pointerInput by selectedBounds cancels the active drag after its first move.
+            val latestSelectedBounds = rememberUpdatedState(selectedBounds)
 
             Box(
                 modifier = Modifier
                     .offset(
-                        x = maxWidth * (
-                            selectedBounds.x + selectedBounds.width
-                        ) - 20.dp,
-                        y = maxHeight * (
-                            selectedBounds.y + selectedBounds.height
-                        ) - 20.dp
+                        x = maxWidth * (selectedBounds.x + selectedBounds.width) - 20.dp,
+                        y = maxHeight * (selectedBounds.y + selectedBounds.height) - 20.dp
                     )
                     .size(40.dp)
-                    .background(
-                        MaterialTheme.colorScheme.primary,
-                        CircleShape
-                    )
-                    .border(
-                        2.dp,
-                        MaterialTheme.colorScheme.onPrimary,
-                        CircleShape
-                    )
-                    .pointerInput(resizeId, selectedBounds) {
-                        var width = selectedBounds.width
-                        var height = selectedBounds.height
+                    .background(MaterialTheme.colorScheme.primary, CircleShape)
+                    .border(2.dp, MaterialTheme.colorScheme.onPrimary, CircleShape)
+                    .pointerInput(resizeId) {
+                        var width = latestSelectedBounds.value.width
+                        var height = latestSelectedBounds.value.height
 
                         detectDragGestures { change, amount ->
                             change.consume()
-
-                            width = (
-                                width + amount.x / screenWidthPx
-                            ).coerceIn(
-                                .04f,
-                                1f - selectedBounds.x
-                            )
-
-                            height = (
-                                height + amount.y / screenHeightPx
-                            ).coerceIn(
-                                .04f,
-                                1f - selectedBounds.y
-                            )
+                            val currentBounds = latestSelectedBounds.value
+                            width = (width + amount.x / screenWidthPx)
+                                .coerceIn(.04f, 1f - currentBounds.x)
+                            height = (height + amount.y / screenHeightPx)
+                                .coerceIn(.04f, 1f - currentBounds.y)
 
                             onLayoutChange(
                                 resizedControl(
                                     latestLayout,
                                     resizeId,
-                                    selectedBounds.copy(
-                                        width = width,
-                                        height = height
-                                    )
+                                    currentBounds.copy(width = width, height = height)
                                 )
                             )
                         }
                     },
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    "↘",
-                    color = MaterialTheme.colorScheme.onPrimary
-                )
+                Text("↘", color = MaterialTheme.colorScheme.onPrimary)
             }
         }
 
