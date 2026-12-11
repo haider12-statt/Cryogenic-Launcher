@@ -300,14 +300,52 @@ class ZlControlRuntime(
     }
 
     private fun applyLayerEvent(event: ClickEvent): Boolean {
-        if (layout.layers.none { it.id == event.key }) return false
+        val layer = layout.layers.firstOrNull { it.id == event.key } ?: return false
+        val wasVisible = layer.id in visibleLayers
         when (event.type) {
-            ClickEvent.Type.SwitchLayer -> if (!visibleLayers.add(event.key)) visibleLayers.remove(event.key)
-            ClickEvent.Type.ShowLayer -> visibleLayers.add(event.key)
-            ClickEvent.Type.HideLayer -> visibleLayers.remove(event.key)
+            ClickEvent.Type.SwitchLayer -> if (!visibleLayers.add(layer.id)) visibleLayers.remove(layer.id)
+            ClickEvent.Type.ShowLayer -> visibleLayers.add(layer.id)
+            ClickEvent.Type.HideLayer -> visibleLayers.remove(layer.id)
             else -> return false
         }
+        if (wasVisible && layer.id !in visibleLayers) releaseLayerControls(layer)
         return true
+    }
+
+    /**
+     * Hiding a layer must also relinquish every pointer/key it owns. Otherwise a
+     * joystick or held button can keep moving the player after its controls vanish.
+     */
+    private fun releaseLayerControls(layer: ZlLayer) {
+        val buttonById = layer.buttons.associateBy { it.id }
+        val hiddenButtonIds = buttonById.keys
+
+        pointerButtonIds.filterValues { it in hiddenButtonIds }.keys.toList().forEach { pointerId ->
+            val owner = pointerOwners.remove(pointerId)
+            val buttonId = pointerButtonIds.remove(pointerId)
+            pointerPassThrough.remove(pointerId)
+            val button = buttonId?.let(buttonById::get)
+            if (owner != null && button != null && !button.toggle) {
+                releaseOwner(owner, button.events)
+            }
+        }
+
+        layer.buttons.filter { it.toggle && it.id in toggled }.forEach { button ->
+            toggled.remove(button.id)
+            releaseOwner(button.id, button.events)
+        }
+
+        val joystickIds = layer.joysticks.mapTo(HashSet()) { it.id }
+        pointerOwners.filterValues { owner ->
+            owner.startsWith("joystick:") && owner.substringAfterLast(":") in joystickIds
+        }.keys.toList().forEach { pointerId ->
+            val owner = pointerOwners.remove(pointerId) ?: return@forEach
+            val oldEvents = activeJoystickEvents.remove(owner).orEmpty()
+            activeJoystickCenters.remove(owner)
+            activeJoystickPositions.remove(owner)
+            forwardLockedOwners.remove(owner)
+            releaseClickOwner(owner, oldEvents)
+        }
     }
 
     private fun updateJoystick(joystick: ZlJoystick, owner: String, x: Float, y: Float) {
