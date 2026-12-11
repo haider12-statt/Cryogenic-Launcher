@@ -129,6 +129,22 @@ class ZlControlRuntimeTest {
         assertEquals(listOf("GLFW_KEY_W" to true, "GLFW_KEY_W" to false), events)
     }
 
+    @Test fun drawerVisibilityChangesOnlyOnPointerRelease() {
+        val runtime = ZlControlRuntime { _, _ -> }
+        runtime.setLayout(ZlControlLayout(drawers = listOf(
+            ZlDrawer(
+                "tools", "Tools", ZlBounds(.1f, .1f, .2f, .2f),
+                listOf(ZlButton("tool_child", "Child", ZlBounds(.4f, .1f, .2f, .2f), listOf(jump)))
+            )
+        )))
+        runtime.pointerDown(26, .2f, .2f)
+        assertFalse(runtime.isDrawerOpen("tools"))
+        runtime.pointerUp(26)
+        assertTrue(runtime.isDrawerOpen("tools"))
+        runtime.pointerDown(27, .5f, .2f)
+        runtime.pointerUp(27)
+    }
+
     @Test fun showLayerEventMakesItsControlsTouchable() {
         val runtime = ZlControlRuntime { _, _ -> }
         val layerButton = ZlButton("layer_jump", "Layer jump", ZlBounds(.5f, .5f, .2f, .2f), listOf(jump))
