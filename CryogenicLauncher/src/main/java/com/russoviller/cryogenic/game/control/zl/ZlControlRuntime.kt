@@ -32,7 +32,7 @@ data class ZlControlLayout(
                     id = "movement", bounds = ZlBounds(.035f, .53f, .27f, .42f),
                     up = listOf(ZlEvent(key = "GLFW_KEY_W")), down = listOf(ZlEvent(key = "GLFW_KEY_S")),
                     left = listOf(ZlEvent(key = "GLFW_KEY_A")), right = listOf(ZlEvent(key = "GLFW_KEY_D")),
-                    deadZone = .18f, forwardLock = true
+                    deadZone = .18f, forwardLock = true, forwardLockThreshold = .6f
                 )
             )
         )
@@ -102,7 +102,7 @@ data class ZlJoystick(
     val deadZone: Float = 0.18f,
     val forwardLock: Boolean = false,
     /** Radial travel required to engage ZL1's forward-lock modifier. */
-    val forwardLockThreshold: Float = 0.3f,
+    val forwardLockThreshold: Float = 0.6f,
     /** ZL1 absolute mode fixes the center; non-absolute mode defines it on touch-down. */
     val absolute: Boolean = false,
     /** ZL1 sends a separate modifier while forward-lock is active. */
