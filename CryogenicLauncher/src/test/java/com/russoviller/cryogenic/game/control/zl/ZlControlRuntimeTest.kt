@@ -78,6 +78,41 @@ class ZlControlRuntimeTest {
         runtime.pointerUp(22)
     }
 
+    @Test fun switchLayerTogglesLayerButtonsAndJoystickTogether() {
+        val events = mutableListOf<Pair<String, Boolean>>()
+        val runtime = ZlControlRuntime { event, down -> events += event.key to down }
+        val hiddenJoystick = ZlJoystick("layer_move", ZlBounds(.5f, .5f, .4f, .4f), right = listOf(ZlEvent(key = "GLFW_KEY_D")))
+        runtime.setLayout(ZlControlLayout(
+            buttons = listOf(ZlButton("open", "Open", ZlBounds(0f, 0f, .2f, .2f), listOf(ZlEvent(ClickEvent.Type.SwitchLayer, "extras")))),
+            layers = listOf(ZlLayer("extras", joysticks = listOf(hiddenJoystick)))
+        ))
+        assertTrue(runtime.visibleJoysticks().isEmpty())
+        runtime.pointerDown(31, .1f, .1f)
+        runtime.pointerUp(31)
+        assertEquals(listOf("layer_move"), runtime.visibleJoysticks().map { it.id })
+        runtime.pointerDown(32, .55f, .7f)
+        runtime.pointerMove(32, .8f, .7f)
+        runtime.pointerUp(32)
+        assertEquals(listOf("GLFW_KEY_D" to true, "GLFW_KEY_D" to false), events)
+        runtime.pointerDown(33, .1f, .1f)
+        runtime.pointerUp(33)
+        assertTrue(runtime.visibleJoysticks().isEmpty())
+    }
+
+    @Test fun hideLayerRemovesItsButtonsFromHitTesting() {
+        val runtime = ZlControlRuntime { _, _ -> }
+        val layerButton = ZlButton("extra_button", "Extra", ZlBounds(.5f, .5f, .2f, .2f), listOf(jump))
+        runtime.setLayout(ZlControlLayout(
+            buttons = listOf(ZlButton("hide", "Hide", ZlBounds(0f, 0f, .2f, .2f), listOf(ZlEvent(ClickEvent.Type.HideLayer, "extras")))),
+            layers = listOf(ZlLayer("extras", buttons = listOf(layerButton), initiallyVisible = true))
+        ))
+        assertTrue(runtime.visibleButtons().any { it.id == "extra_button" })
+        runtime.pointerDown(34, .1f, .1f)
+        runtime.pointerUp(34)
+        assertFalse(runtime.visibleButtons().any { it.id == "extra_button" })
+        assertFalse(runtime.pointerDown(35, .55f, .55f))
+    }
+
     @Test fun absoluteJoystickUsesInitialTouchAsItsOrigin() {
         val events = mutableListOf<Pair<String, Boolean>>()
         val runtime = ZlControlRuntime { event, down -> events += event.key to down }
