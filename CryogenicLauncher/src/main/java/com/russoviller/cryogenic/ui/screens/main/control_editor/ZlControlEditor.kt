@@ -4,9 +4,10 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -211,6 +212,7 @@ fun ZlControlEditor(
     var drawerDirection by remember { mutableStateOf(DrawerDirection.RIGHT) }
 
     var panelOffset by remember { mutableStateOf(IntOffset.Zero) }
+    var toolbarOffset by remember { mutableStateOf(IntOffset.Zero) }
 
     fun selectButton(button: ZlButton) {
         selectedId = button.id
@@ -300,8 +302,9 @@ fun ZlControlEditor(
                 modifier = Modifier
                     .offset { IntOffset((maxWidth * initialX).roundToPx(), (maxHeight * initialY).roundToPx()) }
                     .size(width = maxWidth * controlWidth, height = maxHeight * controlHeight)
+                    .combinedClickable(onClick = {}, onLongClick = { selectButton(button) })
                     .pointerInput(button.id) {
-                        detectDragGesturesAfterLongPress(onDragStart = { selectButton(button) }, onDrag = { change, amount ->
+                        detectDragGestures(onDrag = { change, amount ->
                             change.consume()
                             dragX = (dragX + amount.x / screenWidthPx).coerceIn(0f, 1f - controlWidth)
                             dragY = (dragY + amount.y / screenHeightPx).coerceIn(0f, 1f - controlHeight)
@@ -311,7 +314,7 @@ fun ZlControlEditor(
                             onLayoutChange(current.copy(buttons = current.buttons.map { if (it.id == button.id) updated else it }))
                         })
                     }
-                    .clickable { selectButton(button) }
+                    
                     .border(2.dp, if (selectedId == button.id) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp)),
                 color = MaterialTheme.colorScheme.surface.copy(alpha = .82f),
                 shape = RoundedCornerShape(12.dp)
@@ -334,8 +337,9 @@ fun ZlControlEditor(
                     modifier = Modifier
                         .offset { IntOffset((maxWidth * initialX).roundToPx(), (maxHeight * initialY).roundToPx()) }
                         .size(width = maxWidth * controlWidth, height = maxHeight * controlHeight)
+                        .combinedClickable(onClick = {}, onLongClick = { selectButton(button) })
                         .pointerInput("${drawer.id}:${button.id}") {
-                            detectDragGesturesAfterLongPress(onDragStart = { selectButton(button) }, onDrag = { change, amount ->
+                            detectDragGestures(onDrag = { change, amount ->
                                 change.consume()
                                 dragX = (dragX + amount.x / screenWidthPx).coerceIn(0f, 1f - controlWidth)
                                 dragY = (dragY + amount.y / screenHeightPx).coerceIn(0f, 1f - controlHeight)
@@ -350,7 +354,7 @@ fun ZlControlEditor(
                                 onLayoutChange(current.copy(drawers = updatedDrawers))
                             })
                         }
-                        .clickable { selectButton(button) }
+                        
                         .border(2.dp, if (selectedId == button.id) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary, RoundedCornerShape(12.dp)),
                     color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = .82f),
                     shape = RoundedCornerShape(12.dp)
@@ -373,8 +377,9 @@ fun ZlControlEditor(
                 modifier = Modifier
                     .offset { IntOffset((maxWidth * initialX).roundToPx(), (maxHeight * initialY).roundToPx()) }
                     .size(width = maxWidth * joystickWidth, height = maxHeight * joystickHeight)
+                    .combinedClickable(onClick = {}, onLongClick = { selectJoystick(joystick) })
                     .pointerInput(joystick.id) {
-                        detectDragGesturesAfterLongPress(onDragStart = { selectJoystick(joystick) }, onDrag = { change, amount ->
+                        detectDragGestures(onDrag = { change, amount ->
                             change.consume()
                             dragX = (dragX + amount.x / screenWidthPx).coerceIn(0f, 1f - joystickWidth)
                             dragY = (dragY + amount.y / screenHeightPx).coerceIn(0f, 1f - joystickHeight)
@@ -384,7 +389,7 @@ fun ZlControlEditor(
                             onLayoutChange(current.copy(joysticks = current.joysticks.map { if (it.id == joystick.id) updated else it }))
                         })
                     }
-                    .clickable { selectJoystick(joystick) }
+                    
                     .border(2.dp, if (selectedId == joystick.id) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, CircleShape),
                 color = MaterialTheme.colorScheme.surface.copy(alpha = .62f),
                 shape = CircleShape
@@ -406,8 +411,9 @@ fun ZlControlEditor(
                 modifier = Modifier
                     .offset { IntOffset((maxWidth * initialX).roundToPx(), (maxHeight * initialY).roundToPx()) }
                     .size(width = maxWidth * drawerWidth, height = maxHeight * drawerHeight)
+                    .combinedClickable(onClick = {}, onLongClick = { selectDrawer(drawer) })
                     .pointerInput(drawer.id) {
-                        detectDragGesturesAfterLongPress(onDragStart = { selectDrawer(drawer) }, onDrag = { change, amount ->
+                        detectDragGestures(onDrag = { change, amount ->
                             change.consume()
                             dragX = (dragX + amount.x / screenWidthPx).coerceIn(0f, 1f - drawerWidth)
                             dragY = (dragY + amount.y / screenHeightPx).coerceIn(0f, 1f - drawerHeight)
@@ -417,7 +423,7 @@ fun ZlControlEditor(
                             onLayoutChange(current.copy(drawers = current.drawers.map { if (it.id == drawer.id) updated else it }))
                         })
                     }
-                    .clickable { selectDrawer(drawer) }
+                    
                     .border(2.dp, if (selectedId == drawer.id) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary, RoundedCornerShape(12.dp)),
                 color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = .75f),
                 shape = RoundedCornerShape(12.dp)
@@ -465,7 +471,7 @@ fun ZlControlEditor(
                         var width = selectedBounds.width
                         var height = selectedBounds.height
 
-                        detectDragGesturesAfterLongPress { change, amount ->
+                        detectDragGestures { change, amount ->
                             change.consume()
 
                             width = (
@@ -505,7 +511,7 @@ fun ZlControlEditor(
 
 
         Surface(
-            modifier = Modifier.align(Alignment.TopCenter).padding(10.dp).widthIn(max = 760.dp),
+            modifier = Modifier.align(Alignment.TopCenter).offset { toolbarOffset }.padding(6.dp).widthIn(max = 460.dp),
             color = MaterialTheme.colorScheme.surface.copy(alpha = .96f),
             shape = RoundedCornerShape(18.dp),
             shadowElevation = 8.dp
@@ -515,7 +521,7 @@ fun ZlControlEditor(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("ZL Controls", style = MaterialTheme.typography.titleMedium)
+                    Text("ZL Controls", modifier = Modifier.pointerInput(Unit) { detectDragGestures { change, amount -> change.consume(); toolbarOffset = IntOffset(toolbarOffset.x + amount.x.roundToInt(), toolbarOffset.y + amount.y.roundToInt()) } }, style = MaterialTheme.typography.titleSmall)
                     OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/plain")) }) { Text("Import ZL1") }
                     Button(onClick = onSave) { Text("Save") }
                     TextButton(onClick = onExit) { Text("Exit") }
@@ -614,13 +620,13 @@ fun ZlControlEditor(
                     .align(Alignment.CenterEnd)
                     .offset { panelOffset }
                     .padding(10.dp)
-                    .widthIn(max = 285.dp),
+                    .widthIn(max = 250.dp),
                 color = MaterialTheme.colorScheme.surface.copy(alpha = .97f),
                 shape = RoundedCornerShape(16.dp),
                 shadowElevation = 12.dp
             ) {
                 androidx.compose.foundation.layout.Column(
-                    modifier = Modifier.padding(12.dp),
+                    modifier = Modifier.padding(12.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(
