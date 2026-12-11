@@ -162,6 +162,8 @@ class ZlControlRuntime(
     fun visibleJoysticks(): List<ZlJoystick> = layout.joysticks + layout.layers.filter { it.id in visibleLayers }.flatMap { it.joysticks }
     fun joystickPosition(id: String): Pair<Float, Float>? =
         activeJoystickPositions.entries.lastOrNull { it.key.substringAfterLast(":") == id }?.value
+    fun joystickCenter(id: String): Pair<Float, Float>? =
+        activeJoystickCenters.entries.lastOrNull { it.key.substringAfterLast(":") == id }?.value
     fun consumesPointer(pointerId: Int) = pointerPassThrough[pointerId] != true
 
     fun pointerDown(pointerId: Int, x: Float, y: Float): Boolean {
