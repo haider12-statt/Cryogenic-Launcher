@@ -42,6 +42,10 @@ fun ZlControlOverlay(
             .fillMaxSize()
             .pointerInput(runtime, layout, enabled) {
                 if (!enabled) return@pointerInput
+                // Record every pointer sequence from its initial DOWN, even if it
+                // starts outside a control. Otherwise a finger that begins in the
+                // middle of the screen can slide onto a button and activate it.
+                val started = LinkedHashSet<Long>()
                 val handled = LinkedHashSet<Long>()
                 try {
                     awaitPointerEventScope {
@@ -52,7 +56,8 @@ fun ZlControlOverlay(
                                 val x = if (size.width > 0) change.position.x / size.width else 0f
                                 val y = if (size.height > 0) change.position.y / size.height else 0f
                                 when {
-                                    change.pressed && id !in handled -> {
+                                    change.pressed && id !in started -> {
+                                        started += id
                                         if (runtime.pointerDown(id.toInt(), x, y)) {
                                             handled += id
                                             drawRevision++
@@ -64,12 +69,14 @@ fun ZlControlOverlay(
                                         drawRevision++
                                         if (runtime.consumesPointer(id.toInt())) change.consume()
                                     }
-                                    !change.pressed && id in handled -> {
-                                        val consume = runtime.consumesPointer(id.toInt())
-                                        runtime.pointerUp(id.toInt())
-                                        handled.remove(id)
-                                        drawRevision++
-                                        if (consume) change.consume()
+                                    !change.pressed && id in started -> {
+                                        if (id in handled) {
+                                            val consume = runtime.consumesPointer(id.toInt())
+                                            runtime.pointerUp(id.toInt())
+                                            handled.remove(id)
+                                            if (consume) change.consume()
+                                        }
+                                        started.remove(id)
                                     }
                                 }
                             }
