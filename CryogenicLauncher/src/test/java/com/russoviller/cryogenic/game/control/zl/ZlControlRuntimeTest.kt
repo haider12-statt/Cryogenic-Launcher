@@ -78,9 +78,11 @@ class ZlControlRuntimeTest {
         assertEquals(
             listOf(
                 "GLFW_KEY_W" to true,
+                "GLFW_KEY_LEFT_CONTROL" to true,
                 "GLFW_KEY_D" to true,
                 "GLFW_KEY_D" to false,
-                "GLFW_KEY_W" to false
+                "GLFW_KEY_W" to false,
+                "GLFW_KEY_LEFT_CONTROL" to false
             ),
             events
         )
