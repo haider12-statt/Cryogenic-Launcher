@@ -183,18 +183,28 @@ class ZlControlRuntimeTest {
         assertFalse(runtime.pointerDown(35, .55f, .55f))
     }
 
-    @Test fun absoluteJoystickUsesInitialTouchAsItsOrigin() {
+    @Test fun autoCenterJoystickUsesInitialTouchAsItsOrigin() {
         val events = mutableListOf<Pair<String, Boolean>>()
         val runtime = ZlControlRuntime { event, down -> events += event.key to down }
         runtime.setLayout(ZlControlLayout(joysticks = listOf(
-            ZlJoystick("absolute", ZlBounds(.1f, .1f, .8f, .8f), right = listOf(ZlEvent(key = "GLFW_KEY_D")), left = listOf(ZlEvent(key = "GLFW_KEY_A")), absolute = true)
+            ZlJoystick("auto_center", ZlBounds(.1f, .1f, .8f, .8f), right = listOf(ZlEvent(key = "GLFW_KEY_D")), left = listOf(ZlEvent(key = "GLFW_KEY_A")), absolute = false)
         )))
         runtime.pointerDown(3, .2f, .5f)
-        assertEquals(.2f to .5f, runtime.joystickCenter("absolute"))
+        assertEquals(.2f to .5f, runtime.joystickCenter("auto_center"))
         runtime.pointerMove(3, .3f, .5f)
         runtime.pointerUp(3)
         assertEquals(null, runtime.joystickCenter("absolute"))
         assertEquals(listOf("GLFW_KEY_D" to true, "GLFW_KEY_D" to false), events)
+    }
+
+    @Test fun fixedCenterJoystickKeepsItsLayoutCenter() {
+        val runtime = ZlControlRuntime { _, _ -> }
+        runtime.setLayout(ZlControlLayout(joysticks = listOf(
+            ZlJoystick("fixed_center", ZlBounds(.1f, .1f, .8f, .8f), absolute = true)
+        )))
+        runtime.pointerDown(34, .2f, .5f)
+        assertEquals(null, runtime.joystickCenter("fixed_center"))
+        runtime.pointerUp(34)
     }
 
     @Test fun forwardLockKeepsForwardWhileTurning() {
