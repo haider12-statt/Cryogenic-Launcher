@@ -148,6 +148,8 @@ class ZlControlRuntime(
     private val pointerPassThrough = LinkedHashMap<Int, Boolean>()
     /** ZL1 drawer switches are committed on ACTION_UP, not ACTION_DOWN. */
     private val pendingLayerEvents = LinkedHashMap<Int, List<ZlEvent>>()
+    /** Native ZL1 drawers switch their child visibility on ACTION_UP. */
+    private val pendingDrawerToggles = LinkedHashMap<Int, String>()
     private val keyOwners = LinkedHashMap<ClickEvent, MutableSet<String>>()
     private val toggled = LinkedHashSet<String>()
     private val openDrawers = LinkedHashSet<String>()
@@ -179,10 +181,19 @@ class ZlControlRuntime(
         if (pointerId in pointerOwners) pointerUp(pointerId)
         val normalizedX = x.coerceIn(0f, 1f)
         val normalizedY = y.coerceIn(0f, 1f)
-        val visibleButtons = visibleButtons() + layout.drawers.filter { it.id in openDrawers }.flatMap { it.buttons }
-        val button = visibleButtons.asReversed().firstOrNull { it.bounds.contains(normalizedX, normalizedY) }
+        // ZL1 adds joystick views first, ordinary buttons next, and drawer
+        // headers/sub-buttons last. Match that reverse child hit-test order.
+        val openDrawerButtons = layout.drawers.filter { it.id in openDrawers }.flatMap { it.buttons }
+        val drawerChild = openDrawerButtons.asReversed()
+            .firstOrNull { it.bounds.contains(normalizedX, normalizedY) }
+        val drawer = if (drawerChild == null) {
+            layout.drawers.asReversed().firstOrNull { it.bounds.contains(normalizedX, normalizedY) }
+        } else null
+        val button = drawerChild ?: if (drawer == null) {
+            visibleButtons().asReversed().firstOrNull { it.bounds.contains(normalizedX, normalizedY) }
+        } else null
         if (button != null) {
-            val owner = "pointer:$pointerId:${button.id}"
+            val owner = "pointer:" + pointerId + ":" + button.id
             pointerOwners[pointerId] = owner
             pointerButtonIds[pointerId] = button.id
             pointerDownButtonIds[pointerId] = button.id
@@ -196,9 +207,10 @@ class ZlControlRuntime(
             if (!button.toggle) pressOwner(owner, immediateEvents)
             return true
         }
-        val drawer = layout.drawers.asReversed().firstOrNull { it.bounds.contains(normalizedX, normalizedY) }
         if (drawer != null) {
-            if (!openDrawers.add(drawer.id)) openDrawers.remove(drawer.id)
+            pointerOwners[pointerId] = "drawer:" + pointerId + ":" + drawer.id
+            pendingDrawerToggles[pointerId] = drawer.id
+            pointerPassThrough[pointerId] = false
             return true
         }
         val joystick = visibleJoysticks().asReversed().firstOrNull { it.bounds.contains(normalizedX, normalizedY) }
@@ -256,9 +268,14 @@ class ZlControlRuntime(
         val buttonId = pointerButtonIds.remove(pointerId)
         val downButtonId = pointerDownButtonIds.remove(pointerId)
         val swipeOwner = pointerSwipeOwners.remove(pointerId)
+        val pendingDrawerId = pendingDrawerToggles.remove(pointerId)
         pointerPassThrough.remove(pointerId)
         pendingLayerEvents.remove(pointerId).orEmpty().forEach { event ->
             applyLayerEvent(event.asClickEvent())
+        }
+        if (pendingDrawerId != null) {
+            if (!openDrawers.add(pendingDrawerId)) openDrawers.remove(pendingDrawerId)
+            return true
         }
         val joystickId = owner.takeIf { it.startsWith("joystick:") }?.substringAfterLast(":")
         if (joystickId != null) {
@@ -301,6 +318,7 @@ class ZlControlRuntime(
         pointerSwipeOwners.clear()
         pointerPassThrough.clear()
         pendingLayerEvents.clear()
+        pendingDrawerToggles.clear()
         activeJoystickEvents.clear()
         activeJoystickCenters.clear()
         activeJoystickPositions.clear()
