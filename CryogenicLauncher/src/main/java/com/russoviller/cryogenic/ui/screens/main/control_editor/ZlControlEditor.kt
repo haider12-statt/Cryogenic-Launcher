@@ -208,6 +208,8 @@ fun ZlControlEditor(
     var editingButton by remember { mutableStateOf<ZlButton?>(null) }
     var draftLabel by remember { mutableStateOf("") }
     var draftEvents by remember { mutableStateOf<List<ZlEvent>>(emptyList()) }
+    var draftMacroEnabled by remember { mutableStateOf(false) }
+    var draftMacroIntervalMs by remember { mutableLongStateOf(55L) }
     var showEventKeyboard by remember { mutableStateOf(false) }
     var draftToggle by remember { mutableStateOf(false) }
     var draftSwipe by remember { mutableStateOf(false) }
@@ -221,7 +223,7 @@ fun ZlControlEditor(
     var joystickRight by remember { mutableStateOf("") }
     var joystickDeadZone by remember { mutableStateOf(.18f) }
     var joystickForwardLock by remember { mutableStateOf(false) }
-    var joystickForwardLockThreshold by remember { mutableStateOf(.3f) }
+    var joystickForwardLockThreshold by remember { mutableStateOf(.6f) }
     var joystickAbsolute by remember { mutableStateOf(false) }
 
     var editingDrawer by remember { mutableStateOf<ZlDrawer?>(null) }
@@ -240,6 +242,8 @@ fun ZlControlEditor(
         scaleBaseBounds = null
         draftLabel = button.label
         draftEvents = button.events.toList()
+        draftMacroEnabled = button.macroEnabled
+        draftMacroIntervalMs = button.macroIntervalMs
         draftToggle = button.toggle
         draftSwipe = button.swipe
         draftPassThrough = button.passThrough
@@ -892,7 +896,38 @@ fun ZlControlEditor(
                         OutlinedButton(
                             onClick = { showEventKeyboard = true },
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text("Add event") }
+                        ) { Text(if (draftMacroEnabled) "Add macro step" else "Add event") }
+
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = draftMacroEnabled,
+                                onCheckedChange = {
+                                    draftMacroEnabled = it
+                                    if (it) {
+                                        draftToggle = false
+                                        draftSwipe = false
+                                    }
+                                }
+                            )
+                            Text("Tap sequence (macro)")
+                        }
+                        if (draftMacroEnabled) {
+                            Text(
+                                "One touch runs each event above as a separate quick tap, in order.",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            Text(
+                                "Gap between taps: ${draftMacroIntervalMs} ms",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            Slider(
+                                value = draftMacroIntervalMs.toFloat(),
+                                onValueChange = { draftMacroIntervalMs = it.toLong() },
+                                valueRange = 20f..250f,
+                                steps = 22
+                            )
+                        }
 
                         if (showEventKeyboard) {
                             GamepadBindingKeyboard(
@@ -909,7 +944,10 @@ fun ZlControlEditor(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(
                                 checked = draftToggle,
-                                onCheckedChange = { draftToggle = it }
+                                onCheckedChange = {
+                                    draftToggle = it
+                                    if (it) draftMacroEnabled = false
+                                }
                             )
                             Text("Toggle / sticky")
                         }
@@ -917,7 +955,10 @@ fun ZlControlEditor(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(
                                 checked = draftSwipe,
-                                onCheckedChange = { draftSwipe = it }
+                                onCheckedChange = {
+                                    draftSwipe = it
+                                    if (it) draftMacroEnabled = false
+                                }
                             )
                             Text("Swipe between buttons")
                         }
@@ -956,7 +997,9 @@ fun ZlControlEditor(
                                     toggle = draftToggle,
                                     swipe = draftSwipe,
                                     passThrough = draftPassThrough,
-                                    opacity = draftOpacity
+                                    opacity = draftOpacity,
+                                    macroEnabled = draftMacroEnabled,
+                                    macroIntervalMs = draftMacroIntervalMs
                                 )
 
                                 onLayoutChange(
