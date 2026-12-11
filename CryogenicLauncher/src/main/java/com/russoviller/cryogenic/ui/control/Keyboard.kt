@@ -296,7 +296,8 @@ fun GamepadBindingKeyboard(
     selectedKeys: List<String>,
     onKeyAdd: (String) -> Unit,
     onKeyRemove: (String) -> Unit,
-    onDismissRequest: () -> Unit
+    onDismissRequest: () -> Unit,
+    dismissOnSelection: Boolean = false
 ) {
     val tabs = listOf(
         TabItem(stringResource(R.string.cryo_keyboard_tab_main)),
@@ -314,6 +315,7 @@ fun GamepadBindingKeyboard(
         if (currentSelectedKeys.contains(key)) currentOnKeyRemove(key)
         else currentOnKeyAdd(key)
         refreshed = refreshed.not()
+        if (dismissOnSelection) onDismissRequest()
     }
 
     val isActive: (String) -> Boolean = { key -> currentSelectedKeys.contains(key) }
