@@ -31,6 +31,13 @@ class Zl1ControlImporterTest {
         assertTrue(layout.buttons.any { it.label == "Toggle controls" && it.events.single().key == "launcher.event.toggle_controls" })
         assertEquals(1, layout.layers.size)
         assertEquals("Inventory", layout.layers.single().buttons.single().label)
+        val drawerOpener = layout.buttons.first { button ->
+            button.events.any { event -> event.type == com.russoviller.layer_controller.event.ClickEvent.Type.SwitchLayer }
+        }
+        val drawerChild = layout.layers.single().buttons.single()
+        val childGapPx = (drawerChild.bounds.x - drawerOpener.bounds.x) * 2400f -
+            drawerOpener.bounds.width * 2400f
+        assertEquals(2f * 2.75f, childGapPx, 0.5f)
         assertTrue(layout.buttons.any { it.events.any { event -> event.type == com.russoviller.layer_controller.event.ClickEvent.Type.SwitchLayer } })
         assertEquals(1, layout.joysticks.size)
         assertTrue(layout.joysticks.single().forwardLock)
