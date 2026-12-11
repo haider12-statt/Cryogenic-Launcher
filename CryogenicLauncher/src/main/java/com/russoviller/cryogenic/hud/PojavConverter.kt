@@ -288,16 +288,19 @@ object PojavConverter {
         val joysticks = root.objects("mJoystickDataList").map { j ->
             val bx = box(ctx, j)
             val sizePx = min(bx.w, bx.h)
+            val sizeDp = (sizePx / screen.density).coerceAtLeast(40f)
             val sq = Box(bx.x, bx.y, sizePx, sizePx)
             jobj(
                 "uuid" to jp(uuid()),
                 "position" to position(ctx, sq),
                 "sizeType" to jp("dp"),
-                "sizeDp" to jp((sizePx / screen.density).coerceAtLeast(40f)),
+                "sizeDp" to jp(sizeDp),
                 "sizePercentage" to jp(2500),
                 "visibilityType" to jp(visibility(j)),
-                "deadZoneRatio" to jp(0.15f),
-                "lockThreshold" to jp(0.3f),
+                "deadZoneRatio" to jp(0.35f),
+                // Zalith 1 calls setForwardLockDistance(60dp); runtime stores
+                // the equivalent normalized travel threshold for this joystick size.
+                "lockThreshold" to jp((120f / sizeDp).coerceIn(0f, 1f)),
                 "canLock" to jp(j.bool("forwardLock", false)),
                 "absolute" to jp(j.bool("absolute", false))
             )
