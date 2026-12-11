@@ -227,11 +227,14 @@ class ZlControlRuntime(
         // its bounds, then searches every swipeable control for a new target.
         // The source control itself does not need to be marked swipeable.
         if (button != null && button.bounds.contains(nx, ny)) return true
-        if (button != null && !button.toggle) releaseOwner(owner, button.events)
+        val originalButtonId = pointerDownButtonIds[pointerId]
+        if (button != null && (!button.toggle || button.id != originalButtonId)) {
+            releaseOwner(owner, button.events)
+        }
         pointerButtonIds[pointerId] = ""
 
         val target = (visibleButtons() + layout.drawers.filter { it.id in openDrawers }.flatMap { it.buttons })
-            .asReversed().firstOrNull { it.bounds.contains(nx, ny) && it.swipe && !it.toggle }
+            .asReversed().firstOrNull { it.bounds.contains(nx, ny) && it.swipe }
         if (target != null) {
             pointerButtonIds[pointerId] = target.id
             pointerPassThrough[pointerId] = target.passThrough
@@ -257,7 +260,9 @@ class ZlControlRuntime(
             releaseClickOwner(owner, old)
         } else {
             val currentButton = buttonId?.takeIf { it.isNotBlank() }?.let(::findButton)
-            if (currentButton != null && !currentButton.toggle) releaseOwner(owner, currentButton.events)
+            if (currentButton != null && (!currentButton.toggle || currentButton.id != downButtonId)) {
+                releaseOwner(owner, currentButton.events)
+            }
 
             val downButton = downButtonId?.let(::findButton)
             if (downButton?.toggle == true) {
@@ -349,7 +354,7 @@ class ZlControlRuntime(
             pointerDownButtonIds.remove(pointerId)
             pointerPassThrough.remove(pointerId)
             pendingLayerEvents.remove(pointerId)
-            val button = buttonId?.let(buttonById::get)
+            val button = buttonId?.takeIf { it.isNotBlank() }?.let(::findButton)
             if (owner != null && button != null && !button.toggle) {
                 releaseOwner(owner, button.events)
             }
