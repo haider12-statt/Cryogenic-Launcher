@@ -143,6 +143,8 @@ class ZlControlRuntime(
     private val pointerButtonIds = LinkedHashMap<Int, String>()
     /** Original hit target is retained while swipe routing moves to another control. */
     private val pointerDownButtonIds = LinkedHashMap<Int, String>()
+    /** Separate owner for the swipe target; the original button may remain held. */
+    private val pointerSwipeOwners = LinkedHashMap<Int, String>()
     private val pointerPassThrough = LinkedHashMap<Int, Boolean>()
     /** ZL1 drawer switches are committed on ACTION_UP, not ACTION_DOWN. */
     private val pendingLayerEvents = LinkedHashMap<Int, List<ZlEvent>>()
@@ -223,22 +225,28 @@ class ZlControlRuntime(
         val buttonId = pointerButtonIds[pointerId] ?: return true
         val button = buttonId.takeIf { it.isNotBlank() }?.let(::findButton)
 
-        // Zalith 1 releases the previous control as soon as the pointer leaves
-        // its bounds, then searches every swipeable control for a new target.
-        // The source control itself does not need to be marked swipeable.
+        // Zalith 1 keeps a non-swipeable origin pressed until ACTION_UP. A
+        // swipeable origin is released on exit; each discovered target gets
+        // its own owner so shared keys cannot be released prematurely.
         if (button != null && button.bounds.contains(nx, ny)) return true
-        val originalButtonId = pointerDownButtonIds[pointerId]
-        if (button != null && (!button.toggle || button.id != originalButtonId)) {
-            releaseOwner(owner, button.events)
+        if (button != null) {
+            val swipeOwner = pointerSwipeOwners.remove(pointerId)
+            if (swipeOwner != null) {
+                releaseOwner(swipeOwner, button.events)
+            } else if (button.id == pointerDownButtonIds[pointerId] && button.swipe && !button.toggle) {
+                releaseOwner(owner, button.events)
+            }
         }
         pointerButtonIds[pointerId] = ""
 
         val target = (visibleButtons() + layout.drawers.filter { it.id in openDrawers }.flatMap { it.buttons })
             .asReversed().firstOrNull { it.bounds.contains(nx, ny) && it.swipe }
         if (target != null) {
+            val targetOwner = "pointer:" + pointerId + ":swipe:" + target.id
+            pointerSwipeOwners[pointerId] = targetOwner
             pointerButtonIds[pointerId] = target.id
             pointerPassThrough[pointerId] = target.passThrough
-            pressOwner(owner, target.events)
+            pressOwner(targetOwner, target.events)
         }
         return true
     }
@@ -247,6 +255,7 @@ class ZlControlRuntime(
         val owner = pointerOwners.remove(pointerId) ?: return false
         val buttonId = pointerButtonIds.remove(pointerId)
         val downButtonId = pointerDownButtonIds.remove(pointerId)
+        val swipeOwner = pointerSwipeOwners.remove(pointerId)
         pointerPassThrough.remove(pointerId)
         pendingLayerEvents.remove(pointerId).orEmpty().forEach { event ->
             applyLayerEvent(event.asClickEvent())
@@ -260,8 +269,8 @@ class ZlControlRuntime(
             releaseClickOwner(owner, old)
         } else {
             val currentButton = buttonId?.takeIf { it.isNotBlank() }?.let(::findButton)
-            if (currentButton != null && (!currentButton.toggle || currentButton.id != downButtonId)) {
-                releaseOwner(owner, currentButton.events)
+            if (swipeOwner != null && currentButton != null) {
+                releaseOwner(swipeOwner, currentButton.events)
             }
 
             val downButton = downButtonId?.let(::findButton)
@@ -274,6 +283,10 @@ class ZlControlRuntime(
                     toggled.add(downButton.id)
                     pressOwner(downButton.id, toggleEvents)
                 }
+            } else if (downButton != null) {
+                // A non-swipeable origin remains held even while a swipe target
+                // is active. A swipeable origin may already have been released.
+                releaseOwner(owner, downButton.events)
             }
         }
         return true
@@ -285,6 +298,7 @@ class ZlControlRuntime(
         pointerOwners.clear()
         pointerButtonIds.clear()
         pointerDownButtonIds.clear()
+        pointerSwipeOwners.clear()
         pointerPassThrough.clear()
         pendingLayerEvents.clear()
         activeJoystickEvents.clear()
@@ -350,12 +364,17 @@ class ZlControlRuntime(
             pointerDownButtonIds.filterValues { it in hiddenButtonIds }.keys).toSet().forEach { pointerId ->
             val owner = pointerOwners.remove(pointerId)
             val buttonId = pointerButtonIds.remove(pointerId)
-            pointerDownButtonIds.remove(pointerId)
+            val downButtonId = pointerDownButtonIds.remove(pointerId)
+            val swipeOwner = pointerSwipeOwners.remove(pointerId)
             pointerPassThrough.remove(pointerId)
             pendingLayerEvents.remove(pointerId)
-            val button = buttonId?.takeIf { it.isNotBlank() }?.let(::findButton)
-            if (owner != null && button != null && !button.toggle) {
-                releaseOwner(owner, button.events)
+            val currentButton = buttonId?.takeIf { it.isNotBlank() }?.let(::findButton)
+            if (swipeOwner != null && currentButton != null) {
+                releaseOwner(swipeOwner, currentButton.events)
+            }
+            val downButton = downButtonId?.let(::findButton)
+            if (owner != null && downButton != null && !downButton.toggle) {
+                releaseOwner(owner, downButton.events)
             }
         }
 
