@@ -943,6 +943,8 @@ fun GameScreen(
             ZlControlEditor(
                 layout = zlControlLayout,
                 onLayoutChange = { zlControlLayout = it },
+                screenWidthPx = screenSize.width,
+                screenHeightPx = screenSize.height,
                 onSave = {
                     val profile = File(PathManager.DIR_CONTROL_LAYOUTS, "zl1-controls/primary.json")
                     runCatching {
