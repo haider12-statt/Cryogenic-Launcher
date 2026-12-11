@@ -80,6 +80,22 @@ class ZlControlRuntimeTest {
         runtime.pointerUp(22)
     }
 
+    @Test fun hideLayerEventWaitsForPointerRelease() {
+        val runtime = ZlControlRuntime { _, _ -> }
+        val hideLayer = ZlEvent(ClickEvent.Type.HideLayer, "extra")
+        val layerButton = ZlButton("layer_button", "Hide", ZlBounds(0f, 0f, .2f, .2f), listOf(hideLayer))
+        val extraButton = ZlButton("extra_button", "Extra", ZlBounds(.5f, .5f, .2f, .2f), listOf(jump))
+        runtime.setLayout(ZlControlLayout(
+            buttons = listOf(layerButton),
+            layers = listOf(ZlLayer("extra", buttons = listOf(extraButton), initiallyVisible = true))
+        ))
+
+        assertTrue(runtime.pointerDown(72, .1f, .1f))
+        assertTrue(runtime.visibleButtons().any { it.id == "extra_button" })
+        assertTrue(runtime.pointerUp(72))
+        assertFalse(runtime.visibleButtons().any { it.id == "extra_button" })
+    }
+
     @Test fun switchLayerTogglesLayerButtonsAndJoystickTogether() {
         val events = mutableListOf<Pair<String, Boolean>>()
         val runtime = ZlControlRuntime { event, down -> events += event.key to down }
