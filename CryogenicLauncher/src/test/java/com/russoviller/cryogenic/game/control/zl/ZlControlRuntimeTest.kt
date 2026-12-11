@@ -37,7 +37,7 @@ class ZlControlRuntimeTest {
         assertEquals(listOf(true, false), events)
     }
 
-    @Test fun swipeBetweenButtonsWithSameKeyDoesNotFlicker() {
+    @Test fun swipeBetweenButtonsWithSameKeyReleasesAndRepressesLikeZl1() {
         val events = mutableListOf<Boolean>()
         val runtime = ZlControlRuntime { _, down -> events += down }
         runtime.setLayout(ZlControlLayout(buttons = listOf(
@@ -47,7 +47,8 @@ class ZlControlRuntimeTest {
         runtime.pointerDown(7, .1f, .2f)
         runtime.pointerMove(7, .4f, .2f)
         runtime.pointerUp(7)
-        assertEquals(listOf(true, false), events)
+        // ZL1 explicitly releases the old view before pressing the newly hit target.
+        assertEquals(listOf(true, false, true, false), events)
     }
 
     @Test fun swipeReleasesWhenPointerLeavesButtonAndRepressesOnNextTarget() {
