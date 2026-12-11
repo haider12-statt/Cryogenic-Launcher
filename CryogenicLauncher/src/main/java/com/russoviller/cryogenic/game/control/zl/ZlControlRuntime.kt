@@ -103,7 +103,7 @@ data class ZlJoystick(
     val forwardLock: Boolean = false,
     /** Radial travel required to engage ZL1's forward-lock modifier. */
     val forwardLockThreshold: Float = 0.3f,
-    /** ZL1 absolute mode lets the touch position define the joystick origin. */
+    /** ZL1 absolute mode fixes the center; non-absolute mode defines it on touch-down. */
     val absolute: Boolean = false,
     /** ZL1 sends a separate modifier while forward-lock is active. */
     val forwardLockEvents: List<ZlEvent> = listOf(ZlEvent(key = "GLFW_KEY_LEFT_CONTROL"))
@@ -203,7 +203,7 @@ class ZlControlRuntime(
         if (joystick != null) {
             val owner = "joystick:$pointerId:${joystick.id}"
             pointerOwners[pointerId] = owner
-            if (joystick.absolute) activeJoystickCenters[owner] = normalizedX to normalizedY
+            if (!joystick.absolute) activeJoystickCenters[owner] = normalizedX to normalizedY
             updateJoystick(joystick, owner, normalizedX, normalizedY)
             return true
         }
