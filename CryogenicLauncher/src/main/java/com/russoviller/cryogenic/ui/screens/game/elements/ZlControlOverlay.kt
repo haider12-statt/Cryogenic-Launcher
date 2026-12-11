@@ -95,7 +95,7 @@ fun ZlControlOverlay(
                         w, h, opacity
                     )
                 }
-                layout.joysticks.forEach { joystick -> drawJoystick(joystick, w, h, opacity, runtime.joystickPosition(joystick.id)) }
+                runtime.visibleJoysticks().forEach { joystick -> drawJoystick(joystick, w, h, opacity, runtime.joystickPosition(joystick.id)) }
             }
         }
     }
