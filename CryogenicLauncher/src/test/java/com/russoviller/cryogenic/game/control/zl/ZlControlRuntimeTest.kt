@@ -55,6 +55,32 @@ class ZlControlRuntimeTest {
         assertEquals(listOf(true, false, true, false), events)
     }
 
+    @Test fun swipeTargetDoesNotOverrideOriginPassThrough() {
+        val runtime = ZlControlRuntime { _, _ -> }
+        runtime.setLayout(ZlControlLayout(buttons = listOf(
+            ZlButton("source", "Source", ZlBounds(0f, 0f, .2f, .4f), listOf(jump), swipe = true, passThrough = true),
+            ZlButton("target", "Target", ZlBounds(.6f, 0f, .2f, .4f), listOf(forward), swipe = true, passThrough = false)
+        )))
+        runtime.pointerDown(41, .1f, .2f)
+        assertFalse(runtime.consumesPointer(41))
+        runtime.pointerMove(41, .7f, .2f)
+        assertFalse(runtime.consumesPointer(41))
+        runtime.pointerUp(41)
+    }
+
+    @Test fun swipeTargetCannotEnablePassThroughWhenOriginDisablesIt() {
+        val runtime = ZlControlRuntime { _, _ -> }
+        runtime.setLayout(ZlControlLayout(buttons = listOf(
+            ZlButton("source", "Source", ZlBounds(0f, 0f, .2f, .4f), listOf(jump), swipe = true, passThrough = false),
+            ZlButton("target", "Target", ZlBounds(.6f, 0f, .2f, .4f), listOf(forward), swipe = true, passThrough = true)
+        )))
+        runtime.pointerDown(42, .1f, .2f)
+        assertTrue(runtime.consumesPointer(42))
+        runtime.pointerMove(42, .7f, .2f)
+        assertTrue(runtime.consumesPointer(42))
+        runtime.pointerUp(42)
+    }
+
     @Test fun nonSwipeableOriginRemainsHeldDuringSwipeTarget() {
         val events = mutableListOf<Pair<String, Boolean>>()
         val runtime = ZlControlRuntime { event, down -> events += event.key to down }
