@@ -85,7 +85,7 @@ fun ZlControlOverlay(
                 if (redrawVersion < 0) return@Canvas
                 val w = size.width
                 val h = size.height
-                val visibleButtons = layout.buttons + layout.drawers
+                val visibleButtons = runtime.visibleButtons() + layout.drawers
                     .filter { runtime.isDrawerOpen(it.id) }
                     .flatMap { it.buttons }
                 visibleButtons.forEach { button -> drawButton(button, w, h, opacity) }
