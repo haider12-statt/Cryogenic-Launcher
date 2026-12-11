@@ -29,23 +29,9 @@ object Zl1ControlImporter {
 
         main.objects("normalButtons").forEach { source ->
             val bounds = bounds(source, screen)
-            val drawerEvent = source.objects("clickEvents").firstOrNull { it.str("type") == "switch_layer" }
-            if (drawerEvent != null) {
-                val layer = hiddenLayers[drawerEvent.str("key")]
-                if (layer != null) {
-                    drawers += ZlDrawer(
-                        id = drawerEvent.str("key"),
-                        label = source.obj("text")?.str("default").orEmpty(),
-                        bounds = bounds,
-                        buttons = layer.objects("normalButtons").mapNotNull { button(it, screen, styles) },
-                        direction = DrawerDirection.FREE
-                    )
-                } else {
-                    buttons += button(source, screen, styles) ?: return@forEach
-                }
-            } else {
-                buttons += button(source, screen, styles) ?: return@forEach
-            }
+            // Keep switch_layer as an actual layer event. Converting it to a drawer
+            // loses ZL1 show/hide/switch semantics and duplicates the target layer.
+            buttons += button(source, screen, styles) ?: return@forEach
         }
 
         val joysticks = main.objects("joystickButtons").mapIndexedNotNull { index, source ->
