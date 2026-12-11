@@ -38,7 +38,7 @@ data class ZlControlLayout(
         )
     }
     fun validate() {
-        val ids = (buttons.map { it.id } + joysticks.map { it.id } + drawers.map { it.id } + drawers.flatMap { it.buttons }.map { it.id }).toList()
+        val ids = (buttons.map { it.id } + joysticks.map { it.id } + drawers.map { it.id } + drawers.flatMap { it.buttons }.map { it.id } + layers.map { it.id } + layers.flatMap { it.buttons }.map { it.id }).toList()
         require(ids.size == ids.toSet().size) { "Control IDs must be unique" }
         (buttons + drawers.flatMap { it.buttons }).forEach { button ->
             button.bounds.validate()
