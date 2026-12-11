@@ -498,6 +498,8 @@ object AllSettings : SettingsRegistry() {
     /** Discord: mostrar o servidor (ou "Um jogador") em que a pessoa está jogando */
     val cryoDiscordShowServer = boolSetting("cryoDiscordShowServer", true)
     val cryoDiscordShowMusic = boolSetting("cryoDiscordShowMusic", true)
+    /** Server-specific Discord invite links, matched against the active Minecraft host. */
+    val cryoDiscordServerLinks = stringSetting("cryoDiscordServerLinks", "[]")
     /** Modo inativo: entrada automática após um tempo sem toque na tela inicial */
     /** Predefinições: id da última predefinição aplicada/salva e a "assinatura" do visual naquele momento */
     val cryoActivePresetId = stringSetting("cryoActivePresetId", "")
