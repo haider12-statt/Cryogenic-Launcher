@@ -7,6 +7,7 @@ import com.russoviller.cryogenic.game.control.zl.ZlControlLayout
 import com.russoviller.cryogenic.game.control.zl.ZlDrawer
 import com.russoviller.cryogenic.game.control.zl.ZlEvent
 import com.russoviller.cryogenic.game.control.zl.ZlJoystick
+import com.russoviller.cryogenic.game.control.zl.ZlLayer
 import com.russoviller.layer_controller.event.ClickEvent
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -72,11 +73,21 @@ object Zl1ControlImporter {
             )
         }
 
+        val importedLayers = hiddenLayers.values.mapNotNull { layer ->
+            val id = layer.str("uuid").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            ZlLayer(
+                id = id,
+                buttons = layer.objects("normalButtons").mapNotNull { button(it, screen, styles) },
+                initiallyVisible = false
+            )
+        }
+
         return ZlControlLayout(
             name = root.obj("info")?.obj("name")?.str("default")?.ifBlank { converted.name } ?: converted.name,
             buttons = buttons,
             joysticks = joysticks,
-            drawers = drawers
+            drawers = drawers,
+            layers = importedLayers
         ).also { it.validate() }
     }
 
