@@ -62,6 +62,22 @@ class ZlControlRuntimeTest {
         assertEquals(listOf("GLFW_KEY_W" to true, "GLFW_KEY_W" to false), events)
     }
 
+    @Test fun showLayerEventMakesItsControlsTouchable() {
+        val runtime = ZlControlRuntime { _, _ -> }
+        val layerButton = ZlButton("layer_jump", "Layer jump", ZlBounds(.5f, .5f, .2f, .2f), listOf(jump))
+        val showLayer = ZlEvent(ClickEvent.Type.ShowLayer, "extra")
+        runtime.setLayout(ZlControlLayout(
+            buttons = listOf(ZlButton("show", "Show", ZlBounds(0f, 0f, .2f, .2f), listOf(showLayer))),
+            layers = listOf(com.russoviller.cryogenic.game.control.zl.ZlLayer("extra", listOf(layerButton)))
+        ))
+        assertEquals(listOf("show"), runtime.visibleButtons().map { it.id })
+        runtime.pointerDown(21, .1f, .1f)
+        runtime.pointerUp(21)
+        assertEquals(listOf("show", "layer_jump"), runtime.visibleButtons().map { it.id })
+        runtime.pointerDown(22, .55f, .55f)
+        runtime.pointerUp(22)
+    }
+
     @Test fun absoluteJoystickUsesInitialTouchAsItsOrigin() {
         val events = mutableListOf<Pair<String, Boolean>>()
         val runtime = ZlControlRuntime { event, down -> events += event.key to down }
