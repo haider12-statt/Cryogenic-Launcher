@@ -71,6 +71,12 @@ private fun resizedControl(
         joysticks = layout.joysticks.map {
             if (it.id == id) it.copy(bounds = bounds) else it
         },
+        layers = layout.layers.map { layer ->
+            layer.copy(
+                buttons = layer.buttons.map { if (it.id == id) it.copy(bounds = bounds) else it },
+                joysticks = layer.joysticks.map { if (it.id == id) it.copy(bounds = bounds) else it }
+            )
+        },
         drawers = layout.drawers.map { drawer ->
             drawer.copy(
                 bounds = if (drawer.id == id) bounds else drawer.bounds,
@@ -89,6 +95,12 @@ private fun deleteControl(
     return layout.copy(
         buttons = layout.buttons.filterNot { it.id == id },
         joysticks = layout.joysticks.filterNot { it.id == id },
+        layers = layout.layers.filterNot { it.id == id }.map { layer ->
+            layer.copy(
+                buttons = layer.buttons.filterNot { it.id == id },
+                joysticks = layer.joysticks.filterNot { it.id == id }
+            )
+        },
         drawers = layout.drawers
             .filterNot { it.id == id }
             .map { drawer ->
@@ -120,26 +132,22 @@ private fun cloneButton(
         return layout.copy(buttons = layout.buttons + copy) to newId
     }
 
-    val parent = layout.drawers.firstOrNull { drawer ->
-        drawer.buttons.any { it.id == id }
-    } ?: return null
+    val parent = layout.drawers.firstOrNull { drawer -> drawer.buttons.any { it.id == id } }
+    if (parent != null) {
+        val source = parent.buttons.first { it.id == id }
+        val copy = source.copy(id = newId, bounds = moved(source.bounds))
+        val updated = layout.copy(drawers = layout.drawers.map { drawer ->
+            if (drawer.id == parent.id) drawer.copy(buttons = drawer.buttons + copy) else drawer
+        })
+        return updated to newId
+    }
 
-    val source = parent.buttons.first { it.id == id }
-    val copy = source.copy(
-        id = newId,
-        bounds = moved(source.bounds)
-    )
-
-    val updated = layout.copy(
-        drawers = layout.drawers.map { drawer ->
-            if (drawer.id == parent.id) {
-                drawer.copy(buttons = drawer.buttons + copy)
-            } else {
-                drawer
-            }
-        }
-    )
-
+    val layer = layout.layers.firstOrNull { item -> item.buttons.any { it.id == id } } ?: return null
+    val source = layer.buttons.first { it.id == id }
+    val copy = source.copy(id = newId, bounds = moved(source.bounds))
+    val updated = layout.copy(layers = layout.layers.map { item ->
+        if (item.id == layer.id) item.copy(buttons = item.buttons + copy) else item
+    })
     return updated to newId
 }
 
