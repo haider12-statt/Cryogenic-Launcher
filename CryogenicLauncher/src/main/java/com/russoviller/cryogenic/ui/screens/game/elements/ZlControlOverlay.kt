@@ -24,6 +24,7 @@ import com.russoviller.cryogenic.game.control.zl.ZlButton
 import com.russoviller.cryogenic.game.control.zl.ZlControlLayout
 import com.russoviller.cryogenic.game.control.zl.ZlControlRuntime
 import com.russoviller.cryogenic.game.control.zl.ZlJoystick
+import kotlin.math.sqrt
 
 @Composable
 fun ZlControlOverlay(
@@ -167,8 +168,13 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawJoystick(
     val radius = diameter / 2f
     drawCircle(Color(0xFF17212B).copy(alpha = opacity * .50f), radius, Offset(cx, cy))
     drawCircle(Color.White.copy(alpha = opacity * .75f), radius, Offset(cx, cy), style = Stroke(width = (radius * .035f).coerceAtLeast(1f)))
-    val knobX = pointerPosition?.first?.times(width)?.coerceIn(cx - radius * .65f, cx + radius * .65f) ?: cx
-    val knobY = pointerPosition?.second?.times(height)?.coerceIn(cy - radius * .65f, cy + radius * .65f) ?: cy
+    val rawX = pointerPosition?.first?.times(width)?.minus(cx) ?: 0f
+    val rawY = pointerPosition?.second?.times(height)?.minus(cy) ?: 0f
+    val travel = sqrt(rawX * rawX + rawY * rawY)
+    val maxTravel = radius * .65f
+    val travelScale = if (travel > maxTravel && travel > 0f) maxTravel / travel else 1f
+    val knobX = cx + rawX * travelScale
+    val knobY = cy + rawY * travelScale
     drawCircle(Color(0xFFB8D8F0).copy(alpha = opacity * .82f), radius * .31f, Offset(knobX, knobY))
     drawCircle(Color.White.copy(alpha = opacity * .55f), radius * .31f, Offset(knobX, knobY), style = Stroke(width = (radius * .025f).coerceAtLeast(1f)))
 }
