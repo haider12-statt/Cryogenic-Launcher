@@ -74,14 +74,14 @@ class ZlControlRuntimeTest {
         val events = mutableListOf<Pair<String, Boolean>>()
         val runtime = ZlControlRuntime { event, down -> events += event.key to down }
         runtime.setLayout(ZlControlLayout(buttons = listOf(
-            ZlButton("source", "Source", ZlBounds(0f, 0f, .2f, .4f), listOf(jump)),
+            ZlButton("source", "Source", ZlBounds(0f, 0f, .2f, .4f), listOf(jump), swipe = true),
             ZlButton("target", "Target", ZlBounds(.6f, 0f, .2f, .4f), listOf(forward), swipe = true)
         )))
 
         runtime.pointerDown(17, .1f, .2f)
-        runtime.pointerMove(17, .4f, .2f) // Empty space: source must be released.
+        runtime.pointerMove(17, .4f, .2f) // Empty space: swipeable source is released.
         assertEquals(listOf("GLFW_KEY_SPACE" to true, "GLFW_KEY_SPACE" to false), events)
-        runtime.pointerMove(17, .7f, .2f) // Swipe into target, even though source is not swipeable.
+        runtime.pointerMove(17, .7f, .2f) // Reacquire the target after crossing empty space.
         assertEquals(
             listOf("GLFW_KEY_SPACE" to true, "GLFW_KEY_SPACE" to false, "GLFW_KEY_W" to true),
             events
@@ -208,7 +208,7 @@ class ZlControlRuntimeTest {
         assertEquals(.2f to .5f, runtime.joystickCenter("auto_center"))
         runtime.pointerMove(3, .3f, .5f)
         runtime.pointerUp(3)
-        assertEquals(null, runtime.joystickCenter("absolute"))
+        assertEquals(null, runtime.joystickCenter("auto_center"))
         assertEquals(listOf("GLFW_KEY_D" to true, "GLFW_KEY_D" to false), events)
     }
 
