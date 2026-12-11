@@ -344,8 +344,7 @@ class ZlControlRuntime(
      * joystick or held button can keep moving the player after its controls vanish.
      */
     private fun releaseLayerControls(layer: ZlLayer) {
-        val buttonById = layer.buttons.associateBy { it.id }
-        val hiddenButtonIds = buttonById.keys
+        val hiddenButtonIds = layer.buttons.mapTo(HashSet()) { it.id }
 
         (pointerButtonIds.filterValues { it in hiddenButtonIds }.keys +
             pointerDownButtonIds.filterValues { it in hiddenButtonIds }.keys).toSet().forEach { pointerId ->
