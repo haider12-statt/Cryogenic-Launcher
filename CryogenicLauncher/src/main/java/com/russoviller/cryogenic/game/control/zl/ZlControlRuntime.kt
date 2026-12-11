@@ -213,7 +213,7 @@ class ZlControlRuntime(
         val buttonId = pointerButtonIds[pointerId] ?: return true
         val button = findButton(buttonId) ?: return true
         if (button.swipe && !button.toggle) {
-            val target = (layout.buttons + layout.drawers.filter { it.id in openDrawers }.flatMap { it.buttons })
+            val target = (visibleButtons() + layout.drawers.filter { it.id in openDrawers }.flatMap { it.buttons })
                 .asReversed().firstOrNull { it.bounds.contains(nx, ny) && it.swipe && !it.toggle }
             if (target != null && target.id != buttonId) {
                 // Transfer ownership without an up/down pulse when both buttons share an event.
