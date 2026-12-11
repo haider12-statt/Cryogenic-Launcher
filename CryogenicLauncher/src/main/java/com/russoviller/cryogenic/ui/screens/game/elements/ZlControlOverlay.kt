@@ -163,18 +163,23 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawJoystick(
 ) {
     val b = joystick.bounds
     val diameter = minOf(b.width * width, b.height * height)
-    val cx = (pointerCenter?.first ?: (b.x + b.width / 2f)) * width
-    val cy = (pointerCenter?.second ?: (b.y + b.height / 2f)) * height
-    val radius = diameter / 2f
-    drawCircle(Color(0xFF17212B).copy(alpha = opacity * .50f), radius, Offset(cx, cy))
-    drawCircle(Color.White.copy(alpha = opacity * .75f), radius, Offset(cx, cy), style = Stroke(width = (radius * .035f).coerceAtLeast(1f)))
-    val rawX = pointerPosition?.first?.times(width)?.minus(cx) ?: 0f
-    val rawY = pointerPosition?.second?.times(height)?.minus(cy) ?: 0f
+    val viewRadius = diameter / 2f
+    // ZL1 keeps the joystick base at the view center even when its movement
+    // origin is auto-defined at the initial touch position.
+    val baseX = (b.x + b.width / 2f) * width
+    val baseY = (b.y + b.height / 2f) * height
+    val movementOriginX = (pointerCenter?.first ?: (b.x + b.width / 2f)) * width
+    val movementOriginY = (pointerCenter?.second ?: (b.y + b.height / 2f)) * height
+    val baseRadius = viewRadius * .75f
+    val knobRadius = viewRadius * .25f
+    drawCircle(Color(0xFF17212B).copy(alpha = opacity * .50f), baseRadius, Offset(baseX, baseY))
+    drawCircle(Color.White.copy(alpha = opacity * .75f), baseRadius, Offset(baseX, baseY), style = Stroke(width = (viewRadius * .035f).coerceAtLeast(1f)))
+    val rawX = pointerPosition?.first?.times(width)?.minus(movementOriginX) ?: 0f
+    val rawY = pointerPosition?.second?.times(height)?.minus(movementOriginY) ?: 0f
     val travel = sqrt(rawX * rawX + rawY * rawY)
-    val maxTravel = radius * .65f
-    val travelScale = if (travel > maxTravel && travel > 0f) maxTravel / travel else 1f
-    val knobX = cx + rawX * travelScale
-    val knobY = cy + rawY * travelScale
-    drawCircle(Color(0xFFB8D8F0).copy(alpha = opacity * .82f), radius * .31f, Offset(knobX, knobY))
-    drawCircle(Color.White.copy(alpha = opacity * .55f), radius * .31f, Offset(knobX, knobY), style = Stroke(width = (radius * .025f).coerceAtLeast(1f)))
+    val travelScale = if (travel > baseRadius && travel > 0f) baseRadius / travel else 1f
+    val knobX = baseX + rawX * travelScale
+    val knobY = baseY + rawY * travelScale
+    drawCircle(Color(0xFFB8D8F0).copy(alpha = opacity * .82f), knobRadius, Offset(knobX, knobY))
+    drawCircle(Color.White.copy(alpha = opacity * .55f), knobRadius, Offset(knobX, knobY), style = Stroke(width = (viewRadius * .025f).coerceAtLeast(1f)))
 }
