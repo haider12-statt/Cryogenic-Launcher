@@ -182,9 +182,11 @@ class ZlControlRuntime(
             pointerOwners[pointerId] = owner
             pointerButtonIds[pointerId] = button.id
             pointerPassThrough[pointerId] = button.passThrough
-            val deferredSwitches = button.events.filter { it.type == ClickEvent.Type.SwitchLayer }
-            if (deferredSwitches.isNotEmpty()) pendingLayerEvents[pointerId] = deferredSwitches
-            val immediateEvents = button.events.filterNot { it.type == ClickEvent.Type.SwitchLayer }
+            // ZL1 treats layer visibility changes as click actions: commit them
+            // on pointer-up, while ordinary key events remain held from pointer-down.
+            val deferredLayerEvents = button.events.filter { it.type.isAboutLayers() }
+            if (deferredLayerEvents.isNotEmpty()) pendingLayerEvents[pointerId] = deferredLayerEvents
+            val immediateEvents = button.events.filterNot { it.type.isAboutLayers() }
             if (button.toggle) {
                 if (button.id in toggled) {
                     toggled.remove(button.id)
