@@ -209,8 +209,6 @@ fun ZlControlEditor(
     var editingButton by remember { mutableStateOf<ZlButton?>(null) }
     var draftLabel by remember { mutableStateOf("") }
     var draftEvents by remember { mutableStateOf<List<ZlEvent>>(emptyList()) }
-    var draftMacroEnabled by remember { mutableStateOf(false) }
-    var draftMacroIntervalMs by remember { mutableLongStateOf(55L) }
     var showEventKeyboard by remember { mutableStateOf(false) }
     var draftToggle by remember { mutableStateOf(false) }
     var draftSwipe by remember { mutableStateOf(false) }
@@ -243,8 +241,6 @@ fun ZlControlEditor(
         scaleBaseBounds = null
         draftLabel = button.label
         draftEvents = button.events.toList()
-        draftMacroEnabled = button.macroEnabled
-        draftMacroIntervalMs = button.macroIntervalMs
         draftToggle = button.toggle
         draftSwipe = button.swipe
         draftPassThrough = button.passThrough
@@ -872,7 +868,7 @@ fun ZlControlEditor(
                             singleLine = true
                         )
 
-                        Text("EVENTS", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                        Text("KEY ASSIGNMENTS (ZL1 · UP TO 4)", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                         if (draftEvents.isEmpty()) {
                             Text("No events assigned", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         } else {
@@ -895,46 +891,16 @@ fun ZlControlEditor(
                             }
                         }
                         OutlinedButton(
-                            onClick = { showEventKeyboard = true },
+                            onClick = { if (draftEvents.size < 4) showEventKeyboard = true },
+                            enabled = draftEvents.size < 4,
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text(if (draftMacroEnabled) "Add macro step" else "Add event") }
-
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(
-                                checked = draftMacroEnabled,
-                                onCheckedChange = {
-                                    draftMacroEnabled = it
-                                    if (it) {
-                                        draftToggle = false
-                                        draftSwipe = false
-                                    }
-                                }
-                            )
-                            Text("Tap sequence (macro)")
-                        }
-                        if (draftMacroEnabled) {
-                            Text(
-                                "One touch runs each event above as a separate quick tap, in order.",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                            Text(
-                                "Gap between taps: ${draftMacroIntervalMs} ms",
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                            Slider(
-                                value = draftMacroIntervalMs.toFloat(),
-                                onValueChange = { draftMacroIntervalMs = it.toLong() },
-                                valueRange = 20f..250f,
-                                steps = 22
-                            )
-                        }
+                        ) { Text("Add key (${draftEvents.size}/4)") }
 
                         if (showEventKeyboard) {
                             GamepadBindingKeyboard(
                                 selectedKeys = emptyList(),
                                 onKeyAdd = { key ->
-                                    draftEvents = draftEvents + ZlEvent(key = key)
+                                    if (draftEvents.size < 4) draftEvents = draftEvents + ZlEvent(key = key)
                                 },
                                 onKeyRemove = {},
                                 onDismissRequest = { showEventKeyboard = false },
@@ -947,7 +913,6 @@ fun ZlControlEditor(
                                 checked = draftToggle,
                                 onCheckedChange = {
                                     draftToggle = it
-                                    if (it) draftMacroEnabled = false
                                 }
                             )
                             Text("Toggle / sticky")
@@ -958,7 +923,6 @@ fun ZlControlEditor(
                                 checked = draftSwipe,
                                 onCheckedChange = {
                                     draftSwipe = it
-                                    if (it) draftMacroEnabled = false
                                 }
                             )
                             Text("Swipe between buttons")
@@ -999,8 +963,6 @@ fun ZlControlEditor(
                                     swipe = draftSwipe,
                                     passThrough = draftPassThrough,
                                     opacity = draftOpacity,
-                                    macroEnabled = draftMacroEnabled,
-                                    macroIntervalMs = draftMacroIntervalMs
                                 )
 
                                 onLayoutChange(
