@@ -1,7 +1,5 @@
 package com.russoviller.cryogenic.game.control.zl
 
-import android.os.Handler
-import android.os.Looper
 import com.russoviller.layer_controller.event.ClickEvent
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -47,10 +45,7 @@ data class ZlControlLayout(
             require(button.opacity in 0f..1f) { "Button opacity must be between 0 and 1" }
             require(button.borderWidth in 0f..0.25f && button.cornerRadius in 0f..0.5f) { "Invalid button styling" }
             require(button.events.all { it.key.isNotBlank() }) { "Button events cannot have blank keys" }
-            require(button.macroIntervalMs in 20L..1000L) { "Macro interval must be between 20 and 1000 ms" }
-            require(!button.macroEnabled || (!button.toggle && !button.swipe)) {
-                "Macro buttons cannot use toggle or swipe mode"
-            }
+            require(button.events.size <= 4) { "ZL1 buttons support up to 4 key assignments" }
         }
         (joysticks + layers.flatMap { it.joysticks }).forEach {
             it.bounds.validate()
@@ -95,10 +90,6 @@ data class ZlButton(
     val borderWidth: Float = .035f,
     val cornerRadius: Float = .22f,
     val drawerId: String? = null,
-    /** Treat events as an ordered one-tap-per-event macro instead of a held chord. */
-    val macroEnabled: Boolean = false,
-    /** Delay between successive taps in milliseconds. */
-    val macroIntervalMs: Long = 55L
 )
 
 @Serializable
@@ -147,10 +138,7 @@ data class ZlEvent(
  * after its last owner releases it; this prevents stuck keys and cross-button flicker.
  */
 class ZlControlRuntime(
-    private val emit: (ClickEvent, Boolean) -> Unit,
-    private val scheduleMacroTask: (Long, () -> Unit) -> Unit = { delay, task ->
-        Handler(Looper.getMainLooper()).postDelayed({ task() }, delay)
-    }
+    private val emit: (ClickEvent, Boolean) -> Unit
 ) {
     private val pointerOwners = LinkedHashMap<Int, String>()
     private val pointerButtonIds = LinkedHashMap<Int, String>()
@@ -175,9 +163,6 @@ class ZlControlRuntime(
     private val forwardLockedOwners = LinkedHashSet<String>()
     /** Forward-lock survives finger-up, like continuous-walk mode. */
     private val persistentForwardEvents = LinkedHashMap<String, Set<ClickEvent>>()
-    private var nextMacroToken = 1L
-    private val activeMacroTokens = LinkedHashMap<Long, Long>()
-    private var macroEpoch = 0L
     private var layout: ZlControlLayout = ZlControlLayout()
 
     fun setLayout(value: ZlControlLayout) {
@@ -223,8 +208,8 @@ class ZlControlRuntime(
             val deferredLayerEvents = button.events.filter { it.type.isAboutLayers() }
             if (deferredLayerEvents.isNotEmpty()) pendingLayerEvents[pointerId] = deferredLayerEvents
             val immediateEvents = button.events.filterNot { it.type.isAboutLayers() }
-            // Macro events are emitted as independent taps after ACTION_UP.
-            if (!button.toggle && !button.macroEnabled) pressOwner(owner, immediateEvents)
+            // ZL1 assigns up to four keycodes to one button and holds them together.
+            if (!button.toggle) pressOwner(owner, immediateEvents)
             return true
         }
         if (drawer != null) {
@@ -328,9 +313,7 @@ class ZlControlRuntime(
             }
 
             val downButton = downButtonId?.let(::findButton)
-            if (downButton?.macroEnabled == true && buttonId == downButton.id) {
-                startMacro(downButton)
-            } else if (downButton?.toggle == true) {
+            if (downButton?.toggle == true) {
                 val toggleEvents = downButton.events.filterNot { it.type.isAboutLayers() }
                 if (downButton.id in toggled) {
                     toggled.remove(downButton.id)
@@ -364,45 +347,12 @@ class ZlControlRuntime(
         activeJoystickPositions.clear()
         forwardLockedOwners.clear()
         persistentForwardEvents.clear()
-        macroEpoch++
-        activeMacroTokens.clear()
         toggled.clear()
         openDrawers.clear()
     }
 
     private fun findButton(id: String): ZlButton? =
         (layout.buttons + layout.drawers.flatMap { it.buttons } + layout.layers.flatMap { it.buttons }).firstOrNull { it.id == id }
-
-    /** Run each configured event as its own short tap; scheduler is injectable for deterministic tests. */
-    private fun startMacro(button: ZlButton) {
-        if (button.events.isEmpty()) return
-        val token = nextMacroToken++
-        val epoch = macroEpoch
-        activeMacroTokens[token] = epoch
-        val owner = "macro:${button.id}:$token"
-
-        fun runStep(index: Int) {
-            if (activeMacroTokens[token] != epoch || macroEpoch != epoch) return
-            if (index >= button.events.size) {
-                activeMacroTokens.remove(token)
-                return
-            }
-            val event = button.events[index]
-            pressOwner(owner, listOf(event))
-            scheduleMacroTask(MACRO_TAP_DURATION_MS) {
-                if (activeMacroTokens[token] != epoch || macroEpoch != epoch) return@scheduleMacroTask
-                releaseOwner(owner, listOf(event))
-                if (index + 1 < button.events.size) {
-                    scheduleMacroTask(button.macroIntervalMs) {
-                        if (activeMacroTokens[token] == epoch && macroEpoch == epoch) runStep(index + 1)
-                    }
-                } else {
-                    activeMacroTokens.remove(token)
-                }
-            }
-        }
-        runStep(0)
-    }
 
     private fun pressOwner(owner: String, events: List<ZlEvent>) {
         events.map { it.asClickEvent() }.forEach { event ->
@@ -490,7 +440,6 @@ class ZlControlRuntime(
     }
 
     companion object {
-        private const val MACRO_TAP_DURATION_MS = 45L
     }
 
     private fun updateJoystick(joystick: ZlJoystick, owner: String, x: Float, y: Float) {
