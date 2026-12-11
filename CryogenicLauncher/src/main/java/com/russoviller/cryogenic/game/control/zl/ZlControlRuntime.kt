@@ -300,13 +300,17 @@ class ZlControlRuntime(
     }
 
     private fun applyLayerEvent(event: ClickEvent): Boolean {
-        val layer = layout.layers.firstOrNull { it.id == event.key } ?: return false
+        if (!event.type.isAboutLayers()) return false
+
+        // Layer actions are launcher-side commands. Even a stale/missing layer ID
+        // must never be forwarded as a keyboard event to Minecraft.
+        val layer = layout.layers.firstOrNull { it.id == event.key } ?: return true
         val wasVisible = layer.id in visibleLayers
         when (event.type) {
             ClickEvent.Type.SwitchLayer -> if (!visibleLayers.add(layer.id)) visibleLayers.remove(layer.id)
             ClickEvent.Type.ShowLayer -> visibleLayers.add(layer.id)
             ClickEvent.Type.HideLayer -> visibleLayers.remove(layer.id)
-            else -> return false
+            else -> return true
         }
         if (wasVisible && layer.id !in visibleLayers) releaseLayerControls(layer)
         return true
