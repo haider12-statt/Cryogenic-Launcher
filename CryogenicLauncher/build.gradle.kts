@@ -64,6 +64,13 @@ android {
             keyAlias = "cryogenic"
             keyPassword = defaultKeyPassword
         }
+        // Dedicated, stable signer for the standalone debug package.
+        create("standaloneDebug") {
+            storeFile = rootProject.file(".github/ci/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
     }
 
     defaultConfig {
@@ -93,9 +100,9 @@ android {
         debug {
             isMinifyEnabled = false
             //debug instala ao lado da versão oficial; IS debug também separada da debug normal
-            applicationIdSuffix = if (storageIS) ".is.debug" else ".debug"
+            applicationIdSuffix = if (storageIS) ".is.standalone.debug" else ".standalone.debug"
             versionNameSuffix = "-debug"
-            if (hasCryogenicKeystore) signingConfig = signingConfigs.getByName("cryogenic")
+            signingConfig = signingConfigs.getByName("standaloneDebug")
         }
     }
 
