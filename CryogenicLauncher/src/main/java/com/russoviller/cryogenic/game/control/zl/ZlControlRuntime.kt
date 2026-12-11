@@ -149,7 +149,7 @@ data class ZlEvent(
 class ZlControlRuntime(
     private val emit: (ClickEvent, Boolean) -> Unit,
     private val scheduleMacroTask: (Long, () -> Unit) -> Unit = { delay, task ->
-        Handler(Looper.getMainLooper()).postDelayed(task, delay)
+        Handler(Looper.getMainLooper()).postDelayed({ task() }, delay)
     }
 ) {
     private val pointerOwners = LinkedHashMap<Int, String>()
@@ -482,6 +482,7 @@ class ZlControlRuntime(
             val owner = pointerOwners.remove(pointerId) ?: return@forEach
             val oldEvents = activeJoystickEvents.remove(owner).orEmpty()
             activeJoystickCenters.remove(owner)
+            forwardLockOrigins.remove(owner)
             activeJoystickPositions.remove(owner)
             forwardLockedOwners.remove(owner)
             releaseClickOwner(owner, oldEvents)
