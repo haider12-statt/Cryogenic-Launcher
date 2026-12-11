@@ -257,7 +257,8 @@ class ZlControlRuntime(
             val targetOwner = "pointer:" + pointerId + ":swipe:" + target.id
             pointerSwipeOwners[pointerId] = targetOwner
             pointerButtonIds[pointerId] = target.id
-            pointerPassThrough[pointerId] = target.passThrough
+            // ZL1 forwards the original touched ControlButton's MotionEvent
+            // stream; moving across swipe targets never changes pass-through.
             pressOwner(targetOwner, target.events)
         }
         return true
