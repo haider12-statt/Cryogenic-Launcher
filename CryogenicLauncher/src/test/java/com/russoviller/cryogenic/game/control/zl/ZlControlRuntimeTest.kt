@@ -191,4 +191,25 @@ class ZlControlRuntimeTest {
         assertFalse(runtime.pointerUp(40))
         assertFalse(runtime.visibleButtons().any { it.id == "hidden_jump" })
     }
+}\
+    @Test fun hidingLayerReleasesItsActiveJoystickDirection() {
+        val events = mutableListOf<Pair<String, Boolean>>()
+        val runtime = ZlControlRuntime { event, down -> events += event.key to down }
+        val joystick = ZlJoystick(
+            "hidden_move", ZlBounds(.4f, .4f, .5f, .5f),
+            right = listOf(ZlEvent(key = "GLFW_KEY_D")), deadZone = .1f
+        )
+        runtime.setLayout(ZlControlLayout(
+            buttons = listOf(
+                ZlButton("hide_move", "Hide", ZlBounds(0f, 0f, .2f, .2f), listOf(ZlEvent(ClickEvent.Type.HideLayer, "movement")))
+            ),
+            layers = listOf(ZlLayer("movement", joysticks = listOf(joystick), initiallyVisible = true))
+        ))
+        assertTrue(runtime.pointerDown(50, .5f, .65f))
+        runtime.pointerMove(50, .85f, .65f)
+        assertEquals(listOf("GLFW_KEY_D" to true), events)
+        runtime.pointerDown(51, .1f, .1f)
+        assertEquals(listOf("GLFW_KEY_D" to true, "GLFW_KEY_D" to false), events)
+        assertFalse(runtime.pointerUp(50))
+    }
 }\n
