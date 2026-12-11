@@ -12,6 +12,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -208,6 +209,7 @@ fun ZlControlEditor(
     var editingButton by remember { mutableStateOf<ZlButton?>(null) }
     var draftLabel by remember { mutableStateOf("") }
     var draftEvents by remember { mutableStateOf<List<ZlEvent>>(emptyList()) }
+    var draftTapSequence by remember { mutableStateOf(false) }
     var showEventKeyboard by remember { mutableStateOf(false) }
     var draftToggle by remember { mutableStateOf(false) }
     var draftSwipe by remember { mutableStateOf(false) }
@@ -240,6 +242,7 @@ fun ZlControlEditor(
         scaleBaseBounds = null
         draftLabel = button.label
         draftEvents = button.events.toList()
+        draftTapSequence = button.tapSequence
         draftToggle = button.toggle
         draftSwipe = button.swipe
         draftPassThrough = button.passThrough
@@ -867,25 +870,88 @@ fun ZlControlEditor(
                             singleLine = true
                         )
 
-                        Text("EVENTS", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                        Text("EVENT SEQUENCE", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = draftTapSequence,
+                                onCheckedChange = {
+                                    draftTapSequence = it
+                                    if (it) {
+                                        draftToggle = false
+                                        draftSwipe = false
+                                    }
+                                }
+                            )
+                            Text("Run combo on one tap")
+                        }
+                        Text(
+                            if (draftTapSequence)
+                                "Each event is tapped in order. The sequence finishes even after you lift your finger."
+                            else
+                                "Events use normal hold behavior while the control is pressed.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall
+                        )
                         if (draftEvents.isEmpty()) {
                             Text("No events assigned", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         } else {
                             draftEvents.forEachIndexed { index, event ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Text(
-                                        "${index + 1}. ${event.key.removePrefix("GLFW_KEY_").removePrefix("GLFW_MOUSE_BUTTON_")}",
-                                        modifier = Modifier.weight(1f),
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        style = MaterialTheme.typography.bodyMedium
-                                    )
-                                    TextButton(onClick = {
-                                        draftEvents = draftEvents.filterIndexed { i, _ -> i != index }
-                                    }) { Text("Remove") }
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Text(
+                                            "${index + 1}. ${event.key.removePrefix("GLFW_KEY_").removePrefix("GLFW_MOUSE_BUTTON_")}",
+                                            modifier = Modifier.weight(1f),
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            style = MaterialTheme.typography.bodyMedium
+                                        )
+                                        TextButton(
+                                            enabled = index > 0,
+                                            onClick = {
+                                                draftEvents = draftEvents.toMutableList().also {
+                                                    val item = it.removeAt(index)
+                                                    it.add(index - 1, item)
+                                                }
+                                            }
+                                        ) { Text("↑") }
+                                        TextButton(
+                                            enabled = index < draftEvents.lastIndex,
+                                            onClick = {
+                                                draftEvents = draftEvents.toMutableList().also {
+                                                    val item = it.removeAt(index)
+                                                    it.add(index + 1, item)
+                                                }
+                                            }
+                                        ) { Text("↓") }
+                                        TextButton(onClick = {
+                                            draftEvents = draftEvents.filterIndexed { i, _ -> i != index }
+                                        }) { Text("Remove") }
+                                    }
+                                    if (draftTapSequence) {
+                                        Text("Press: ${event.pressMs} ms", style = MaterialTheme.typography.bodySmall)
+                                        Slider(
+                                            value = event.pressMs.toFloat(),
+                                            onValueChange = { value ->
+                                                draftEvents = draftEvents.mapIndexed { i, item ->
+                                                    if (i == index) item.copy(pressMs = value.toInt().coerceIn(10, 300)) else item
+                                                }
+                                            },
+                                            valueRange = 10f..300f
+                                        )
+                                        Text("Gap after: ${event.gapMs} ms", style = MaterialTheme.typography.bodySmall)
+                                        Slider(
+                                            value = event.gapMs.toFloat(),
+                                            onValueChange = { value ->
+                                                draftEvents = draftEvents.mapIndexed { i, item ->
+                                                    if (i == index) item.copy(gapMs = value.toInt().coerceIn(0, 300)) else item
+                                                }
+                                            },
+                                            valueRange = 0f..300f
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -909,6 +975,7 @@ fun ZlControlEditor(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(
                                 checked = draftToggle,
+                                enabled = !draftTapSequence,
                                 onCheckedChange = { draftToggle = it }
                             )
                             Text("Toggle / sticky")
@@ -917,6 +984,7 @@ fun ZlControlEditor(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(
                                 checked = draftSwipe,
+                                enabled = !draftTapSequence,
                                 onCheckedChange = { draftSwipe = it }
                             )
                             Text("Swipe between buttons")
@@ -951,10 +1019,11 @@ fun ZlControlEditor(
                                     events = draftEvents.map { event ->
                                         val eventType = original.events.firstOrNull { it.key == event.key }?.type
                                             ?: event.type
-                                        ZlEvent(eventType, event.key)
+                                        event.copy(type = eventType)
                                     },
-                                    toggle = draftToggle,
-                                    swipe = draftSwipe,
+                                    toggle = if (draftTapSequence) false else draftToggle,
+                                    swipe = if (draftTapSequence) false else draftSwipe,
+                                    tapSequence = draftTapSequence,
                                     passThrough = draftPassThrough,
                                     opacity = draftOpacity
                                 )
