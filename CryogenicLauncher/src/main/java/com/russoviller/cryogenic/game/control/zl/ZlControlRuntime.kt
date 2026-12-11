@@ -160,6 +160,8 @@ class ZlControlRuntime(
     /** The initial finger-down point arms forward-lock; travel is measured from this point. */
     private val forwardLockOrigins = LinkedHashMap<String, Pair<Float, Float>>()
     private val activeJoystickPositions = LinkedHashMap<String, Pair<Float, Float>>()
+    /** Visual thumb position retained at the top while forward-lock remains latched. */
+    private val lockedJoystickPositions = LinkedHashMap<String, Pair<Float, Float>>()
     private val forwardLockedOwners = LinkedHashSet<String>()
     /** Forward-lock survives finger-up, like continuous-walk mode. */
     private val persistentForwardEvents = LinkedHashMap<String, Set<ClickEvent>>()
@@ -178,6 +180,7 @@ class ZlControlRuntime(
     fun visibleJoysticks(): List<ZlJoystick> = layout.joysticks + layout.layers.filter { it.id in visibleLayers }.flatMap { it.joysticks }
     fun joystickPosition(id: String): Pair<Float, Float>? =
         activeJoystickPositions.entries.lastOrNull { it.key.substringAfterLast(":") == id }?.value
+            ?: lockedJoystickPositions[id]
     fun joystickCenter(id: String): Pair<Float, Float>? =
         activeJoystickCenters.entries.lastOrNull { it.key.substringAfterLast(":") == id }?.value
     fun consumesPointer(pointerId: Int) = pointerPassThrough[pointerId] != true
@@ -223,6 +226,7 @@ class ZlControlRuntime(
             val owner = "joystick:$pointerId:${joystick.id}"
             pointerOwners[pointerId] = owner
             forwardLockOrigins[owner] = normalizedX to normalizedY
+            lockedJoystickPositions.remove(joystick.id)
             if (!joystick.absolute) activeJoystickCenters[owner] = normalizedX to normalizedY
             updateJoystick(joystick, owner, normalizedX, normalizedY)
             return true
@@ -345,6 +349,7 @@ class ZlControlRuntime(
         activeJoystickCenters.clear()
         forwardLockOrigins.clear()
         activeJoystickPositions.clear()
+        lockedJoystickPositions.clear()
         forwardLockedOwners.clear()
         persistentForwardEvents.clear()
         toggled.clear()
@@ -468,24 +473,29 @@ class ZlControlRuntime(
         val forwardEvents = joystick.up.map { it.asClickEvent() }.toSet()
         val backwardEvents = joystick.down.map { it.asClickEvent() }.toSet()
         val lockOrigin = forwardLockOrigins[owner] ?: (cx to cy)
-        val lockDx = (x - lockOrigin.first) / (b.width / 2f)
-        val lockDy = (y - lockOrigin.second) / (b.height / 2f)
-        val lockTravel = sqrt(lockDx * lockDx + lockDy * lockDy).coerceAtMost(1f)
+        // Lock requires actual upward thumb travel from the initial touch point.
+        // Horizontal/diagonal drift alone must not trigger it.
+        val lockUpTravel = ((lockOrigin.second - y) / (b.height / 2f)).coerceIn(0f, 1f)
         if (joystick.forwardLock) {
             if (baseNext.any { it in backwardEvents }) {
                 forwardLockedOwners.remove(owner)
+                lockedJoystickPositions.remove(joystick.id)
                 persistentForwardEvents.remove(joystick.id)?.let { persistent ->
                     releaseClickOwner("joystick-forward-lock:" + joystick.id, persistent)
                 }
             } else if (
-                lockTravel >= joystick.forwardLockThreshold &&
+                lockUpTravel >= joystick.forwardLockThreshold &&
                 baseNext.any { it in forwardEvents }
             ) {
-                // ZL1 engages forward-lock only after the stick crosses its travel threshold.
-                // Once engaged, keep it while the player turns; release on neutral/backward.
+                // Latch the visual thumb at the top as soon as the upward threshold is crossed.
                 forwardLockedOwners.add(owner)
+                lockedJoystickPositions[joystick.id] =
+                    (b.x + b.width / 2f) to b.y
             }
-        } else forwardLockedOwners.remove(owner)
+        } else {
+            forwardLockedOwners.remove(owner)
+            lockedJoystickPositions.remove(joystick.id)
+        }
         // Match ZL1: forward-lock is a separate modifier press (Ctrl by default),
         // not a second press of the forward movement key.
         val lockEvents = joystick.forwardLockEvents.map { it.asClickEvent() }.toSet()
