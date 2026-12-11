@@ -226,7 +226,6 @@ class ZlControlRuntime(
             val owner = "joystick:$pointerId:${joystick.id}"
             pointerOwners[pointerId] = owner
             forwardLockOrigins[owner] = normalizedX to normalizedY
-            lockedJoystickPositions.remove(joystick.id)
             if (!joystick.absolute) activeJoystickCenters[owner] = normalizedX to normalizedY
             updateJoystick(joystick, owner, normalizedX, normalizedY)
             return true
