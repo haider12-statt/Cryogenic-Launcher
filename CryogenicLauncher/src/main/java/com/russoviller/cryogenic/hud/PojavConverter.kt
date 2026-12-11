@@ -265,12 +265,17 @@ object PojavConverter {
             val layerId = uuid()
             val main = box(ctx, props)
             val orientation = drawer.str("orientation", "FREE").uppercase()
+            // ControlDrawer.alignButtons() spaces each child by its own size plus
+            // ControlInterface.getMarginDistance() (2dp) in Zalith Launcher 1.
+            val drawerMargin = 2f * screen.density
             val subs = drawer.objects("buttonProperties").mapIndexed { i, sub ->
+                val stepX = (main.w + drawerMargin) * (i + 1)
+                val stepY = (main.h + drawerMargin) * (i + 1)
                 val subBox = when (orientation) {
-                    "RIGHT" -> Box(main.x + main.w * (i + 1), main.y, main.w, main.h)
-                    "LEFT" -> Box(main.x - main.w * (i + 1), main.y, main.w, main.h)
-                    "UP" -> Box(main.x, main.y - main.h * (i + 1), main.w, main.h)
-                    "DOWN" -> Box(main.x, main.y + main.h * (i + 1), main.w, main.h)
+                    "RIGHT" -> Box(main.x + stepX, main.y, main.w, main.h)
+                    "LEFT" -> Box(main.x - stepX, main.y, main.w, main.h)
+                    "UP" -> Box(main.x, main.y - stepY, main.w, main.h)
+                    "DOWN" -> Box(main.x, main.y + stepY, main.w, main.h)
                     else -> box(ctx, sub)
                 }
                 button(ctx, sub, subBox)
