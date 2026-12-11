@@ -725,10 +725,7 @@ fun ZlControlEditor(
                                 layers = latestLayout.layers.filterNot { it.id == parent.id },
                                 buttons = latestLayout.buttons.filterNot { button ->
                                     button.events.any { event ->
-                                        event.type == com.russoviller.layer_controller.event.ClickEvent.Type.SwitchLayer ||
-                                            event.type == com.russoviller.layer_controller.event.ClickEvent.Type.ShowLayer ||
-                                            event.type == com.russoviller.layer_controller.event.ClickEvent.Type.HideLayer
-                                        && event.key == parent.id
+                                        event.type.isAboutLayers() && event.key == parent.id
                                     }
                                 }
                             )
