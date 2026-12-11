@@ -224,6 +224,7 @@ fun ZlControlEditor(
     var joystickForwardLock by remember { mutableStateOf(false) }
     var joystickForwardLockThreshold by remember { mutableStateOf(.6f) }
     var joystickAbsolute by remember { mutableStateOf(false) }
+    var joystickShowVisual by remember { mutableStateOf(true) }
 
     var editingDrawer by remember { mutableStateOf<ZlDrawer?>(null) }
     var drawerLabel by remember { mutableStateOf("") }
@@ -260,6 +261,7 @@ fun ZlControlEditor(
         joystickForwardLock = joystick.forwardLock
         joystickForwardLockThreshold = joystick.forwardLockThreshold
         joystickAbsolute = joystick.absolute
+        joystickShowVisual = joystick.showVisual
         scaleDraft = 1f
         scaleBaseBounds = null
     }
@@ -1053,6 +1055,14 @@ fun ZlControlEditor(
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(
+                                checked = joystickShowVisual,
+                                onCheckedChange = { joystickShowVisual = it }
+                            )
+                            Text("Show joystick")
+                        }
+
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
                                 checked = joystickAbsolute,
                                 onCheckedChange = { joystickAbsolute = it }
                             )
@@ -1073,7 +1083,8 @@ fun ZlControlEditor(
                                 deadZone = joystickDeadZone,
                                 forwardLock = joystickForwardLock,
                                 forwardLockThreshold = joystickForwardLockThreshold,
-                                absolute = joystickAbsolute
+                                absolute = joystickAbsolute,
+                                showVisual = joystickShowVisual
                             )
                             onLayoutChange(
                                 latestLayout.copy(
