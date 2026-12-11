@@ -220,6 +220,7 @@ fun ZlControlEditor(
     var joystickRight by remember { mutableStateOf("") }
     var joystickDeadZone by remember { mutableStateOf(.18f) }
     var joystickForwardLock by remember { mutableStateOf(false) }
+    var joystickForwardLockThreshold by remember { mutableStateOf(.3f) }
     var joystickAbsolute by remember { mutableStateOf(false) }
 
     var editingDrawer by remember { mutableStateOf<ZlDrawer?>(null) }
@@ -255,6 +256,7 @@ fun ZlControlEditor(
         joystickRight = joystick.right.joinToString(", ") { it.key }
         joystickDeadZone = joystick.deadZone
         joystickForwardLock = joystick.forwardLock
+        joystickForwardLockThreshold = joystick.forwardLockThreshold
         joystickAbsolute = joystick.absolute
         scaleDraft = 1f
         scaleBaseBounds = null
@@ -1097,6 +1099,15 @@ fun ZlControlEditor(
                             Text("Forward Lock")
                         }
 
+                        if (joystickForwardLock) {
+                            Text("Forward Lock Threshold ${(joystickForwardLockThreshold * 100).toInt()}%")
+                            Slider(
+                                value = joystickForwardLockThreshold,
+                                onValueChange = { joystickForwardLockThreshold = it },
+                                valueRange = 0f..1f
+                            )
+                        }
+
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(
                                 checked = joystickAbsolute,
@@ -1118,6 +1129,7 @@ fun ZlControlEditor(
                                 right = parseEvents(joystickRight),
                                 deadZone = joystickDeadZone,
                                 forwardLock = joystickForwardLock,
+                                forwardLockThreshold = joystickForwardLockThreshold,
                                 absolute = joystickAbsolute
                             )
                             onLayoutChange(
