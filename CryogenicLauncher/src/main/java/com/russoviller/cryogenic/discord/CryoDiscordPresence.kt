@@ -109,6 +109,8 @@ object CryoDiscordPresence {
 
     /** Endereço público do servidor em que a pessoa está (ícone grande no Discord), ou null. */
     private var serverAddress: String? = null
+    private var serverInviteLabel: String? = null
+    private var serverInviteUrl: String? = null
 
     /** O Discord recusou a imagem do servidor: volta a usar só a imagem do Launcher. */
     private var serverIconRejected = false
@@ -544,15 +546,24 @@ object CryoDiscordPresence {
     }
 
     /** Troca só a linha de baixo do status (ex.: servidor em que está jogando), mantendo o resto. */
-    fun updatePlayingState(playingState: String, serverIconAddress: String? = null) {
+    fun updatePlayingState(
+        playingState: String,
+        serverIconAddress: String? = null,
+        inviteLabel: String? = null,
+        inviteUrl: String? = null
+    ) {
         main.post {
-            if (!inGame ||
-                (state == playingState && serverAddress == serverIconAddress)
-            ) return@post
+            if (!inGame || (state == playingState && serverAddress == serverIconAddress &&
+                    serverInviteLabel == inviteLabel && serverInviteUrl == inviteUrl)) return@post
 
             state = playingState
             serverAddress = serverIconAddress
-
+            serverInviteLabel = inviteLabel?.trim()?.takeIf { it.isNotBlank() }
+            serverInviteUrl = inviteUrl?.trim()?.takeIf {
+                it.startsWith("https://discord.gg/") ||
+                    it.startsWith("https://discord.com/invite/") ||
+                    it.startsWith("https://discordapp.com/invite/")
+            }
             if (ready) sendActivity()
         }
     }
@@ -731,6 +742,17 @@ object CryoDiscordPresence {
         activity
             .put("timestamps", JSONObject().put("start", startedAt.coerceAtLeast(1L)))
             .put("instance", false)
+
+        // Only one server-specific invite button; null means no button is sent.
+        val inviteUrl = serverInviteUrl?.takeIf { inGame }
+        val inviteLabel = serverInviteLabel?.takeIf { inviteUrl != null }
+        if (inviteUrl != null && inviteLabel != null) {
+            activity.put("buttons", org.json.JSONArray().put(
+                JSONObject()
+                    .put("label", fit("Join $inviteLabel Discord", "Join Discord").take(32))
+                    .put("url", inviteUrl)
+            ))
+        }
 
         val launcherImage = when (mode) {
             ImageMode.ASSET_KEY -> LARGE_IMAGE_KEY
