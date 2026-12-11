@@ -99,9 +99,11 @@ object PojavConverter {
                 val v = expr(); skip()
                 require(i < s.length && s[i] == ')') { "Missing ')'" }
                 i++
+                // Match Zalith 1 / Pojav ControlData:
+                // dp(value) converts physical px to dp; px(value) converts dp to physical px.
                 return when (name) {
-                    "dp" -> v * density
-                    "px" -> v / density
+                    "dp" -> v / density
+                    "px" -> v * density
                     else -> throw IllegalArgumentException("Unknown function '$name'")
                 }
             }
