@@ -662,6 +662,82 @@ fun ZlControlEditor(
                         ))
                         selectButton(layerButton)
                     }) { Text("Add layer") }
+                    OutlinedButton(
+                        enabled = latestLayout.layers.any { layer ->
+                            layer.buttons.any { it.id == selectedId } ||
+                                layer.joysticks.any { it.id == selectedId }
+                        },
+                        onClick = {
+                            val selected = selectedId ?: return@OutlinedButton
+                            val parent = latestLayout.layers.firstOrNull { layer ->
+                                layer.buttons.any { it.id == selected } ||
+                                    layer.joysticks.any { it.id == selected }
+                            } ?: return@OutlinedButton
+                            val id = "${parent.id}_button_${java.util.UUID.randomUUID().toString().take(6)}"
+                            val added = ZlButton(
+                                id, "KEY", ZlBounds(.52f, .56f, .10f, .14f),
+                                listOf(ZlEvent(key = "GLFW_KEY_Q"))
+                            )
+                            onLayoutChange(latestLayout.copy(layers = latestLayout.layers.map { layer ->
+                                if (layer.id == parent.id) layer.copy(buttons = layer.buttons + added) else layer
+                            }))
+                            selectButton(added)
+                        }
+                    ) { Text("Add layer button") }
+                    OutlinedButton(
+                        enabled = latestLayout.layers.any { layer ->
+                            layer.buttons.any { it.id == selectedId } ||
+                                layer.joysticks.any { it.id == selectedId }
+                        },
+                        onClick = {
+                            val selected = selectedId ?: return@OutlinedButton
+                            val parent = latestLayout.layers.firstOrNull { layer ->
+                                layer.buttons.any { it.id == selected } ||
+                                    layer.joysticks.any { it.id == selected }
+                            } ?: return@OutlinedButton
+                            val id = "${parent.id}_move_${java.util.UUID.randomUUID().toString().take(6)}"
+                            val added = ZlJoystick(
+                                id, ZlBounds(.04f, .52f, .26f, .42f),
+                                up = listOf(ZlEvent(key = "GLFW_KEY_W")),
+                                down = listOf(ZlEvent(key = "GLFW_KEY_S")),
+                                left = listOf(ZlEvent(key = "GLFW_KEY_A")),
+                                right = listOf(ZlEvent(key = "GLFW_KEY_D")),
+                                forwardLock = true
+                            )
+                            onLayoutChange(latestLayout.copy(layers = latestLayout.layers.map { layer ->
+                                if (layer.id == parent.id) layer.copy(joysticks = layer.joysticks + added) else layer
+                            }))
+                            selectJoystick(added)
+                        }
+                    ) { Text("Add layer joystick") }
+                    OutlinedButton(
+                        enabled = latestLayout.layers.any { layer ->
+                            layer.buttons.any { it.id == selectedId } ||
+                                layer.joysticks.any { it.id == selectedId }
+                        },
+                        onClick = {
+                            val selected = selectedId ?: return@OutlinedButton
+                            val parent = latestLayout.layers.firstOrNull { layer ->
+                                layer.buttons.any { it.id == selected } ||
+                                    layer.joysticks.any { it.id == selected }
+                            } ?: return@OutlinedButton
+                            val updated = latestLayout.copy(
+                                layers = latestLayout.layers.filterNot { it.id == parent.id },
+                                buttons = latestLayout.buttons.filterNot { button ->
+                                    button.events.any { event ->
+                                        event.type == com.russoviller.layer_controller.event.ClickEvent.Type.SwitchLayer ||
+                                            event.type == com.russoviller.layer_controller.event.ClickEvent.Type.ShowLayer ||
+                                            event.type == com.russoviller.layer_controller.event.ClickEvent.Type.HideLayer
+                                        && event.key == parent.id
+                                    }
+                                }
+                            )
+                            onLayoutChange(updated)
+                            selectedId = null
+                            editingButton = null
+                            editingJoystick = null
+                        }
+                    ) { Text("Remove selected layer") }
                     OutlinedButton(onClick = {
                         val id = "drawer_${java.util.UUID.randomUUID().toString().take(8)}"
                         val drawer = ZlDrawer(
