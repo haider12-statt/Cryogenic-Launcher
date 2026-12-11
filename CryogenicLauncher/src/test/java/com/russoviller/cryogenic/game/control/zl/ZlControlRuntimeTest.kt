@@ -50,6 +50,30 @@ class ZlControlRuntimeTest {
         assertEquals(listOf(true, false), events)
     }
 
+    @Test fun joystickDiagonalMatchesZl1EightDirectionSectors() {
+        val events = mutableListOf<Pair<String, Boolean>>()
+        val runtime = ZlControlRuntime { event, down -> events += event.key to down }
+        runtime.setLayout(ZlControlLayout(joysticks = listOf(
+            ZlJoystick(
+                "eight_way", ZlBounds(.1f, .1f, .8f, .8f),
+                up = listOf(ZlEvent(key = "W")),
+                down = listOf(ZlEvent(key = "S")),
+                left = listOf(ZlEvent(key = "A")),
+                right = listOf(ZlEvent(key = "D")),
+                deadZone = .05f
+            )
+        )))
+
+        // North-east: ZL1's 45-degree sector presses both vertical and horizontal.
+        runtime.pointerDown(81, .75f, .25f)
+        assertEquals(listOf("W" to true, "D" to true), events)
+        // East: release W but keep D without a duplicate press.
+        runtime.pointerMove(81, .85f, .5f)
+        assertEquals(listOf("W" to true, "D" to true, "W" to false), events)
+        runtime.pointerUp(81)
+        assertEquals(listOf("W" to true, "D" to true, "W" to false, "D" to false), events)
+    }
+
     @Test fun joystickChangesDirectionAndReleasesOnCancel() {
         val events = mutableListOf<Pair<String, Boolean>>()
         val runtime = ZlControlRuntime { event, down -> events += event.key to down }
