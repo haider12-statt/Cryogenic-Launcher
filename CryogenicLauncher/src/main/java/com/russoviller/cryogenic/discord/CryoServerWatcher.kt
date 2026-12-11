@@ -37,7 +37,7 @@ object CryoServerWatcher {
     private sealed interface Place {
         data object Menu : Place
         data object Singleplayer : Place
-        data class Server(val label: String, val icon: String?) : Place
+        data class Server(val label: String, val icon: String?, val host: String) : Place
     }
 
     @Volatile
@@ -114,11 +114,32 @@ object CryoServerWatcher {
             Regex("""^172\.(1[6-9]|2\d|3[01])\.""").containsMatchIn(host)
         val validDomain = host.contains('.') && host.matches(Regex("""[a-z0-9._-]+"""))
         return when {
-            local -> Place.Server(ctx?.getString(R.string.cryo_discord_server_lan) ?: "LAN", null)
-            isIp -> Place.Server(ctx?.getString(R.string.cryo_discord_server_private) ?: "Private server", null)
-            rawPort.isNotEmpty() && rawPort != "25565" -> "$host:$rawPort".let { Place.Server(it, it.takeIf { validDomain }) }
-            else -> Place.Server(host, host.takeIf { validDomain })
+            local -> Place.Server(ctx?.getString(R.string.cryo_discord_server_lan) ?: "LAN", null, host)
+            isIp -> Place.Server(ctx?.getString(R.string.cryo_discord_server_private) ?: "Private server", null, host)
+            rawPort.isNotEmpty() && rawPort != "25565" -> "$host:$rawPort".let { Place.Server(it, it.takeIf { validDomain }, host) }
+            else -> Place.Server(host, host.takeIf { validDomain }, host)
         }
+    }
+
+    fun refreshServerLink() = publish()
+
+    private fun inviteFor(host: String): Pair<String, String>? {
+        val raw = runCatching { AllSettings.cryoDiscordServerLinks.getValue() }.getOrDefault("[]")
+        val entries = runCatching { org.json.JSONArray(raw) }.getOrNull() ?: return null
+        val normalized = host.trim().trimEnd('.').lowercase()
+        for (i in 0 until entries.length()) {
+            val item = entries.optJSONObject(i) ?: continue
+            val mappedHost = item.optString("host").trim().trimEnd('.').lowercase()
+            val name = item.optString("name").trim()
+            val invite = item.optString("invite").trim()
+            val validInvite = invite.startsWith("https://discord.gg/") ||
+                invite.startsWith("https://discord.com/invite/") ||
+                invite.startsWith("https://discordapp.com/invite/")
+            if (mappedHost == normalized && name.isNotBlank() && validInvite) {
+                return name to invite
+            }
+        }
+        return null
     }
 
     private fun publish() {
@@ -128,7 +149,9 @@ object CryoServerWatcher {
             Place.Singleplayer -> if (showServer()) ctx.getString(R.string.cryo_discord_state_singleplayer) else menuState
             is Place.Server -> if (showServer()) ctx.getString(R.string.cryo_discord_state_server, p.label) else menuState
         }
-        val icon = (place as? Place.Server)?.icon?.takeIf { showServer() }
-        CryoDiscordPresence.updatePlayingState(state, icon)
+        val server = place as? Place.Server
+        val icon = server?.icon?.takeIf { showServer() }
+        val invite = server?.let { inviteFor(it.host) }
+        CryoDiscordPresence.updatePlayingState(state, icon, invite?.first, invite?.second)
     }
 }
