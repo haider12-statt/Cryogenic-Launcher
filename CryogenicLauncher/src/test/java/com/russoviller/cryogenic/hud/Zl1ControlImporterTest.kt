@@ -42,7 +42,9 @@ class Zl1ControlImporterTest {
         assertEquals(1, layout.joysticks.size)
         assertTrue(layout.joysticks.single().forwardLock)
         assertTrue(layout.joysticks.single().absolute)
-        assertEquals(0.42f, layout.joysticks.single().forwardLockThreshold, 0.0001f)
-        assertEquals(0.2f, layout.joysticks.single().deadZone, 0.0001f)
+        // ZL1 uses a fixed 60dp forward-lock travel distance and a 35% dead zone.
+        // For a 140dp joystick, the normalized lock threshold is 60 / 70.
+        assertEquals(120f / 140f, layout.joysticks.single().forwardLockThreshold, 0.0001f)
+        assertEquals(0.35f, layout.joysticks.single().deadZone, 0.0001f)
     }
 }
