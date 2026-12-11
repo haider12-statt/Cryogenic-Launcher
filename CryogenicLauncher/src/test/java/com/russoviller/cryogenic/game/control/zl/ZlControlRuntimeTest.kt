@@ -72,6 +72,8 @@ class ZlControlRuntimeTest {
         ))
         assertEquals(listOf("show"), runtime.visibleButtons().map { it.id })
         runtime.pointerDown(21, .1f, .1f)
+        // Zalith 1 drawer contents become visible on touch release, not touch down.
+        assertEquals(listOf("show"), runtime.visibleButtons().map { it.id })
         runtime.pointerUp(21)
         assertEquals(listOf("show", "layer_jump"), runtime.visibleButtons().map { it.id })
         runtime.pointerDown(22, .55f, .55f)
