@@ -55,6 +55,7 @@ import com.russoviller.cryogenic.game.control.zl.ZlDrawer
 import com.russoviller.cryogenic.game.control.zl.DrawerDirection
 import com.russoviller.cryogenic.hud.PojavConverter
 import com.russoviller.cryogenic.hud.Zl1ControlImporter
+import com.russoviller.cryogenic.ui.control.GamepadBindingKeyboard
 import kotlin.math.roundToInt
 
 
@@ -198,6 +199,7 @@ fun ZlControlEditor(
     var editingButton by remember { mutableStateOf<ZlButton?>(null) }
     var draftLabel by remember { mutableStateOf("") }
     var draftKey by remember { mutableStateOf("") }
+    var showEventKeyboard by remember { mutableStateOf(false) }
     var draftToggle by remember { mutableStateOf(false) }
     var draftSwipe by remember { mutableStateOf(false) }
     var draftPassThrough by remember { mutableStateOf(false) }
@@ -752,17 +754,34 @@ fun ZlControlEditor(
                             singleLine = true
                         )
 
-                        TextField(
-                            value = draftKey,
-                            onValueChange = { draftKey = it },
-                            label = { Text("GLFW keys / events") },
-                            singleLine = true
-                        )
+                        OutlinedButton(
+                            onClick = { showEventKeyboard = true },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                if (draftKey.isBlank()) "Choose keys"
+                                else draftKey.split(',').map { it.trim().removePrefix("GLFW_KEY_").removePrefix("GLFW_MOUSE_BUTTON_") }.joinToString(" + ")
+                            )
+                        }
 
-                        Text(
-                            "Separate multiple events with commas.",
-                            style = MaterialTheme.typography.bodySmall
-                        )
+                        if (showEventKeyboard) {
+                            GamepadBindingKeyboard(
+                                selectedKeys = draftKey.split(',')
+                                    .map { it.trim() }
+                                    .filter { it.isNotEmpty() },
+                                onKeyAdd = { key ->
+                                    val keys = draftKey.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+                                    draftKey = (keys + key).distinct().joinToString(", ")
+                                },
+                                onKeyRemove = { key ->
+                                    draftKey = draftKey.split(',')
+                                        .map { it.trim() }
+                                        .filter { it.isNotEmpty() && it != key }
+                                        .joinToString(", ")
+                                },
+                                onDismissRequest = { showEventKeyboard = false }
+                            )
+                        }
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(
