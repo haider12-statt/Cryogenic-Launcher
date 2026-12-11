@@ -92,7 +92,9 @@ data class ZlJoystick(
     val left: List<ZlEvent> = emptyList(),
     val right: List<ZlEvent> = emptyList(),
     val deadZone: Float = 0.18f,
-    val forwardLock: Boolean = false
+    val forwardLock: Boolean = false,
+    /** ZL1 sends a separate modifier while forward-lock is active. */
+    val forwardLockEvents: List<ZlEvent> = listOf(ZlEvent(key = "GLFW_KEY_LEFT_CONTROL"))
 )
 
 @Serializable
@@ -298,8 +300,11 @@ class ZlControlRuntime(
             if (baseNext.isEmpty() || baseNext.any { it in backwardEvents }) forwardLockedOwners.remove(owner)
             else if (baseNext.any { it in forwardEvents }) forwardLockedOwners.add(owner)
         } else forwardLockedOwners.remove(owner)
-        val next = if (joystick.forwardLock && owner in forwardLockedOwners && baseNext.isNotEmpty()) {
-            baseNext + forwardEvents
+        // Match ZL1: forward-lock is a separate modifier press (Ctrl by default),
+        // not a second press of the forward movement key.
+        val lockEvents = joystick.forwardLockEvents.map { it.asClickEvent() }.toSet()
+        val next = if (joystick.forwardLock && owner in forwardLockedOwners) {
+            baseNext + lockEvents
         } else baseNext
         val old = activeJoystickEvents[owner].orEmpty()
         (old - next).forEach { releaseClickOwner(owner, listOf(it)) }
