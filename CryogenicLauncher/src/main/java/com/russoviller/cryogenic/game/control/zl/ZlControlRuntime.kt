@@ -96,6 +96,8 @@ data class ZlJoystick(
     val right: List<ZlEvent> = emptyList(),
     val deadZone: Float = 0.18f,
     val forwardLock: Boolean = false,
+    /** ZL1 absolute mode lets the touch position define the joystick origin. */
+    val absolute: Boolean = false,
     /** ZL1 sends a separate modifier while forward-lock is active. */
     val forwardLockEvents: List<ZlEvent> = listOf(ZlEvent(key = "GLFW_KEY_LEFT_CONTROL"))
 )
