@@ -19,7 +19,7 @@ class Zl1ControlImporterTest {
                 {"properties":{"name":"Tools","keycodes":[0,0,0,0],"width":50,"height":50,"x":200,"y":20},
                  "buttonProperties":[{"name":"Inventory","keycodes":[18,0,0,0],"width":50,"height":50,"x":250,"y":20}],"orientation":"RIGHT"}
               ],
-              "mJoystickDataList":[{"name":"Move","width":140,"height":140,"x":10,"y":500,"forwardLock":true,"absolute":true}],
+              "mJoystickDataList":[{"name":"Move","width":140,"height":140,"x":10,"y":500,"forwardLock":true,"absolute":true,"lockThreshold":0.42,"deadZoneRatio":0.2}],
               "scaledAt":100,"version":7
             }
         """.trimIndent()
@@ -35,5 +35,7 @@ class Zl1ControlImporterTest {
         assertEquals(1, layout.joysticks.size)
         assertTrue(layout.joysticks.single().forwardLock)
         assertTrue(layout.joysticks.single().absolute)
+        assertEquals(0.42f, layout.joysticks.single().forwardLockThreshold, 0.0001f)
+        assertEquals(0.2f, layout.joysticks.single().deadZone, 0.0001f)
     }
 }
