@@ -158,6 +158,8 @@ class ZlControlRuntime(
     private val activeJoystickCenters = LinkedHashMap<String, Pair<Float, Float>>()
     private val activeJoystickPositions = LinkedHashMap<String, Pair<Float, Float>>()
     private val forwardLockedOwners = LinkedHashSet<String>()
+    /** Forward-lock survives finger-up, like continuous-walk mode. */
+    private val persistentForwardEvents = LinkedHashMap<String, Set<ClickEvent>>()
     private var layout: ZlControlLayout = ZlControlLayout()
 
     fun setLayout(value: ZlControlLayout) {
@@ -281,6 +283,20 @@ class ZlControlRuntime(
         val joystickId = owner.takeIf { it.startsWith("joystick:") }?.substringAfterLast(":")
         if (joystickId != null) {
             val old = activeJoystickEvents.remove(owner).orEmpty()
+            if (owner in forwardLockedOwners) {
+                val joystick = (layout.joysticks + layout.layers.flatMap { it.joysticks })
+                    .firstOrNull { it.id == joystickId }
+                if (joystick != null) {
+                    val persistentOwner = "joystick-forward-lock:$joystickId"
+                    val persistent = (joystick.up + joystick.forwardLockEvents).map { it.asClickEvent() }.toSet()
+                    // Transfer ownership before releasing the finger owner to avoid a key-up/key-down flicker.
+                    persistent.forEach { event ->
+                        val owners = keyOwners.getOrPut(event) { LinkedHashSet() }
+                        if (owners.add(persistentOwner) && owners.size == 1) emit(event, true)
+                    }
+                    persistentForwardEvents[joystickId] = persistent
+                }
+            }
             forwardLockedOwners.remove(owner)
             activeJoystickCenters.remove(owner)
             activeJoystickPositions.remove(owner)
@@ -324,6 +340,7 @@ class ZlControlRuntime(
         activeJoystickCenters.clear()
         activeJoystickPositions.clear()
         forwardLockedOwners.clear()
+        persistentForwardEvents.clear()
         toggled.clear()
         openDrawers.clear()
     }
@@ -441,8 +458,11 @@ class ZlControlRuntime(
         val forwardEvents = joystick.up.map { it.asClickEvent() }.toSet()
         val backwardEvents = joystick.down.map { it.asClickEvent() }.toSet()
         if (joystick.forwardLock) {
-            if (baseNext.isEmpty() || baseNext.any { it in backwardEvents }) {
+            if (baseNext.any { it in backwardEvents }) {
                 forwardLockedOwners.remove(owner)
+                persistentForwardEvents.remove(joystick.id)?.let { persistent ->
+                    releaseClickOwner("joystick-forward-lock:" + joystick.id, persistent)
+                }
             } else if (
                 magnitude >= joystick.forwardLockThreshold &&
                 baseNext.any { it in forwardEvents }
