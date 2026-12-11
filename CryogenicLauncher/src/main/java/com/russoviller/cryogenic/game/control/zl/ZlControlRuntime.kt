@@ -328,7 +328,7 @@ class ZlControlRuntime(
             }
 
             val downButton = downButtonId?.let(::findButton)
-            if (downButton?.macroEnabled == true) {
+            if (downButton?.macroEnabled == true && buttonId == downButton.id) {
                 startMacro(downButton)
             } else if (downButton?.toggle == true) {
                 val toggleEvents = downButton.events.filterNot { it.type.isAboutLayers() }
