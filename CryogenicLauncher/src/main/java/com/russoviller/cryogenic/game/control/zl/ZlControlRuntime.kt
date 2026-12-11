@@ -142,6 +142,8 @@ class ZlControlRuntime(
     private val pointerOwners = LinkedHashMap<Int, String>()
     private val pointerButtonIds = LinkedHashMap<Int, String>()
     private val pointerPassThrough = LinkedHashMap<Int, Boolean>()
+    /** ZL1 drawer switches are committed on ACTION_UP, not ACTION_DOWN. */
+    private val pendingLayerEvents = LinkedHashMap<Int, List<ZlEvent>>()
     private val keyOwners = LinkedHashMap<ClickEvent, MutableSet<String>>()
     private val toggled = LinkedHashSet<String>()
     private val openDrawers = LinkedHashSet<String>()
@@ -180,15 +182,18 @@ class ZlControlRuntime(
             pointerOwners[pointerId] = owner
             pointerButtonIds[pointerId] = button.id
             pointerPassThrough[pointerId] = button.passThrough
+            val deferredSwitches = button.events.filter { it.type == ClickEvent.Type.SwitchLayer }
+            if (deferredSwitches.isNotEmpty()) pendingLayerEvents[pointerId] = deferredSwitches
+            val immediateEvents = button.events.filterNot { it.type == ClickEvent.Type.SwitchLayer }
             if (button.toggle) {
                 if (button.id in toggled) {
                     toggled.remove(button.id)
-                    releaseOwner(button.id, button.events)
+                    releaseOwner(button.id, immediateEvents)
                 } else {
                     toggled.add(button.id)
-                    pressOwner(button.id, button.events)
+                    pressOwner(button.id, immediateEvents)
                 }
-            } else pressOwner(owner, button.events)
+            } else pressOwner(owner, immediateEvents)
             return true
         }
         val drawer = layout.drawers.asReversed().firstOrNull { it.bounds.contains(normalizedX, normalizedY) }
@@ -236,6 +241,9 @@ class ZlControlRuntime(
         val owner = pointerOwners.remove(pointerId) ?: return false
         val buttonId = pointerButtonIds.remove(pointerId)
         pointerPassThrough.remove(pointerId)
+        pendingLayerEvents.remove(pointerId).orEmpty().forEach { event ->
+            applyLayerEvent(event.asClickEvent())
+        }
         val joystickId = owner.takeIf { it.startsWith("joystick:") }?.substringAfterLast(":")
         if (joystickId != null) {
             val old = activeJoystickEvents.remove(owner).orEmpty()
@@ -256,6 +264,7 @@ class ZlControlRuntime(
         pointerOwners.clear()
         pointerButtonIds.clear()
         pointerPassThrough.clear()
+        pendingLayerEvents.clear()
         activeJoystickEvents.clear()
         activeJoystickCenters.clear()
         activeJoystickPositions.clear()
@@ -335,6 +344,7 @@ class ZlControlRuntime(
             val owner = pointerOwners.remove(pointerId)
             val buttonId = pointerButtonIds.remove(pointerId)
             pointerPassThrough.remove(pointerId)
+            pendingLayerEvents.remove(pointerId)
             val button = buttonId?.let(buttonById::get)
             if (owner != null && button != null && !button.toggle) {
                 releaseOwner(owner, button.events)
