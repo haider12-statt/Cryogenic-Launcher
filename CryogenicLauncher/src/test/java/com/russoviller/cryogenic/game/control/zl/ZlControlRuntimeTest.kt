@@ -41,83 +41,34 @@ class ZlControlRuntimeTest {
         assertEquals(listOf(true, false), events)
     }
 
-    @Test fun tapMacroRunsEachEventAsAnOrderedIndependentTap() {
+    @Test fun oneButtonPressesAndReleasesAllFourZl1AssignmentsTogether() {
         val events = mutableListOf<Pair<String, Boolean>>()
-        val scheduled = mutableListOf<Pair<Long, () -> Unit>>()
-        val runtime = ZlControlRuntime(
-            emit = { event, down -> events += event.key to down },
-            scheduleMacroTask = { delay, task -> scheduled += delay to task }
+        val assignments = listOf(
+            ZlEvent(key = "GLFW_KEY_1"), ZlEvent(key = "GLFW_KEY_2"),
+            ZlEvent(key = "GLFW_MOUSE_BUTTON_LEFT"), ZlEvent(key = "GLFW_KEY_1")
         )
-        val steps = listOf(
-            ZlEvent(key = "GLFW_KEY_1"),
-            ZlEvent(key = "GLFW_KEY_2"),
-            ZlEvent(key = "GLFW_MOUSE_BUTTON_LEFT"),
-            ZlEvent(key = "GLFW_KEY_1")
-        )
+        val runtime = ZlControlRuntime { event, down -> events += event.key to down }
         runtime.setLayout(ZlControlLayout(buttons = listOf(
-            ZlButton(
-                "combo", "COMBO", ZlBounds(0f, 0f, .4f, .4f),
-                steps, macroEnabled = true, macroIntervalMs = 55L
-            )
+            ZlButton("combo", "COMBO", ZlBounds(0f, 0f, .4f, .4f), assignments)
         )))
-
         runtime.pointerDown(91, .2f, .2f)
-        assertTrue(events.isEmpty()) // A macro is not a held chord on finger-down.
+        assertEquals(listOf("GLFW_KEY_1" to true, "GLFW_KEY_2" to true, "GLFW_MOUSE_BUTTON_LEFT" to true), events)
         runtime.pointerUp(91)
-        assertEquals(listOf("GLFW_KEY_1" to true), events)
-
-        fun runTask(expectedDelay: Long) {
-            val (delay, task) = scheduled.removeAt(0)
-            assertEquals(expectedDelay, delay)
-            task()
-        }
-
-        runTask(45L)
-        assertEquals(listOf("GLFW_KEY_1" to true, "GLFW_KEY_1" to false), events)
-        runTask(55L)
-        assertEquals("GLFW_KEY_2" to true, events.last())
-        runTask(45L)
-        assertEquals("GLFW_KEY_2" to false, events.last())
-        runTask(55L)
-        assertEquals("GLFW_MOUSE_BUTTON_LEFT" to true, events.last())
-        runTask(45L)
-        assertEquals("GLFW_MOUSE_BUTTON_LEFT" to false, events.last())
-        runTask(55L)
-        assertEquals("GLFW_KEY_1" to true, events.last())
-        runTask(45L)
         assertEquals(
             listOf(
-                "GLFW_KEY_1" to true, "GLFW_KEY_1" to false,
-                "GLFW_KEY_2" to true, "GLFW_KEY_2" to false,
-                "GLFW_MOUSE_BUTTON_LEFT" to true, "GLFW_MOUSE_BUTTON_LEFT" to false,
-                "GLFW_KEY_1" to true, "GLFW_KEY_1" to false
-            ),
-            events
+                "GLFW_KEY_1" to true, "GLFW_KEY_2" to true, "GLFW_MOUSE_BUTTON_LEFT" to true,
+                "GLFW_KEY_1" to false, "GLFW_KEY_2" to false, "GLFW_MOUSE_BUTTON_LEFT" to false
+            ), events
         )
-        assertTrue(scheduled.isEmpty())
     }
 
-    @Test fun releaseAllCancelsPendingMacroSteps() {
-        val events = mutableListOf<Pair<String, Boolean>>()
-        val scheduled = mutableListOf<() -> Unit>()
-        val runtime = ZlControlRuntime(
-            emit = { event, down -> events += event.key to down },
-            scheduleMacroTask = { _, task -> scheduled += task }
-        )
-        runtime.setLayout(ZlControlLayout(buttons = listOf(
-            ZlButton(
-                "cancel_combo", "COMBO", ZlBounds(0f, 0f, .4f, .4f),
-                listOf(ZlEvent(key = "GLFW_KEY_1"), ZlEvent(key = "GLFW_KEY_2")),
-                macroEnabled = true
-            )
-        )))
-        runtime.pointerDown(92, .2f, .2f)
-        runtime.pointerUp(92)
-        assertEquals(listOf("GLFW_KEY_1" to true), events)
-        runtime.releaseAll()
-        assertEquals(listOf("GLFW_KEY_1" to true, "GLFW_KEY_1" to false), events)
-        scheduled.removeAt(0).invoke()
-        assertEquals(listOf("GLFW_KEY_1" to true, "GLFW_KEY_1" to false), events)
+    @Test fun buttonRejectsMoreThanFourZl1Assignments() {
+        val runtime = ZlControlRuntime { _, _ -> }
+        val invalid = ZlControlLayout(buttons = listOf(
+            ZlButton("too_many", "5 keys", ZlBounds(0f, 0f, .4f, .4f),
+                (1..5).map { ZlEvent(key = "GLFW_KEY_$it") })
+        ))
+        assertTrue(runCatching { runtime.setLayout(invalid) }.isFailure)
     }
 
     @Test fun swipeBetweenButtonsWithSameKeyReleasesAndRepressesLikeZl1() {
