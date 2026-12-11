@@ -103,7 +103,7 @@ fun ZlControlOverlay(
                         w, h, opacity
                     )
                 }
-                runtime.visibleJoysticks().forEach { joystick ->
+                runtime.visibleJoysticks().filter { it.showVisual }.forEach { joystick ->
                     drawJoystick(
                         joystick,
                         w,
