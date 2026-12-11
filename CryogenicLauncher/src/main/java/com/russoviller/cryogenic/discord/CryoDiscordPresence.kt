@@ -510,6 +510,8 @@ object CryoDiscordPresence {
             wanted = true
             inGame = false
             serverAddress = null
+            serverInviteLabel = null
+            serverInviteUrl = null
             details = launcherDetails
             state = section
 
@@ -532,6 +534,8 @@ object CryoDiscordPresence {
             wanted = true
             inGame = true
             serverAddress = null
+            serverInviteLabel = null
+            serverInviteUrl = null
             details = playingDetails
             state = playingState
             startedAt = System.currentTimeMillis()
