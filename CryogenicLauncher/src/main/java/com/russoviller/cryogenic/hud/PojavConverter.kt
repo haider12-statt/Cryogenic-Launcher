@@ -293,7 +293,7 @@ object PojavConverter {
                 "visibilityType" to jp(visibility(j)),
                 "deadZoneRatio" to jp(0.15f),
                 "lockThreshold" to jp(0.3f),
-                "canLock" to jp(j.bool("forwardLock", true)),
+                "canLock" to jp(j.bool("forwardLock", false)),
                 "absolute" to jp(j.bool("absolute", false))
             )
         }
