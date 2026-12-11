@@ -6,6 +6,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -517,8 +518,8 @@ fun ZlControlEditor(
             shadowElevation = 8.dp
         ) {
             androidx.compose.foundation.layout.Column(
-                modifier = Modifier.padding(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                modifier = Modifier.padding(5.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("ZL Controls", modifier = Modifier.pointerInput(Unit) { detectDragGestures { change, amount -> change.consume(); toolbarOffset = IntOffset(toolbarOffset.x + amount.x.roundToInt(), toolbarOffset.y + amount.y.roundToInt()) } }, style = MaterialTheme.typography.titleSmall)
@@ -526,7 +527,7 @@ fun ZlControlEditor(
                     Button(onClick = onSave) { Text("Save") }
                     TextButton(onClick = onExit) { Text("Exit") }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedButton(onClick = {
                         val id = "custom_${java.util.UUID.randomUUID().toString().take(8)}"
                         val added = ZlButton(id, "KEY", ZlBounds(.42f, .36f, .10f, .14f), listOf(ZlEvent(key = "GLFW_KEY_Q")))
