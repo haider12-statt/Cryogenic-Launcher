@@ -40,7 +40,7 @@ data class ZlControlLayout(
     fun validate() {
         val ids = (buttons.map { it.id } + joysticks.map { it.id } + drawers.map { it.id } + drawers.flatMap { it.buttons }.map { it.id } + layers.map { it.id } + layers.flatMap { it.buttons }.map { it.id }).toList()
         require(ids.size == ids.toSet().size) { "Control IDs must be unique" }
-        (buttons + drawers.flatMap { it.buttons }).forEach { button ->
+        (buttons + drawers.flatMap { it.buttons } + layers.flatMap { it.buttons }).forEach { button ->
             button.bounds.validate()
             require(button.opacity in 0f..1f) { "Button opacity must be between 0 and 1" }
             require(button.borderWidth in 0f..0.25f && button.cornerRadius in 0f..0.5f) { "Invalid button styling" }
@@ -53,6 +53,7 @@ data class ZlControlLayout(
                 "Joystick forward-lock events cannot have blank keys"
             }
         }
+        layers.forEach { layer -> require(layer.id.isNotBlank()) { "Layer ID cannot be blank" } }
         drawers.forEach { drawer ->
             drawer.bounds.validate()
             require(drawer.buttons.none { it.id == drawer.id }) { "Drawer cannot contain itself" }
