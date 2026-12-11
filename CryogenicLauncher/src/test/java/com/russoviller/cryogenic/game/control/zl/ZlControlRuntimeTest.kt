@@ -120,8 +120,10 @@ class ZlControlRuntimeTest {
             ZlJoystick("absolute", ZlBounds(.1f, .1f, .8f, .8f), right = listOf(ZlEvent(key = "GLFW_KEY_D")), left = listOf(ZlEvent(key = "GLFW_KEY_A")), absolute = true)
         )))
         runtime.pointerDown(3, .2f, .5f)
+        assertEquals(.2f to .5f, runtime.joystickCenter("absolute"))
         runtime.pointerMove(3, .3f, .5f)
         runtime.pointerUp(3)
+        assertEquals(null, runtime.joystickCenter("absolute"))
         assertEquals(listOf("GLFW_KEY_D" to true, "GLFW_KEY_D" to false), events)
     }
 
