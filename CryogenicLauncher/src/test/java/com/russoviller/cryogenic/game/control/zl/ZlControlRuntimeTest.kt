@@ -151,6 +151,14 @@ class ZlControlRuntimeTest {
         )
     }
 
+    @Test fun layoutRejectsBlankJoystickDirectionEvents() {
+        val runtime = ZlControlRuntime { _, _ -> }
+        val invalid = ZlControlLayout(joysticks = listOf(
+            ZlJoystick("invalid_move", ZlBounds(.1f, .1f, .8f, .8f), up = listOf(ZlEvent(key = " ")))
+        ))
+        assertTrue(runCatching { runtime.setLayout(invalid) }.isFailure)
+    }
+
     @Test fun passThroughButtonLeavesPointerAvailableToMouseLayer() {
         val runtime = ZlControlRuntime { _, _ -> }
         runtime.setLayout(ZlControlLayout(buttons = listOf(
