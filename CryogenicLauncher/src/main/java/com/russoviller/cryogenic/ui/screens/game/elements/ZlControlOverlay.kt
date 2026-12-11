@@ -31,7 +31,7 @@ fun ZlControlOverlay(
     modifier: Modifier = Modifier,
     layout: ZlControlLayout,
     runtime: ZlControlRuntime,
-    opacity: Float = 0.72f,
+    opacity: Float = 0.55f,
     enabled: Boolean = true,
     content: @Composable () -> Unit
 ) {
