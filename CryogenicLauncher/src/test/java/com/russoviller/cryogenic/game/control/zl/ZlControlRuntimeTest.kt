@@ -50,6 +50,29 @@ class ZlControlRuntimeTest {
         assertEquals(listOf(true, false), events)
     }
 
+    @Test fun swipeReleasesWhenPointerLeavesButtonAndRepressesOnNextTarget() {
+        val events = mutableListOf<Pair<String, Boolean>>()
+        val runtime = ZlControlRuntime { event, down -> events += event.key to down }
+        runtime.setLayout(ZlControlLayout(buttons = listOf(
+            ZlButton("source", "Source", ZlBounds(0f, 0f, .2f, .4f), listOf(jump)),
+            ZlButton("target", "Target", ZlBounds(.6f, 0f, .2f, .4f), listOf(forward), swipe = true)
+        )))
+
+        runtime.pointerDown(17, .1f, .2f)
+        runtime.pointerMove(17, .4f, .2f) // Empty space: source must be released.
+        assertEquals(listOf("GLFW_KEY_SPACE" to true, "GLFW_KEY_SPACE" to false), events)
+        runtime.pointerMove(17, .7f, .2f) // Swipe into target, even though source is not swipeable.
+        assertEquals(
+            listOf("GLFW_KEY_SPACE" to true, "GLFW_KEY_SPACE" to false, "GLFW_KEY_W" to true),
+            events
+        )
+        runtime.pointerUp(17)
+        assertEquals(
+            listOf("GLFW_KEY_SPACE" to true, "GLFW_KEY_SPACE" to false, "GLFW_KEY_W" to true, "GLFW_KEY_W" to false),
+            events
+        )
+    }
+
     @Test fun joystickDiagonalMatchesZl1EightDirectionSectors() {
         val events = mutableListOf<Pair<String, Boolean>>()
         val runtime = ZlControlRuntime { event, down -> events += event.key to down }
