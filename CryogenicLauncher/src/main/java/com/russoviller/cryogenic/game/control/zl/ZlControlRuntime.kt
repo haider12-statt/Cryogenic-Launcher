@@ -1,5 +1,7 @@
 package com.russoviller.cryogenic.game.control.zl
 
+import android.os.Handler
+import android.os.Looper
 import com.russoviller.layer_controller.event.ClickEvent
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -45,6 +47,9 @@ data class ZlControlLayout(
             require(button.opacity in 0f..1f) { "Button opacity must be between 0 and 1" }
             require(button.borderWidth in 0f..0.25f && button.cornerRadius in 0f..0.5f) { "Invalid button styling" }
             require(button.events.all { it.key.isNotBlank() }) { "Button events cannot have blank keys" }
+            require(button.events.all { it.pressMs in 10..300 && it.gapMs in 0..300 }) {
+                "Sequence event timing must be press 10..300ms and gap 0..300ms"
+            }
         }
         (joysticks + layers.flatMap { it.joysticks }).forEach {
             it.bounds.validate()
@@ -88,7 +93,9 @@ data class ZlButton(
     val borderColor: Int = 0x99FFFFFF.toInt(),
     val borderWidth: Float = .035f,
     val cornerRadius: Float = .22f,
-    val drawerId: String? = null
+    val drawerId: String? = null,
+    /** A single tap runs each event as a short press in list order. */
+    val tapSequence: Boolean = false
 )
 
 @Serializable
@@ -127,7 +134,11 @@ enum class DrawerDirection { RIGHT, LEFT, UP, DOWN, FREE }
 @Serializable
 data class ZlEvent(
     @SerialName("type") val type: ClickEvent.Type = ClickEvent.Type.Key,
-    @SerialName("key") val key: String
+    @SerialName("key") val key: String,
+    /** Key/mouse down duration for tap-sequence buttons. */
+    val pressMs: Int = 50,
+    /** Quiet time after releasing this event before the next event. */
+    val gapMs: Int = 20
 ) {
     fun asClickEvent() = ClickEvent(type, key)
 }
@@ -160,6 +171,14 @@ class ZlControlRuntime(
     private val forwardLockedOwners = LinkedHashSet<String>()
     /** Forward-lock survives finger-up, like continuous-walk mode. */
     private val persistentForwardEvents = LinkedHashMap<String, Set<ClickEvent>>()
+    private data class SequenceRun(
+        val owner: String,
+        var index: Int = 0,
+        var activeEvent: ClickEvent? = null,
+        var pending: Runnable? = null
+    )
+    private val sequenceHandler = Handler(Looper.getMainLooper())
+    private val runningSequences = LinkedHashMap<String, SequenceRun>()
     private var layout: ZlControlLayout = ZlControlLayout()
 
     fun setLayout(value: ZlControlLayout) {
@@ -200,13 +219,19 @@ class ZlControlRuntime(
             pointerButtonIds[pointerId] = button.id
             pointerDownButtonIds[pointerId] = button.id
             pointerPassThrough[pointerId] = button.passThrough
-            // ZL1 treats layer visibility changes as click actions: commit them
-            // on pointer-up, while ordinary key events remain held from pointer-down.
-            val deferredLayerEvents = button.events.filter { it.type.isAboutLayers() }
-            if (deferredLayerEvents.isNotEmpty()) pendingLayerEvents[pointerId] = deferredLayerEvents
-            val immediateEvents = button.events.filterNot { it.type.isAboutLayers() }
-            // Zalith 1 toggles on ACTION_UP, not ACTION_DOWN.
-            if (!button.toggle) pressOwner(owner, immediateEvents)
+            if (button.tapSequence) {
+                // A tap starts the complete combo immediately; finger-up does not
+                // truncate it. Re-tapping the same control restarts its sequence.
+                startSequence(button)
+            } else {
+                // ZL1 treats layer visibility changes as click actions: commit them
+                // on pointer-up, while ordinary key events remain held from pointer-down.
+                val deferredLayerEvents = button.events.filter { it.type.isAboutLayers() }
+                if (deferredLayerEvents.isNotEmpty()) pendingLayerEvents[pointerId] = deferredLayerEvents
+                val immediateEvents = button.events.filterNot { it.type.isAboutLayers() }
+                // Zalith 1 toggles on ACTION_UP, not ACTION_DOWN.
+                if (!button.toggle) pressOwner(owner, immediateEvents)
+            }
             return true
         }
         if (drawer != null) {
@@ -238,6 +263,9 @@ class ZlControlRuntime(
         }
         val buttonId = pointerButtonIds[pointerId] ?: return true
         val button = buttonId.takeIf { it.isNotBlank() }?.let(::findButton)
+        val originButton = pointerDownButtonIds[pointerId]?.let(::findButton)
+        // Combo controls are tap-triggered, never swipe-routed or held by the finger.
+        if (originButton?.tapSequence == true) return true
 
         // Zalith 1 keeps a non-swipeable origin pressed until ACTION_UP. A
         // swipeable origin is released on exit; each discovered target gets
@@ -308,7 +336,9 @@ class ZlControlRuntime(
             }
 
             val downButton = downButtonId?.let(::findButton)
-            if (downButton?.toggle == true) {
+            if (downButton?.tapSequence == true) {
+                // The sequence owns and releases its own timed key presses.
+            } else if (downButton?.toggle == true) {
                 val toggleEvents = downButton.events.filterNot { it.type.isAboutLayers() }
                 if (downButton.id in toggled) {
                     toggled.remove(downButton.id)
@@ -327,6 +357,7 @@ class ZlControlRuntime(
     }
 
     fun releaseAll() {
+        runningSequences.keys.toList().forEach(::cancelSequence)
         keyOwners.keys.toList().forEach { emit(it, false) }
         keyOwners.clear()
         pointerOwners.clear()
@@ -343,6 +374,52 @@ class ZlControlRuntime(
         persistentForwardEvents.clear()
         toggled.clear()
         openDrawers.clear()
+    }
+
+    /**
+     * Runs a tap-combo independently of the pointer lifetime. Each event gets its
+     * own DOWN/UP pair, so repeated keys are real repeated taps rather than one hold.
+     */
+    private fun startSequence(button: ZlButton) {
+        cancelSequence(button.id)
+        if (button.events.isEmpty()) return
+        val run = SequenceRun(owner = "sequence:${button.id}")
+        runningSequences[button.id] = run
+
+        fun dispatchNext() {
+            if (runningSequences[button.id] !== run) return
+            if (run.index >= button.events.size) {
+                runningSequences.remove(button.id)
+                run.pending = null
+                return
+            }
+
+            val event = button.events[run.index++]
+            val clickEvent = event.asClickEvent()
+            pressOwner(run.owner, listOf(event))
+            run.activeEvent = clickEvent
+
+            val releaseTask = Runnable {
+                if (runningSequences[button.id] !== run) return@Runnable
+                releaseClickOwner(run.owner, listOf(clickEvent))
+                run.activeEvent = null
+                val nextTask = Runnable { dispatchNext() }
+                run.pending = nextTask
+                sequenceHandler.postDelayed(nextTask, event.gapMs.toLong())
+            }
+            run.pending = releaseTask
+            sequenceHandler.postDelayed(releaseTask, event.pressMs.toLong())
+        }
+
+        dispatchNext()
+    }
+
+    private fun cancelSequence(buttonId: String) {
+        val run = runningSequences.remove(buttonId) ?: return
+        run.pending?.let(sequenceHandler::removeCallbacks)
+        run.activeEvent?.let { releaseClickOwner(run.owner, listOf(it)) }
+        run.activeEvent = null
+        run.pending = null
     }
 
     private fun findButton(id: String): ZlButton? =
@@ -395,6 +472,7 @@ class ZlControlRuntime(
      */
     private fun releaseLayerControls(layer: ZlLayer) {
         val hiddenButtonIds = layer.buttons.mapTo(HashSet()) { it.id }
+        hiddenButtonIds.forEach(::cancelSequence)
 
         (pointerButtonIds.filterValues { it in hiddenButtonIds }.keys +
             pointerDownButtonIds.filterValues { it in hiddenButtonIds }.keys).toSet().forEach { pointerId ->
