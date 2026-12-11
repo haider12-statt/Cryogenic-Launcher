@@ -1310,7 +1310,7 @@ private fun readDiscordServerLinks(): List<DiscordServerLink> {
     return (0 until array.length()).mapNotNull { index ->
         val item = array.optJSONObject(index) ?: return@mapNotNull null
         val name = item.optString("name").trim()
-        val host = item.optString("host").trim().trimEnd('.').lowercase()
+        val host = item.optString("host").trim().lowercase().replace(Regex(":[0-9]{1,5}$"), "").trimEnd('.')
         val invite = item.optString("invite").trim()
         if (name.isBlank() || host.isBlank() || !isValidDiscordInvite(invite)) null
         else DiscordServerLink(name, host, invite)
@@ -1445,7 +1445,7 @@ private fun ServerDiscordLinksEditor() {
             confirmButton = {
                 androidx.compose.material3.TextButton(onClick = {
                     val cleanName = name.trim()
-                    val cleanHost = host.trim().trimEnd('.').lowercase()
+                    val cleanHost = host.trim().lowercase().replace(Regex(":[0-9]{1,5}$"), "").trimEnd('.')
                     val cleanInvite = invite.trim()
                     validation = when {
                         cleanName.isBlank() -> "Enter a server name."
