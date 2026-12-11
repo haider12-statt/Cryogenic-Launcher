@@ -13,7 +13,8 @@ data class ZlControlLayout(
     val name: String = "Survival",
     val buttons: List<ZlButton> = emptyList(),
     val joysticks: List<ZlJoystick> = emptyList(),
-    val drawers: List<ZlDrawer> = emptyList()
+    val drawers: List<ZlDrawer> = emptyList(),
+    val layers: List<ZlLayer> = emptyList()
 ) {
     companion object {
         fun survival() = ZlControlLayout(
@@ -103,6 +104,9 @@ data class ZlJoystick(
 )
 
 @Serializable
+data class ZlLayer(val id: String, val buttons: List<ZlButton> = emptyList(), val initiallyVisible: Boolean = false)
+
+@Serializable
 data class ZlDrawer(
     val id: String,
     val label: String,
@@ -135,6 +139,7 @@ class ZlControlRuntime(
     private val keyOwners = LinkedHashMap<ClickEvent, MutableSet<String>>()
     private val toggled = LinkedHashSet<String>()
     private val openDrawers = LinkedHashSet<String>()
+    private val visibleLayers = LinkedHashSet<String>()
     private val activeJoystickEvents = LinkedHashMap<String, Set<ClickEvent>>()
     private val activeJoystickCenters = LinkedHashMap<String, Pair<Float, Float>>()
     private val activeJoystickPositions = LinkedHashMap<String, Pair<Float, Float>>()
@@ -145,9 +150,12 @@ class ZlControlRuntime(
         value.validate()
         releaseAll()
         layout = value
+        visibleLayers.clear()
+        visibleLayers.addAll(value.layers.filter { it.initiallyVisible }.map { it.id })
     }
 
     fun isDrawerOpen(id: String) = id in openDrawers
+    fun visibleButtons(): List<ZlButton> = layout.buttons + layout.layers.filter { it.id in visibleLayers }.flatMap { it.buttons }
     fun joystickPosition(id: String): Pair<Float, Float>? =
         activeJoystickPositions.entries.lastOrNull { it.key.substringAfterLast(":") == id }?.value
     fun consumesPointer(pointerId: Int) = pointerPassThrough[pointerId] != true
@@ -156,7 +164,7 @@ class ZlControlRuntime(
         if (pointerId in pointerOwners) pointerUp(pointerId)
         val normalizedX = x.coerceIn(0f, 1f)
         val normalizedY = y.coerceIn(0f, 1f)
-        val visibleButtons = layout.buttons + layout.drawers.filter { it.id in openDrawers }.flatMap { it.buttons }
+        val visibleButtons = visibleButtons() + layout.drawers.filter { it.id in openDrawers }.flatMap { it.buttons }
         val button = visibleButtons.asReversed().firstOrNull { it.bounds.contains(normalizedX, normalizedY) }
         if (button != null) {
             val owner = "pointer:$pointerId:${button.id}"
@@ -248,10 +256,11 @@ class ZlControlRuntime(
     }
 
     private fun findButton(id: String): ZlButton? =
-        (layout.buttons + layout.drawers.flatMap { it.buttons }).firstOrNull { it.id == id }
+        (layout.buttons + layout.drawers.flatMap { it.buttons } + layout.layers.flatMap { it.buttons }).firstOrNull { it.id == id }
 
     private fun pressOwner(owner: String, events: List<ZlEvent>) {
         events.map { it.asClickEvent() }.forEach { event ->
+            if (applyLayerEvent(event)) return@forEach
             val owners = keyOwners.getOrPut(event) { LinkedHashSet() }
             if (owners.add(owner) && owners.size == 1) emit(event, true)
         }
@@ -263,6 +272,7 @@ class ZlControlRuntime(
 
     private fun releaseClickOwner(owner: String, events: List<ClickEvent>) {
         events.forEach { event ->
+            if (event.type == ClickEvent.Type.SwitchLayer || event.type == ClickEvent.Type.ShowLayer || event.type == ClickEvent.Type.HideLayer) return@forEach
             val owners = keyOwners[event] ?: return@forEach
             owners.remove(owner)
             if (owners.isEmpty()) {
@@ -285,6 +295,17 @@ class ZlControlRuntime(
             owners.remove(from)
             owners.add(to)
         }
+    }
+
+    private fun applyLayerEvent(event: ClickEvent): Boolean {
+        if (layout.layers.none { it.id == event.key }) return false
+        when (event.type) {
+            ClickEvent.Type.SwitchLayer -> if (!visibleLayers.add(event.key)) visibleLayers.remove(event.key)
+            ClickEvent.Type.ShowLayer -> visibleLayers.add(event.key)
+            ClickEvent.Type.HideLayer -> visibleLayers.remove(event.key)
+            else -> return false
+        }
+        return true
     }
 
     private fun updateJoystick(joystick: ZlJoystick, owner: String, x: Float, y: Float) {
