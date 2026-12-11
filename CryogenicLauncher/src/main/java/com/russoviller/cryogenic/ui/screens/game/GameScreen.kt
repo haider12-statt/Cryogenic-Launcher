@@ -673,7 +673,7 @@ fun GameScreen(
         cursorMode == CURSOR_DISABLED
     }
     val zlControlRuntime = remember(viewModel) {
-        ZlControlRuntime { event, pressed -> viewModel.onKeyEvent(event, pressed) }
+        ZlControlRuntime(emit = { event, pressed -> viewModel.onKeyEvent(event, pressed) })
     }
     var zlControlLayout by remember(viewModel) { mutableStateOf(ZlControlLayout.survival()) }
     LaunchedEffect(viewModel.hudScheme, viewModel.controlProfileRefresh) {
