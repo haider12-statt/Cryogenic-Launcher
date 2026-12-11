@@ -156,6 +156,8 @@ class ZlControlRuntime(
     private val visibleLayers = LinkedHashSet<String>()
     private val activeJoystickEvents = LinkedHashMap<String, Set<ClickEvent>>()
     private val activeJoystickCenters = LinkedHashMap<String, Pair<Float, Float>>()
+    /** The initial finger-down point arms forward-lock; travel is measured from this point. */
+    private val forwardLockOrigins = LinkedHashMap<String, Pair<Float, Float>>()
     private val activeJoystickPositions = LinkedHashMap<String, Pair<Float, Float>>()
     private val forwardLockedOwners = LinkedHashSet<String>()
     /** Forward-lock survives finger-up, like continuous-walk mode. */
@@ -219,6 +221,7 @@ class ZlControlRuntime(
         if (joystick != null) {
             val owner = "joystick:$pointerId:${joystick.id}"
             pointerOwners[pointerId] = owner
+            forwardLockOrigins[owner] = normalizedX to normalizedY
             if (!joystick.absolute) activeJoystickCenters[owner] = normalizedX to normalizedY
             updateJoystick(joystick, owner, normalizedX, normalizedY)
             return true
@@ -299,6 +302,7 @@ class ZlControlRuntime(
             }
             forwardLockedOwners.remove(owner)
             activeJoystickCenters.remove(owner)
+            forwardLockOrigins.remove(owner)
             activeJoystickPositions.remove(owner)
             releaseClickOwner(owner, old)
         } else {
@@ -338,6 +342,7 @@ class ZlControlRuntime(
         pendingDrawerToggles.clear()
         activeJoystickEvents.clear()
         activeJoystickCenters.clear()
+        forwardLockOrigins.clear()
         activeJoystickPositions.clear()
         forwardLockedOwners.clear()
         persistentForwardEvents.clear()
@@ -457,6 +462,10 @@ class ZlControlRuntime(
         }
         val forwardEvents = joystick.up.map { it.asClickEvent() }.toSet()
         val backwardEvents = joystick.down.map { it.asClickEvent() }.toSet()
+        val lockOrigin = forwardLockOrigins[owner] ?: (cx to cy)
+        val lockDx = (x - lockOrigin.first) / (b.width / 2f)
+        val lockDy = (y - lockOrigin.second) / (b.height / 2f)
+        val lockTravel = sqrt(lockDx * lockDx + lockDy * lockDy).coerceAtMost(1f)
         if (joystick.forwardLock) {
             if (baseNext.any { it in backwardEvents }) {
                 forwardLockedOwners.remove(owner)
@@ -464,7 +473,7 @@ class ZlControlRuntime(
                     releaseClickOwner("joystick-forward-lock:" + joystick.id, persistent)
                 }
             } else if (
-                magnitude >= joystick.forwardLockThreshold &&
+                lockTravel >= joystick.forwardLockThreshold &&
                 baseNext.any { it in forwardEvents }
             ) {
                 // ZL1 engages forward-lock only after the stick crosses its travel threshold.
