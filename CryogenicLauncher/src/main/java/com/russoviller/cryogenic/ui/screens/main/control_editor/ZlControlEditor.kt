@@ -39,6 +39,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.border
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -333,11 +334,12 @@ fun ZlControlEditor(
                     }
                     
                     .border(2.dp, if (selectedId == button.id) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp)),
-                color = MaterialTheme.colorScheme.surface.copy(alpha = .82f),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = .68f),
+                contentColor = Color.White,
                 shape = RoundedCornerShape(12.dp)
             ) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(button.label, style = MaterialTheme.typography.labelLarge)
+                    Text(button.label, style = MaterialTheme.typography.labelLarge, color = Color.White)
                 }
             }
         }
@@ -373,7 +375,8 @@ fun ZlControlEditor(
                             }
                         }
                         .border(2.dp, if (selectedId == button.id) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary, RoundedCornerShape(12.dp)),
-                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = .76f),
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = .68f),
+                    contentColor = Color.White,
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -414,7 +417,8 @@ fun ZlControlEditor(
                         }
                         
                         .border(2.dp, if (selectedId == button.id) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary, RoundedCornerShape(12.dp)),
-                    color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = .82f),
+                    color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = .68f),
+                    contentColor = Color.White,
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -768,6 +772,7 @@ fun ZlControlEditor(
                     .widthIn(max = 190.dp)
                     .heightIn(max = 420.dp),
                 color = MaterialTheme.colorScheme.surface.copy(alpha = .90f),
+                contentColor = Color.White,
                 shape = RoundedCornerShape(16.dp),
                 shadowElevation = 12.dp
             ) {
