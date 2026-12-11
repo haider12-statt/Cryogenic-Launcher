@@ -84,7 +84,10 @@ object Zl1ControlImporter {
             right = listOf(ZlEvent(key = "GLFW_KEY_D")),
             deadZone = source.float("deadZoneRatio", .15f).coerceIn(0f, .9f),
             forwardLock = source.bool("canLock", false),
-            forwardLockThreshold = source.float("lockThreshold", .3f).coerceIn(0f, 1f),
+            // ZL1 engages the lock after 60dp of thumb travel, not as soon as
+            // the forward direction becomes active. Convert that distance to
+            // this normalized joystick's radial range.
+            forwardLockThreshold = (60f * screen.density / (size / 2f)).coerceIn(0f, 1f),
             absolute = source.bool("absolute", false)
         )
     }
