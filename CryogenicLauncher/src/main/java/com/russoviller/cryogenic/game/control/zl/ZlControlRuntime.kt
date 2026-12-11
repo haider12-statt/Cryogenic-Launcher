@@ -49,8 +49,10 @@ data class ZlControlLayout(
         (joysticks + layers.flatMap { it.joysticks }).forEach {
             it.bounds.validate()
             require(it.deadZone in 0f..0.9f) { "Joystick dead zone must be between 0 and 0.9" }
-            require(it.forwardLockEvents.all { event -> event.key.isNotBlank() }) {
-                "Joystick forward-lock events cannot have blank keys"
+            require((it.up + it.down + it.left + it.right + it.forwardLockEvents).all { event ->
+                event.key.isNotBlank()
+            }) {
+                "Joystick direction and forward-lock events cannot have blank keys"
             }
         }
         layers.forEach { layer -> require(layer.id.isNotBlank()) { "Layer ID cannot be blank" } }
