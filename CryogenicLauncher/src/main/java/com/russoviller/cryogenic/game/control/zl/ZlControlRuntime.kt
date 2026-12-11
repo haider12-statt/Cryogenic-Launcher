@@ -225,16 +225,21 @@ class ZlControlRuntime(
             return true
         }
         val buttonId = pointerButtonIds[pointerId] ?: return true
-        val button = findButton(buttonId) ?: return true
-        if (button.swipe && !button.toggle) {
-            val target = (visibleButtons() + layout.drawers.filter { it.id in openDrawers }.flatMap { it.buttons })
-                .asReversed().firstOrNull { it.bounds.contains(nx, ny) && it.swipe && !it.toggle }
-            if (target != null && target.id != buttonId) {
-                // Transfer ownership without an up/down pulse when both buttons share an event.
-                transferOwner(owner, owner, button.events, target.events)
-                pointerButtonIds[pointerId] = target.id
-                pointerPassThrough[pointerId] = target.passThrough
-            }
+        val button = buttonId.takeIf { it.isNotBlank() }?.let(::findButton)
+
+        // Zalith 1 releases the previous control as soon as the pointer leaves
+        // its bounds, then searches every swipeable control for a new target.
+        // The source control itself does not need to be marked swipeable.
+        if (button != null && button.bounds.contains(nx, ny)) return true
+        if (button != null && !button.toggle) releaseOwner(owner, button.events)
+        pointerButtonIds[pointerId] = ""
+
+        val target = (visibleButtons() + layout.drawers.filter { it.id in openDrawers }.flatMap { it.buttons })
+            .asReversed().firstOrNull { it.bounds.contains(nx, ny) && it.swipe && !it.toggle }
+        if (target != null) {
+            pointerButtonIds[pointerId] = target.id
+            pointerPassThrough[pointerId] = target.passThrough
+            pressOwner(owner, target.events)
         }
         return true
     }
