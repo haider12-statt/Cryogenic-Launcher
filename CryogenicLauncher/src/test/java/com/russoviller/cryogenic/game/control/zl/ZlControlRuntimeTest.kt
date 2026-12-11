@@ -212,4 +212,21 @@ class ZlControlRuntimeTest {
         assertEquals(listOf("GLFW_KEY_D" to true, "GLFW_KEY_D" to false), events)
         assertFalse(runtime.pointerUp(50))
     }
+
+    @Test fun staleLayerActionIsConsumedInsteadOfSentToMinecraft() {
+        val events = mutableListOf<Pair<ClickEvent, Boolean>>()
+        val runtime = ZlControlRuntime { event, down -> events += event to down }
+        runtime.setLayout(ZlControlLayout(buttons = listOf(
+            ZlButton(
+                "stale_layer",
+                "Stale",
+                ZlBounds(0f, 0f, .3f, .3f),
+                listOf(ZlEvent(ClickEvent.Type.SwitchLayer, "deleted_layer"))
+            )
+        )))
+        runtime.pointerDown(60, .1f, .1f)
+        runtime.pointerUp(60)
+        assertTrue(events.isEmpty())
+    }
+
 }
