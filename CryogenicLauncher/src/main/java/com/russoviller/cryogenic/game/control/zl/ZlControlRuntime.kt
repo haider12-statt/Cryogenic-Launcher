@@ -107,7 +107,9 @@ data class ZlJoystick(
     /** ZL1 absolute mode fixes the center; non-absolute mode defines it on touch-down. */
     val absolute: Boolean = false,
     /** ZL1 sends a separate modifier while forward-lock is active. */
-    val forwardLockEvents: List<ZlEvent> = listOf(ZlEvent(key = "GLFW_KEY_LEFT_CONTROL"))
+    val forwardLockEvents: List<ZlEvent> = listOf(ZlEvent(key = "GLFW_KEY_LEFT_CONTROL")),
+    /** Hide only the rendered joystick; keep its touch hit-area and movement active. */
+    val showVisual: Boolean = true
 )
 
 @Serializable
