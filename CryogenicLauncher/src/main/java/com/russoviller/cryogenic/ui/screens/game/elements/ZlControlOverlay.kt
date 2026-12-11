@@ -95,7 +95,16 @@ fun ZlControlOverlay(
                         w, h, opacity
                     )
                 }
-                runtime.visibleJoysticks().forEach { joystick -> drawJoystick(joystick, w, h, opacity, runtime.joystickPosition(joystick.id)) }
+                runtime.visibleJoysticks().forEach { joystick ->
+                    drawJoystick(
+                        joystick,
+                        w,
+                        h,
+                        opacity,
+                        runtime.joystickPosition(joystick.id),
+                        runtime.joystickCenter(joystick.id)
+                    )
+                }
             }
         }
     }
@@ -148,12 +157,13 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawJoystick(
     width: Float,
     height: Float,
     opacity: Float,
-    pointerPosition: Pair<Float, Float>?
+    pointerPosition: Pair<Float, Float>?,
+    pointerCenter: Pair<Float, Float>?
 ) {
     val b = joystick.bounds
     val diameter = minOf(b.width * width, b.height * height)
-    val cx = (b.x + b.width / 2f) * width
-    val cy = (b.y + b.height / 2f) * height
+    val cx = (pointerCenter?.first ?: (b.x + b.width / 2f)) * width
+    val cy = (pointerCenter?.second ?: (b.y + b.height / 2f)) * height
     val radius = diameter / 2f
     drawCircle(Color(0xFF17212B).copy(alpha = opacity * .50f), radius, Offset(cx, cy))
     drawCircle(Color.White.copy(alpha = opacity * .75f), radius, Offset(cx, cy), style = Stroke(width = (radius * .035f).coerceAtLeast(1f)))
