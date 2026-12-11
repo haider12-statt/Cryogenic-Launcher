@@ -95,7 +95,7 @@ fun ZlControlOverlay(
                         w, h, opacity
                     )
                 }
-                layout.joysticks.forEach { joystick -> drawJoystick(joystick, w, h, opacity) }
+                layout.joysticks.forEach { joystick -> drawJoystick(joystick, w, h, opacity, runtime.joystickPosition(joystick.id)) }
             }
         }
     }
@@ -147,7 +147,8 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawJoystick(
     joystick: ZlJoystick,
     width: Float,
     height: Float,
-    opacity: Float
+    opacity: Float,
+    pointerPosition: Pair<Float, Float>?
 ) {
     val b = joystick.bounds
     val diameter = minOf(b.width * width, b.height * height)
@@ -156,6 +157,8 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawJoystick(
     val radius = diameter / 2f
     drawCircle(Color(0xFF17212B).copy(alpha = opacity * .50f), radius, Offset(cx, cy))
     drawCircle(Color.White.copy(alpha = opacity * .75f), radius, Offset(cx, cy), style = Stroke(width = (radius * .035f).coerceAtLeast(1f)))
-    drawCircle(Color(0xFFB8D8F0).copy(alpha = opacity * .82f), radius * .31f, Offset(cx, cy))
-    drawCircle(Color.White.copy(alpha = opacity * .55f), radius * .31f, Offset(cx, cy), style = Stroke(width = (radius * .025f).coerceAtLeast(1f)))
+    val knobX = pointerPosition?.first?.times(width)?.coerceIn(cx - radius * .65f, cx + radius * .65f) ?: cx
+    val knobY = pointerPosition?.second?.times(height)?.coerceIn(cy - radius * .65f, cy + radius * .65f) ?: cy
+    drawCircle(Color(0xFFB8D8F0).copy(alpha = opacity * .82f), radius * .31f, Offset(knobX, knobY))
+    drawCircle(Color.White.copy(alpha = opacity * .55f), radius * .31f, Offset(knobX, knobY), style = Stroke(width = (radius * .025f).coerceAtLeast(1f)))
 }
