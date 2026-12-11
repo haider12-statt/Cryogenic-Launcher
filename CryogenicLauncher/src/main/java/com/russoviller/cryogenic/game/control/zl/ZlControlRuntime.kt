@@ -48,6 +48,9 @@ data class ZlControlLayout(
         joysticks.forEach {
             it.bounds.validate()
             require(it.deadZone in 0f..0.9f) { "Joystick dead zone must be between 0 and 0.9" }
+            require(it.forwardLockEvents.all { event -> event.key.isNotBlank() }) {
+                "Joystick forward-lock events cannot have blank keys"
+            }
         }
         drawers.forEach { drawer ->
             drawer.bounds.validate()
