@@ -643,6 +643,26 @@ fun ZlControlEditor(
                         selectJoystick(added)
                     }) { Text("Add joystick") }
                     OutlinedButton(onClick = {
+                        val layerId = "layer_${java.util.UUID.randomUUID().toString().take(8)}"
+                        val buttonId = "${layerId}_button"
+                        val layerButton = ZlButton(
+                            buttonId, "KEY", ZlBounds(.52f, .38f, .10f, .14f),
+                            listOf(ZlEvent(key = "GLFW_KEY_Q"))
+                        )
+                        val opener = ZlButton(
+                            "${layerId}_open", "LAYER", ZlBounds(.34f, .04f, .10f, .09f),
+                            listOf(ZlEvent(com.russoviller.layer_controller.event.ClickEvent.Type.SwitchLayer, layerId))
+                        )
+                        val layer = com.russoviller.cryogenic.game.control.zl.ZlLayer(
+                            layerId, buttons = listOf(layerButton)
+                        )
+                        onLayoutChange(latestLayout.copy(
+                            buttons = latestLayout.buttons + opener,
+                            layers = latestLayout.layers + layer
+                        ))
+                        selectButton(layerButton)
+                    }) { Text("Add layer") }
+                    OutlinedButton(onClick = {
                         val id = "drawer_${java.util.UUID.randomUUID().toString().take(8)}"
                         val drawer = ZlDrawer(
                             id, "TOOLS", ZlBounds(.03f, .30f, .10f, .12f),
