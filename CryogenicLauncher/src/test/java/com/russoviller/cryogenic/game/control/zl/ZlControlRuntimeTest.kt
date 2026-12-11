@@ -55,6 +55,21 @@ class ZlControlRuntimeTest {
         assertEquals(listOf(true, false, true, false), events)
     }
 
+    @Test fun nonSwipeableOriginRemainsHeldDuringSwipeTarget() {
+        val events = mutableListOf<Pair<String, Boolean>>()
+        val runtime = ZlControlRuntime { event, down -> events += event.key to down }
+        runtime.setLayout(ZlControlLayout(buttons = listOf(
+            ZlButton("source", "Source", ZlBounds(0f, 0f, .2f, .4f), listOf(jump)),
+            ZlButton("target", "Target", ZlBounds(.6f, 0f, .2f, .4f), listOf(jump), swipe = true)
+        )))
+
+        runtime.pointerDown(18, .1f, .2f)
+        runtime.pointerMove(18, .7f, .2f)
+        assertEquals(listOf("GLFW_KEY_SPACE" to true), events)
+        runtime.pointerUp(18)
+        assertEquals(listOf("GLFW_KEY_SPACE" to true, "GLFW_KEY_SPACE" to false), events)
+    }
+
     @Test fun swipeReleasesWhenPointerLeavesButtonAndRepressesOnNextTarget() {
         val events = mutableListOf<Pair<String, Boolean>>()
         val runtime = ZlControlRuntime { event, down -> events += event.key to down }
