@@ -206,7 +206,7 @@ fun ZlControlEditor(
     var scaleBaseBounds by remember(selectedId) { mutableStateOf<ZlBounds?>(null) }
     var editingButton by remember { mutableStateOf<ZlButton?>(null) }
     var draftLabel by remember { mutableStateOf("") }
-    var draftKey by remember { mutableStateOf("") }
+    var draftEvents by remember { mutableStateOf<List<ZlEvent>>(emptyList()) }
     var showEventKeyboard by remember { mutableStateOf(false) }
     var draftToggle by remember { mutableStateOf(false) }
     var draftSwipe by remember { mutableStateOf(false) }
@@ -238,7 +238,7 @@ fun ZlControlEditor(
         scaleDraft = 1f
         scaleBaseBounds = null
         draftLabel = button.label
-        draftKey = button.events.joinToString(", ") { it.key }
+        draftEvents = button.events.toList()
         draftToggle = button.toggle
         draftSwipe = button.swipe
         draftPassThrough = button.passThrough
@@ -739,58 +739,6 @@ fun ZlControlEditor(
                             editingJoystick = null
                         }
                     ) { Text("Remove selected layer") }
-                    OutlinedButton(onClick = {
-                        val id = "drawer_${java.util.UUID.randomUUID().toString().take(8)}"
-                        val drawer = ZlDrawer(
-                            id, "TOOLS", ZlBounds(.03f, .30f, .10f, .12f),
-                            listOf(
-                                ZlButton("${id}_inv", "INV", ZlBounds(.15f, .30f, .09f, .12f), listOf(ZlEvent(key = "GLFW_KEY_E"))),
-                                ZlButton("${id}_drop", "DROP", ZlBounds(.25f, .30f, .09f, .12f), listOf(ZlEvent(key = "GLFW_KEY_Q")))
-                            ), DrawerDirection.RIGHT
-                        )
-                        onLayoutChange(latestLayout.copy(drawers = latestLayout.drawers + drawer))
-                        selectDrawer(drawer)
-                    }) { Text("Add drawer") }
-                    OutlinedButton(
-                        enabled = latestLayout.buttons.any {
-                            it.id == selectedId
-                        } || latestLayout.drawers.any { drawer ->
-                            drawer.buttons.any { it.id == selectedId }
-                        } || latestLayout.layers.any { layer ->
-                            layer.buttons.any { it.id == selectedId }
-                        },
-                        onClick = {
-                            val id = selectedId ?: return@OutlinedButton
-
-                            cloneButton(latestLayout, id)?.let {
-                                (updated, newId) ->
-                                onLayoutChange(updated)
-                                val cloned = (updated.buttons + updated.drawers.flatMap { it.buttons } + updated.layers.flatMap { it.buttons })
-                                    .firstOrNull { it.id == newId }
-                                if (cloned != null) selectButton(cloned)
-                            }
-                        }
-                    ) {
-                        Text("Clone")
-                    }
-
-                    OutlinedButton(
-                        enabled = latestLayout.drawers.any {
-                            it.id == selectedId
-                        },
-                        onClick = {
-                            val id = selectedId ?: return@OutlinedButton
-                            val updated = addDrawerButton(latestLayout, id)
-                                ?: return@OutlinedButton
-                            onLayoutChange(updated)
-                            val added = updated.drawers.firstOrNull { it.id == id }
-                                ?.buttons?.lastOrNull()
-                            if (added != null) selectButton(added)
-                        }
-                    ) {
-                        Text("Add sub-button")
-                    }
-
                     OutlinedButton(
                         enabled = selectedId != null,
                         onClick = {
@@ -937,32 +885,42 @@ fun ZlControlEditor(
                             singleLine = true
                         )
 
+                        Text("EVENTS", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                        if (draftEvents.isEmpty()) {
+                            Text("No events assigned", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        } else {
+                            draftEvents.forEachIndexed { index, event ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        "${index + 1}. ${event.key.removePrefix("GLFW_KEY_").removePrefix("GLFW_MOUSE_BUTTON_")}",
+                                        modifier = Modifier.weight(1f),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                    TextButton(onClick = {
+                                        draftEvents = draftEvents.filterIndexed { i, _ -> i != index }
+                                    }) { Text("Remove") }
+                                }
+                            }
+                        }
                         OutlinedButton(
                             onClick = { showEventKeyboard = true },
                             modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                if (draftKey.isBlank()) "Choose keys"
-                                else draftKey.split(',').map { it.trim().removePrefix("GLFW_KEY_").removePrefix("GLFW_MOUSE_BUTTON_") }.joinToString(" + ")
-                            )
-                        }
+                        ) { Text("Add event") }
 
                         if (showEventKeyboard) {
                             GamepadBindingKeyboard(
-                                selectedKeys = draftKey.split(',')
-                                    .map { it.trim() }
-                                    .filter { it.isNotEmpty() },
+                                selectedKeys = emptyList(),
                                 onKeyAdd = { key ->
-                                    val keys = draftKey.split(',').map { it.trim() }.filter { it.isNotEmpty() }
-                                    draftKey = (keys + key).distinct().joinToString(", ")
+                                    draftEvents = draftEvents + ZlEvent(key = key)
                                 },
-                                onKeyRemove = { key ->
-                                    draftKey = draftKey.split(',')
-                                        .map { it.trim() }
-                                        .filter { it.isNotEmpty() && it != key }
-                                        .joinToString(", ")
-                                },
-                                onDismissRequest = { showEventKeyboard = false }
+                                onKeyRemove = {},
+                                onDismissRequest = { showEventKeyboard = false },
+                                dismissOnSelection = true
                             )
                         }
 
@@ -1008,14 +966,11 @@ fun ZlControlEditor(
                             Button(onClick = {
                                 val updated = original.copy(
                                     label = draftLabel,
-                                    events = draftKey.split(',')
-                                        .map { it.trim() }
-                                        .filter { it.isNotEmpty() }
-                                        .map { key ->
-                                            val eventType = original.events.firstOrNull { it.key == key }?.type
-                                                ?: com.russoviller.layer_controller.event.ClickEvent.Type.Key
-                                            ZlEvent(eventType, key)
-                                        },
+                                    events = draftEvents.map { event ->
+                                        val eventType = original.events.firstOrNull { it.key == event.key }?.type
+                                            ?: event.type
+                                        ZlEvent(eventType, event.key)
+                                    },
                                     toggle = draftToggle,
                                     swipe = draftSwipe,
                                     passThrough = draftPassThrough,
