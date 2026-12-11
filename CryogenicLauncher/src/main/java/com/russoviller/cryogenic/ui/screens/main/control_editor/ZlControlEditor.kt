@@ -338,6 +338,47 @@ fun ZlControlEditor(
             }
         }
 
+        // Layer controls stay visible in the editor even when their runtime layer is hidden.
+        layout.layers.forEach { layer ->
+            layer.buttons.forEach { button ->
+                val initialX = button.bounds.x
+                val initialY = button.bounds.y
+                val controlWidth = button.bounds.width
+                val controlHeight = button.bounds.height
+                var dragX = initialX
+                var dragY = initialY
+                Surface(
+                    modifier = Modifier
+                        .offset { IntOffset((maxWidth * initialX).roundToPx(), (maxHeight * initialY).roundToPx()) }
+                        .size(width = maxWidth * controlWidth, height = maxHeight * controlHeight)
+                        .combinedClickable(onClick = {}, onLongClick = { selectButton(button) })
+                        .pointerInput("layer:${layer.id}:${button.id}") {
+                            detectDragGestures { change, amount ->
+                                change.consume()
+                                dragX = (dragX + amount.x / screenWidthPx).coerceIn(0f, 1f - controlWidth)
+                                dragY = (dragY + amount.y / screenHeightPx).coerceIn(0f, 1f - controlHeight)
+                                val current = latestLayout
+                                val updatedLayers = current.layers.map { currentLayer ->
+                                    if (currentLayer.id != layer.id) currentLayer else currentLayer.copy(
+                                        buttons = currentLayer.buttons.map { child ->
+                                            if (child.id == button.id) child.copy(bounds = child.bounds.copy(x = dragX, y = dragY)) else child
+                                        }
+                                    )
+                                }
+                                onLayoutChange(current.copy(layers = updatedLayers))
+                            }
+                        }
+                        .border(2.dp, if (selectedId == button.id) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary, RoundedCornerShape(12.dp)),
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = .76f),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text(button.label, style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
+        }
+
         layout.drawers.forEach { drawer ->
             drawer.buttons.forEach { button ->
                 val initialX = button.bounds.x
@@ -413,6 +454,41 @@ fun ZlControlEditor(
             }
         }
 
+        layout.layers.forEach { layer ->
+            layer.joysticks.forEach { joystick ->
+                val initialX = joystick.bounds.x
+                val initialY = joystick.bounds.y
+                val controlWidth = joystick.bounds.width
+                val controlHeight = joystick.bounds.height
+                var dragX = initialX
+                var dragY = initialY
+                Surface(
+                    modifier = Modifier
+                        .offset { IntOffset((maxWidth * initialX).roundToPx(), (maxHeight * initialY).roundToPx()) }
+                        .size(width = maxWidth * controlWidth, height = maxHeight * controlHeight)
+                        .combinedClickable(onClick = {}, onLongClick = { selectJoystick(joystick) })
+                        .pointerInput("layer:${layer.id}:${joystick.id}") {
+                            detectDragGestures { change, amount ->
+                                change.consume()
+                                dragX = (dragX + amount.x / screenWidthPx).coerceIn(0f, 1f - controlWidth)
+                                dragY = (dragY + amount.y / screenHeightPx).coerceIn(0f, 1f - controlHeight)
+                                onLayoutChange(resizedControl(
+                                    latestLayout, joystick.id,
+                                    joystick.bounds.copy(x = dragX, y = dragY)
+                                ))
+                            }
+                        }
+                        .border(2.dp, if (selectedId == joystick.id) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary, CircleShape),
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = .55f),
+                    shape = CircleShape
+                ) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text("LAYER MOVE", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+        }
+
         layout.drawers.forEach { drawer ->
             val initialX = drawer.bounds.x
             val initialY = drawer.bounds.y
@@ -448,9 +524,9 @@ fun ZlControlEditor(
         }
 
         val selectedBounds =
-            (layout.buttons + layout.drawers.flatMap { it.buttons })
+            (layout.buttons + layout.drawers.flatMap { it.buttons } + layout.layers.flatMap { it.buttons })
                 .firstOrNull { it.id == selectedId }?.bounds
-                ?: layout.joysticks.firstOrNull {
+                ?: (layout.joysticks + layout.layers.flatMap { it.joysticks }).firstOrNull {
                     it.id == selectedId
                 }?.bounds
                 ?: layout.drawers.firstOrNull {
@@ -691,9 +767,9 @@ fun ZlControlEditor(
                     )
 
                     val selectedBoundsForPanel =
-                        (latestLayout.buttons + latestLayout.drawers.flatMap { it.buttons })
+                        (latestLayout.buttons + latestLayout.drawers.flatMap { it.buttons } + latestLayout.layers.flatMap { it.buttons })
                             .firstOrNull { it.id == selectedId }?.bounds
-                            ?: latestLayout.joysticks.firstOrNull { it.id == selectedId }?.bounds
+                            ?: (latestLayout.joysticks + latestLayout.layers.flatMap { it.joysticks }).firstOrNull { it.id == selectedId }?.bounds
                             ?: latestLayout.drawers.firstOrNull { it.id == selectedId }?.bounds
 
                     selectedBoundsForPanel?.let { bounds ->
