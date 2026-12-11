@@ -46,7 +46,7 @@ data class ZlControlLayout(
             require(button.borderWidth in 0f..0.25f && button.cornerRadius in 0f..0.5f) { "Invalid button styling" }
             require(button.events.all { it.key.isNotBlank() }) { "Button events cannot have blank keys" }
         }
-        joysticks.forEach {
+        (joysticks + layers.flatMap { it.joysticks }).forEach {
             it.bounds.validate()
             require(it.deadZone in 0f..0.9f) { "Joystick dead zone must be between 0 and 0.9" }
             require(it.forwardLockEvents.all { event -> event.key.isNotBlank() }) {
@@ -156,7 +156,8 @@ class ZlControlRuntime(
     }
 
     fun isDrawerOpen(id: String) = id in openDrawers
-    fun visibleButtons(): List<ZlButton> = layout.buttons + layout.layers.filter { it.id in visibleLayers }.flatMap { it.buttons }\n    fun visibleJoysticks(): List<ZlJoystick> = layout.joysticks + layout.layers.filter { it.id in visibleLayers }.flatMap { it.joysticks }
+    fun visibleButtons(): List<ZlButton> = layout.buttons + layout.layers.filter { it.id in visibleLayers }.flatMap { it.buttons }
+    fun visibleJoysticks(): List<ZlJoystick> = layout.joysticks + layout.layers.filter { it.id in visibleLayers }.flatMap { it.joysticks }
     fun joystickPosition(id: String): Pair<Float, Float>? =
         activeJoystickPositions.entries.lastOrNull { it.key.substringAfterLast(":") == id }?.value
     fun consumesPointer(pointerId: Int) = pointerPassThrough[pointerId] != true
