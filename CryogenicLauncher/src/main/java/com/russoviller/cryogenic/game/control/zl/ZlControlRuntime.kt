@@ -49,6 +49,7 @@ data class ZlControlLayout(
         (joysticks + layers.flatMap { it.joysticks }).forEach {
             it.bounds.validate()
             require(it.deadZone in 0f..0.9f) { "Joystick dead zone must be between 0 and 0.9" }
+            require(it.forwardLockThreshold in 0f..1f) { "Joystick forward-lock threshold must be between 0 and 1" }
             require((it.up + it.down + it.left + it.right + it.forwardLockEvents).all { event ->
                 event.key.isNotBlank()
             }) {
@@ -100,6 +101,8 @@ data class ZlJoystick(
     val right: List<ZlEvent> = emptyList(),
     val deadZone: Float = 0.18f,
     val forwardLock: Boolean = false,
+    /** Radial travel required to engage ZL1's forward-lock modifier. */
+    val forwardLockThreshold: Float = 0.3f,
     /** ZL1 absolute mode lets the touch position define the joystick origin. */
     val absolute: Boolean = false,
     /** ZL1 sends a separate modifier while forward-lock is active. */
@@ -382,8 +385,16 @@ class ZlControlRuntime(
         val forwardEvents = joystick.up.map { it.asClickEvent() }.toSet()
         val backwardEvents = joystick.down.map { it.asClickEvent() }.toSet()
         if (joystick.forwardLock) {
-            if (baseNext.isEmpty() || baseNext.any { it in backwardEvents }) forwardLockedOwners.remove(owner)
-            else if (baseNext.any { it in forwardEvents }) forwardLockedOwners.add(owner)
+            if (baseNext.isEmpty() || baseNext.any { it in backwardEvents }) {
+                forwardLockedOwners.remove(owner)
+            } else if (
+                magnitude >= joystick.forwardLockThreshold &&
+                baseNext.any { it in forwardEvents }
+            ) {
+                // ZL1 engages forward-lock only after the stick crosses its travel threshold.
+                // Once engaged, keep it while the player turns; release on neutral/backward.
+                forwardLockedOwners.add(owner)
+            }
         } else forwardLockedOwners.remove(owner)
         // Match ZL1: forward-lock is a separate modifier press (Ctrl by default),
         // not a second press of the forward movement key.
