@@ -173,4 +173,22 @@ class ZlControlRuntimeTest {
         assertEquals(listOf(true, false), events)
         assertFalse(runtime.pointerUp(1))
     }
-}
+
+    @Test fun hidingLayerReleasesItsHeldButtonsAndJoystickPointers() {
+        val events = mutableListOf<Pair<String, Boolean>>()
+        val runtime = ZlControlRuntime { event, down -> events += event.key to down }
+        val hiddenButton = ZlButton("hidden_jump", "Jump", ZlBounds(.5f, .5f, .2f, .2f), listOf(jump))
+        runtime.setLayout(ZlControlLayout(
+            buttons = listOf(
+                ZlButton("hide", "Hide", ZlBounds(0f, 0f, .2f, .2f), listOf(ZlEvent(ClickEvent.Type.HideLayer, "extras")))
+            ),
+            layers = listOf(ZlLayer("extras", buttons = listOf(hiddenButton), initiallyVisible = true))
+        ))
+        assertTrue(runtime.pointerDown(40, .55f, .55f))
+        assertEquals(listOf("GLFW_KEY_SPACE" to true), events)
+        runtime.pointerDown(41, .1f, .1f)
+        assertEquals(listOf("GLFW_KEY_SPACE" to true, "GLFW_KEY_SPACE" to false), events)
+        assertFalse(runtime.pointerUp(40))
+        assertFalse(runtime.visibleButtons().any { it.id == "hidden_jump" })
+    }
+}\n
