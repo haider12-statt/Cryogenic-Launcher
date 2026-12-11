@@ -141,6 +141,8 @@ class ZlControlRuntime(
 ) {
     private val pointerOwners = LinkedHashMap<Int, String>()
     private val pointerButtonIds = LinkedHashMap<Int, String>()
+    /** Original hit target is retained while swipe routing moves to another control. */
+    private val pointerDownButtonIds = LinkedHashMap<Int, String>()
     private val pointerPassThrough = LinkedHashMap<Int, Boolean>()
     /** ZL1 drawer switches are committed on ACTION_UP, not ACTION_DOWN. */
     private val pendingLayerEvents = LinkedHashMap<Int, List<ZlEvent>>()
@@ -181,21 +183,15 @@ class ZlControlRuntime(
             val owner = "pointer:$pointerId:${button.id}"
             pointerOwners[pointerId] = owner
             pointerButtonIds[pointerId] = button.id
+            pointerDownButtonIds[pointerId] = button.id
             pointerPassThrough[pointerId] = button.passThrough
             // ZL1 treats layer visibility changes as click actions: commit them
             // on pointer-up, while ordinary key events remain held from pointer-down.
             val deferredLayerEvents = button.events.filter { it.type.isAboutLayers() }
             if (deferredLayerEvents.isNotEmpty()) pendingLayerEvents[pointerId] = deferredLayerEvents
             val immediateEvents = button.events.filterNot { it.type.isAboutLayers() }
-            if (button.toggle) {
-                if (button.id in toggled) {
-                    toggled.remove(button.id)
-                    releaseOwner(button.id, immediateEvents)
-                } else {
-                    toggled.add(button.id)
-                    pressOwner(button.id, immediateEvents)
-                }
-            } else pressOwner(owner, immediateEvents)
+            // Zalith 1 toggles on ACTION_UP, not ACTION_DOWN.
+            if (!button.toggle) pressOwner(owner, immediateEvents)
             return true
         }
         val drawer = layout.drawers.asReversed().firstOrNull { it.bounds.contains(normalizedX, normalizedY) }
@@ -247,6 +243,7 @@ class ZlControlRuntime(
     fun pointerUp(pointerId: Int): Boolean {
         val owner = pointerOwners.remove(pointerId) ?: return false
         val buttonId = pointerButtonIds.remove(pointerId)
+        val downButtonId = pointerDownButtonIds.remove(pointerId)
         pointerPassThrough.remove(pointerId)
         pendingLayerEvents.remove(pointerId).orEmpty().forEach { event ->
             applyLayerEvent(event.asClickEvent())
@@ -259,8 +256,20 @@ class ZlControlRuntime(
             activeJoystickPositions.remove(owner)
             releaseClickOwner(owner, old)
         } else {
-            val button = buttonId?.let(::findButton)
-            if (button != null && !button.toggle) releaseOwner(owner, button.events)
+            val currentButton = buttonId?.takeIf { it.isNotBlank() }?.let(::findButton)
+            if (currentButton != null && !currentButton.toggle) releaseOwner(owner, currentButton.events)
+
+            val downButton = downButtonId?.let(::findButton)
+            if (downButton?.toggle == true) {
+                val toggleEvents = downButton.events.filterNot { it.type.isAboutLayers() }
+                if (downButton.id in toggled) {
+                    toggled.remove(downButton.id)
+                    releaseOwner(downButton.id, toggleEvents)
+                } else {
+                    toggled.add(downButton.id)
+                    pressOwner(downButton.id, toggleEvents)
+                }
+            }
         }
         return true
     }
@@ -270,6 +279,7 @@ class ZlControlRuntime(
         keyOwners.clear()
         pointerOwners.clear()
         pointerButtonIds.clear()
+        pointerDownButtonIds.clear()
         pointerPassThrough.clear()
         pendingLayerEvents.clear()
         activeJoystickEvents.clear()
@@ -332,9 +342,11 @@ class ZlControlRuntime(
         val buttonById = layer.buttons.associateBy { it.id }
         val hiddenButtonIds = buttonById.keys
 
-        pointerButtonIds.filterValues { it in hiddenButtonIds }.keys.toList().forEach { pointerId ->
+        (pointerButtonIds.filterValues { it in hiddenButtonIds }.keys +
+            pointerDownButtonIds.filterValues { it in hiddenButtonIds }.keys).toSet().forEach { pointerId ->
             val owner = pointerOwners.remove(pointerId)
             val buttonId = pointerButtonIds.remove(pointerId)
+            pointerDownButtonIds.remove(pointerId)
             pointerPassThrough.remove(pointerId)
             pendingLayerEvents.remove(pointerId)
             val button = buttonId?.let(buttonById::get)
