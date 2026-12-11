@@ -48,6 +48,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -748,6 +749,7 @@ internal fun DiscordSettingsDialog(onDismiss: () -> Unit) {
                             com.russoviller.cryogenic.discord.CryoDiscordPresence.settingsChanged(context)
                         }
                     )
+                    ServerDiscordLinksEditor()
                 }
             }
 
@@ -1294,6 +1296,190 @@ private fun BackgroundOperation(
     }
 }
 
+
+private data class DiscordServerLink(val name: String, val host: String, val invite: String)
+
+private fun isValidDiscordInvite(value: String): Boolean =
+    value.startsWith("https://discord.gg/") ||
+        value.startsWith("https://discord.com/invite/") ||
+        value.startsWith("https://discordapp.com/invite/")
+
+private fun readDiscordServerLinks(): List<DiscordServerLink> {
+    val raw = runCatching { AllSettings.cryoDiscordServerLinks.getValue() }.getOrDefault("[]")
+    val array = runCatching { org.json.JSONArray(raw) }.getOrNull() ?: return emptyList()
+    return (0 until array.length()).mapNotNull { index ->
+        val item = array.optJSONObject(index) ?: return@mapNotNull null
+        val name = item.optString("name").trim()
+        val host = item.optString("host").trim().trimEnd('.').lowercase()
+        val invite = item.optString("invite").trim()
+        if (name.isBlank() || host.isBlank() || !isValidDiscordInvite(invite)) null
+        else DiscordServerLink(name, host, invite)
+    }
+}
+
+private fun saveDiscordServerLinks(items: List<DiscordServerLink>) {
+    val array = org.json.JSONArray()
+    items.forEach { item ->
+        array.put(
+            org.json.JSONObject()
+                .put("name", item.name)
+                .put("host", item.host)
+                .put("invite", item.invite)
+        )
+    }
+    AllSettings.cryoDiscordServerLinks.save(array.toString())
+    com.russoviller.cryogenic.discord.CryoServerWatcher.refreshServerLink()
+}
+
+@Composable
+private fun ServerDiscordLinksEditor() {
+    var links by remember { mutableStateOf(readDiscordServerLinks()) }
+    var editingIndex by remember { mutableStateOf<Int?>(null) }
+    var showEditor by remember { mutableStateOf(false) }
+    var name by remember { mutableStateOf("") }
+    var host by remember { mutableStateOf("") }
+    var invite by remember { mutableStateOf("") }
+    var validation by remember { mutableStateOf<String?>(null) }
+
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text("SERVER DISCORD LINKS", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "Add each server address and its Discord invite. The button appears only on a matching host.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        links.forEachIndexed { index, item ->
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(item.name, style = MaterialTheme.typography.titleSmall)
+                        Text(item.host, style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            item.invite,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1
+                        )
+                    }
+                    IconButton(onClick = {
+                        editingIndex = index
+                        name = item.name
+                        host = item.host
+                        invite = item.invite
+                        validation = null
+                        showEditor = true
+                    }) {
+                        Icon(
+                            painterResource(android.R.drawable.ic_menu_edit),
+                            contentDescription = "Edit"
+                        )
+                    }
+                    IconButton(onClick = {
+                        links = links.toMutableList().also { it.removeAt(index) }
+                        saveDiscordServerLinks(links)
+                    }) {
+                        Icon(
+                            painterResource(android.R.drawable.ic_menu_delete),
+                            contentDescription = "Delete"
+                        )
+                    }
+                }
+            }
+        }
+        Button(
+            onClick = {
+                editingIndex = null
+                name = ""
+                host = ""
+                invite = ""
+                validation = null
+                showEditor = true
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Add server link")
+        }
+    }
+
+    if (showEditor) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showEditor = false },
+            title = {
+                Text(if (editingIndex == null) "Add server Discord link" else "Edit server Discord link")
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    androidx.compose.material3.OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        label = { Text("Server name") },
+                        singleLine = true
+                    )
+                    androidx.compose.material3.OutlinedTextField(
+                        value = host,
+                        onValueChange = { host = it },
+                        label = { Text("Server address / domain") },
+                        singleLine = true
+                    )
+                    androidx.compose.material3.OutlinedTextField(
+                        value = invite,
+                        onValueChange = { invite = it },
+                        label = { Text("Discord invite URL") },
+                        singleLine = true
+                    )
+                    validation?.let {
+                        Text(it, color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    val cleanName = name.trim()
+                    val cleanHost = host.trim().trimEnd('.').lowercase()
+                    val cleanInvite = invite.trim()
+                    validation = when {
+                        cleanName.isBlank() -> "Enter a server name."
+                        cleanHost.isBlank() || cleanHost.contains("://") ||
+                            cleanHost.contains('/') || cleanHost.contains(' ') ->
+                            "Enter only the server host, without protocol or path."
+                        !isValidDiscordInvite(cleanInvite) ->
+                            "Use a Discord invite URL (discord.gg or discord.com/invite)."
+                        links.withIndex().any { (i, item) ->
+                            i != editingIndex && item.host == cleanHost
+                        } -> "This host already has a Discord link."
+                        else -> null
+                    }
+                    if (validation == null) {
+                        val updated = links.toMutableList()
+                        val entry = DiscordServerLink(cleanName, cleanHost, cleanInvite)
+                        if (editingIndex == null) updated.add(entry)
+                        else updated[editingIndex!!] = entry
+                        links = updated
+                        saveDiscordServerLinks(updated)
+                        showEditor = false
+                    }
+                }) {
+                    Text("Save")
+                }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { showEditor = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+}
 
 @Composable
 private fun DiscordStatusRow() {
