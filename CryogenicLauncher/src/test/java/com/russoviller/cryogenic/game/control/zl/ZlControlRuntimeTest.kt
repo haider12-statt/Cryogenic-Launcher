@@ -31,9 +31,13 @@ class ZlControlRuntimeTest {
         runtime.setLayout(ZlControlLayout(buttons = listOf(
             ZlButton("sprint", "Sprint", ZlBounds(0f, 0f, .4f, .4f), listOf(forward), toggle = true)
         )))
-        runtime.pointerDown(1, .2f, .2f); runtime.pointerUp(1)
+        runtime.pointerDown(1, .2f, .2f)
+        assertEquals(emptyList<Boolean>(), events) // ZL1 toggles on ACTION_UP.
+        runtime.pointerUp(1)
         assertEquals(listOf(true), events)
-        runtime.pointerDown(2, .2f, .2f); runtime.pointerUp(2)
+        runtime.pointerDown(2, .2f, .2f)
+        assertEquals(listOf(true), events)
+        runtime.pointerUp(2)
         assertEquals(listOf(true, false), events)
     }
 
