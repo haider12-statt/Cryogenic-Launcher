@@ -153,6 +153,60 @@ class ZlControlRuntimeTest {
         )
     }
 
+    @Test fun forwardLockWaitsForTravelThresholdAndStaysWhileTurning() {
+        val events = mutableListOf<Pair<String, Boolean>>()
+        val runtime = ZlControlRuntime { event, down -> events += event.key to down }
+        runtime.setLayout(ZlControlLayout(joysticks = listOf(
+            ZlJoystick(
+                "threshold_move",
+                ZlBounds(.1f, .1f, .8f, .8f),
+                up = listOf(forward),
+                right = listOf(ZlEvent(key = "GLFW_KEY_D")),
+                deadZone = .1f,
+                forwardLock = true,
+                forwardLockThreshold = .6f
+            )
+        )))
+
+        // Forward direction is active, but travel is below the configured lock threshold.
+        runtime.pointerDown(70, .5f, .35f)
+        assertEquals(listOf("GLFW_KEY_W" to true), events)
+
+        // Crossing the threshold engages the modifier.
+        runtime.pointerMove(70, .5f, .1f)
+        assertEquals(
+            listOf("GLFW_KEY_W" to true, "GLFW_KEY_LEFT_CONTROL" to true),
+            events
+        )
+
+        // Turning does not drop the forward-lock modifier.
+        runtime.pointerMove(70, .9f, .5f)
+        runtime.pointerUp(70)
+        assertEquals(
+            listOf(
+                "GLFW_KEY_W" to true,
+                "GLFW_KEY_LEFT_CONTROL" to true,
+                "GLFW_KEY_W" to false,
+                "GLFW_KEY_D" to true,
+                "GLFW_KEY_D" to false,
+                "GLFW_KEY_LEFT_CONTROL" to false
+            ),
+            events
+        )
+    }
+
+    @Test fun layoutRejectsInvalidForwardLockThreshold() {
+        val runtime = ZlControlRuntime { _, _ -> }
+        val invalid = ZlControlLayout(joysticks = listOf(
+            ZlJoystick(
+                "invalid_threshold",
+                ZlBounds(.1f, .1f, .8f, .8f),
+                forwardLockThreshold = 1.1f
+            )
+        ))
+        assertTrue(runCatching { runtime.setLayout(invalid) }.isFailure)
+    }
+
     @Test fun layoutRejectsBlankJoystickDirectionEvents() {
         val runtime = ZlControlRuntime { _, _ -> }
         val invalid = ZlControlLayout(joysticks = listOf(
