@@ -1113,7 +1113,7 @@ fun ZlControlEditor(
                                 checked = joystickAbsolute,
                                 onCheckedChange = { joystickAbsolute = it }
                             )
-                            Text("Absolute touch origin")
+                            Text("Fixed center")
                         }
 
                         Button(onClick = {
