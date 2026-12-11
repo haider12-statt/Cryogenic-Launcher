@@ -137,6 +137,7 @@ class ZlControlRuntime(
     private val openDrawers = LinkedHashSet<String>()
     private val activeJoystickEvents = LinkedHashMap<String, Set<ClickEvent>>()
     private val activeJoystickCenters = LinkedHashMap<String, Pair<Float, Float>>()
+    private val activeJoystickPositions = LinkedHashMap<String, Pair<Float, Float>>()
     private val forwardLockedOwners = LinkedHashSet<String>()
     private var layout: ZlControlLayout = ZlControlLayout()
 
@@ -147,6 +148,8 @@ class ZlControlRuntime(
     }
 
     fun isDrawerOpen(id: String) = id in openDrawers
+    fun joystickPosition(id: String): Pair<Float, Float>? =
+        activeJoystickPositions.entries.lastOrNull { it.key.substringAfterLast(":") == id }?.value
     fun consumesPointer(pointerId: Int) = pointerPassThrough[pointerId] != true
 
     fun pointerDown(pointerId: Int, x: Float, y: Float): Boolean {
@@ -221,6 +224,7 @@ class ZlControlRuntime(
             val old = activeJoystickEvents.remove(owner).orEmpty()
             forwardLockedOwners.remove(owner)
             activeJoystickCenters.remove(owner)
+            activeJoystickPositions.remove(owner)
             releaseClickOwner(owner, old)
         } else {
             val button = buttonId?.let(::findButton)
@@ -237,6 +241,7 @@ class ZlControlRuntime(
         pointerPassThrough.clear()
         activeJoystickEvents.clear()
         activeJoystickCenters.clear()
+        activeJoystickPositions.clear()
         forwardLockedOwners.clear()
         toggled.clear()
         openDrawers.clear()
@@ -283,6 +288,7 @@ class ZlControlRuntime(
     }
 
     private fun updateJoystick(joystick: ZlJoystick, owner: String, x: Float, y: Float) {
+        activeJoystickPositions[owner] = x to y
         val b = joystick.bounds
         val center = activeJoystickCenters[owner]
         val cx = center?.first ?: (b.x + b.width / 2f)
