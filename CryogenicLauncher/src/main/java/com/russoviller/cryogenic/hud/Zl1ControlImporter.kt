@@ -84,6 +84,7 @@ object Zl1ControlImporter {
             right = listOf(ZlEvent(key = "GLFW_KEY_D")),
             deadZone = source.float("deadZoneRatio", .15f).coerceIn(0f, .9f),
             forwardLock = source.bool("canLock", false),
+            forwardLockThreshold = source.float("lockThreshold", .3f).coerceIn(0f, 1f),
             absolute = source.bool("absolute", false)
         )
     }
