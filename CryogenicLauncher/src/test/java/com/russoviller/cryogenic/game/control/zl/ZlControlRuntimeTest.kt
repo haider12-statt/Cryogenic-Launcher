@@ -62,6 +62,18 @@ class ZlControlRuntimeTest {
         assertEquals(listOf("GLFW_KEY_W" to true, "GLFW_KEY_W" to false), events)
     }
 
+    @Test fun absoluteJoystickUsesInitialTouchAsItsOrigin() {
+        val events = mutableListOf<Pair<String, Boolean>>()
+        val runtime = ZlControlRuntime { event, down -> events += event.key to down }
+        runtime.setLayout(ZlControlLayout(joysticks = listOf(
+            ZlJoystick("absolute", ZlBounds(.1f, .1f, .8f, .8f), right = listOf(ZlEvent(key = "GLFW_KEY_D")), left = listOf(ZlEvent(key = "GLFW_KEY_A")), absolute = true)
+        )))
+        runtime.pointerDown(3, .2f, .5f)
+        runtime.pointerMove(3, .3f, .5f)
+        runtime.pointerUp(3)
+        assertEquals(listOf("GLFW_KEY_D" to true, "GLFW_KEY_D" to false), events)
+    }
+
     @Test fun forwardLockKeepsForwardWhileTurning() {
         val events = mutableListOf<Pair<String, Boolean>>()
         val runtime = ZlControlRuntime { event, down -> events += event.key to down }
