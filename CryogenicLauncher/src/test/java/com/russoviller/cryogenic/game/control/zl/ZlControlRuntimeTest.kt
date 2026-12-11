@@ -301,15 +301,20 @@ class ZlControlRuntimeTest {
                 right = listOf(ZlEvent(key = "GLFW_KEY_D")),
                 deadZone = .1f,
                 forwardLock = true,
-                forwardLockThreshold = .6f
+                forwardLockThreshold = .6f,
+                absolute = true
             )
         )))
 
-        // Forward direction is active, but travel is below the configured lock threshold.
+        // Touch-down can already point forward, but it only arms the lock.
         runtime.pointerDown(70, .5f, .35f)
         assertEquals(listOf("GLFW_KEY_W" to true), events)
 
-        // Crossing the threshold engages the modifier.
+        // A short drag from the initial touch point must not engage the modifier.
+        runtime.pointerMove(70, .5f, .25f)
+        assertEquals(listOf("GLFW_KEY_W" to true), events)
+
+        // Crossing the travel threshold from touch-down engages the modifier.
         runtime.pointerMove(70, .5f, .1f)
         assertEquals(
             listOf("GLFW_KEY_W" to true, "GLFW_KEY_LEFT_CONTROL" to true),
