@@ -220,6 +220,7 @@ fun ZlControlEditor(
     var joystickRight by remember { mutableStateOf("") }
     var joystickDeadZone by remember { mutableStateOf(.18f) }
     var joystickForwardLock by remember { mutableStateOf(false) }
+    var joystickAbsolute by remember { mutableStateOf(false) }
 
     var editingDrawer by remember { mutableStateOf<ZlDrawer?>(null) }
     var drawerLabel by remember { mutableStateOf("") }
@@ -254,6 +255,7 @@ fun ZlControlEditor(
         joystickRight = joystick.right.joinToString(", ") { it.key }
         joystickDeadZone = joystick.deadZone
         joystickForwardLock = joystick.forwardLock
+        joystickAbsolute = joystick.absolute
         scaleDraft = 1f
         scaleBaseBounds = null
     }
@@ -1095,6 +1097,14 @@ fun ZlControlEditor(
                             Text("Forward Lock")
                         }
 
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = joystickAbsolute,
+                                onCheckedChange = { joystickAbsolute = it }
+                            )
+                            Text("Absolute touch origin")
+                        }
+
                         Button(onClick = {
                             fun parseEvents(value: String) = value.split(',')
                                 .map { it.trim() }
@@ -1107,7 +1117,8 @@ fun ZlControlEditor(
                                 left = parseEvents(joystickLeft),
                                 right = parseEvents(joystickRight),
                                 deadZone = joystickDeadZone,
-                                forwardLock = joystickForwardLock
+                                forwardLock = joystickForwardLock,
+                                absolute = joystickAbsolute
                             )
                             onLayoutChange(
                                 latestLayout.copy(
