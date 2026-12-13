@@ -6,6 +6,7 @@
 #include <malloc.h>
 #include <stdlib.h>
 #include <dlfcn.h>
+#include <link.h>
 #include <stdbool.h>
 #include <environ/environ.h>
 #include <unistd.h>
@@ -22,6 +23,27 @@ int cryo_desired_swap_interval(void);
 static const char* g_LogTag = "GLBridge";
 static __thread gl_render_window_t* currentBundle;
 static EGLDisplay g_EglDisplay;
+
+static int gameclip_log_renderer_library(struct dl_phdr_info *info, size_t size, void *data) {
+    (void) size;
+    (void) data;
+    const char *name = info->dlpi_name;
+    if (name == NULL || name[0] == '\0') return 0;
+    if (strstr(name, "gl4es") != NULL
+            || strstr(name, "krypton") != NULL
+            || strstr(name, "Krypton") != NULL
+            || strstr(name, "ng_gl") != NULL
+            || strstr(name, "libGL") != NULL
+            || strstr(name, "libEGL") != NULL) {
+        __android_log_print(ANDROID_LOG_INFO, "GameClipEGL",
+                "loaded renderer-related library: %s", name);
+    }
+    return 0;
+}
+
+static void gameclip_log_loaded_renderer_libraries(void) {
+    dl_iterate_phdr(gameclip_log_renderer_library, NULL);
+}
 
 bool gl_init() {
     dlsym_EGL();
@@ -244,6 +266,7 @@ static void gameclip_log_render_context_once(void) {
             ? eglGetCurrentContext_p() : EGL_NO_CONTEXT;
     if (context == EGL_NO_CONTEXT || context == gameclip_logged_context) return;
     gameclip_logged_context = context;
+    gameclip_log_loaded_renderer_libraries();
     EGLSurface draw = eglGetCurrentSurface_p != NULL
             ? eglGetCurrentSurface_p(EGL_DRAW) : EGL_NO_SURFACE;
     EGLSurface read = eglGetCurrentSurface_p != NULL
