@@ -7,7 +7,6 @@ on:
   push:
     branches:
       - main
-      - zl1-controls
     paths-ignore:
       - '**.md'
       - '**.txt'
