@@ -228,6 +228,11 @@ static bool copy_game_frame_to_shared_texture(int width, int height) {
     glActiveTexture(GL_TEXTURE0);
     glGetIntegerv(GL_TEXTURE_BINDING_2D, &previous_binding);
     glBindTexture(GL_TEXTURE_2D, shared_frame_texture);
+    GLenum preexisting_error = glGetError();
+    if (preexisting_error != GL_NO_ERROR) {
+        __android_log_print(ANDROID_LOG_WARN, GAMECLIP_TAG,
+                "pre-existing GL error before capture copy: 0x%x", preexisting_error);
+    }
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
