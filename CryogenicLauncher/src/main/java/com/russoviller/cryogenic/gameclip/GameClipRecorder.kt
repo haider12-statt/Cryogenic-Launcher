@@ -130,10 +130,8 @@ class GameClipRecorder(context: Context) : AutoCloseable {
     @Throws(IOException::class)
     fun saveReplay(seconds: Int): String {
         require(seconds in 1..MAX_REPLAY_SECONDS)
-        val format: MediaFormat
-        val samples: List<EncodedSample>
-        synchronized(ringLock) {
-            format = outputFormat ?: throw IOException("AVC encoder format is not ready")
+        val snapshot = synchronized(ringLock) {
+            val format = outputFormat ?: throw IOException("AVC encoder format is not ready")
             if (replayRing.isEmpty()) throw IOException("Replay buffer is empty")
             val all = replayRing.toList()
             val cutoff = all.last().presentationTimeUs - seconds * 1_000_000L
@@ -144,8 +142,10 @@ class GameClipRecorder(context: Context) : AutoCloseable {
             }
             if (startIndex < 0) startIndex = all.indexOfFirst { it.isKeyFrame }
             if (startIndex < 0) throw IOException("Replay buffer has no key frame yet")
-            samples = all.subList(startIndex, all.size).toList()
+            format to all.subList(startIndex, all.size).toList()
         }
+        val format = snapshot.first
+        val samples = snapshot.second
 
         val output = createClipOutput()
         try {
@@ -427,7 +427,7 @@ class GameClipRecorder(context: Context) : AutoCloseable {
         private const val DEFAULT_FPS = 30
         private const val DEFAULT_BITRATE = 6_000_000
         private const val MAX_REPLAY_SECONDS = 120
-        private const val MAX_RING_BYTES = 64L * 1024L * 1024L
+        private const val MAX_RING_BYTES = 96L * 1024L * 1024L
         private const val DRAIN_TIMEOUT_US = 10_000L
         private const val FINALIZE_TIMEOUT_MS = 15_000L
     }
