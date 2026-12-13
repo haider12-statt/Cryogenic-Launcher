@@ -36,7 +36,7 @@ jobs:
 
       - name: Compile launcher Kotlin and native EGL bridge
         run: |
-          # API 37.2 is not published on the hosted runner yet; compile the same sources against API 36.
+          # CI compatibility: compile source against Android 16/API 36 until API 37.2 is available.
           sed -i 's/version = release(37) {/version = release(36) {/; /minorApiLevel = 2/d' CryogenicLauncher/build.gradle.kts
           ./gradlew --no-daemon \
             :CryogenicLauncher:compileDebugKotlin \
