@@ -31,6 +31,14 @@ jobs:
           yes | /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager --licenses
           /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;25.2.9519653"
 
+      - name: Install Rust Android targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi
+
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --locked
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
@@ -38,6 +46,9 @@ jobs:
         run: |
           # CI compatibility: compile source against Android 16/API 36 until API 37.2 is available.
           sed -i 's/version = release(37) {/version = release(36) {/; /minorApiLevel = 2/d' CryogenicLauncher/build.gradle.kts
+          sed -i 's/compileSdk = 37/compileSdk = 36/' PetLib/build.gradle.kts
+          echo "ANDROID_NDK_HOME=/usr/local/lib/android/sdk/ndk/25.2.9519653" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=/usr/local/lib/android/sdk/ndk/25.2.9519653" >> "$GITHUB_ENV"
           ./gradlew --no-daemon \
             :CryogenicLauncher:compileDebugKotlin \
             :CryogenicLauncher:externalNativeBuildDebug \
