@@ -347,6 +347,19 @@ static void gameclip_log_render_context_once(void) {
                 gl_version != NULL ? gl_version : "unavailable",
                 glsl_version != NULL ? glsl_version : "unavailable");
 
+        Dl_info gl_symbol_info;
+        memset(&gl_symbol_info, 0, sizeof(gl_symbol_info));
+        if (dladdr((void *) get_gl_string, &gl_symbol_info) != 0) {
+            __android_log_print(ANDROID_LOG_INFO, "GameClipEGL",
+                    "glGetString provider: symbol=%s library=%s base=%p",
+                    gl_symbol_info.dli_sname != NULL ? gl_symbol_info.dli_sname : "unknown",
+                    gl_symbol_info.dli_fname != NULL ? gl_symbol_info.dli_fname : "unknown",
+                    gl_symbol_info.dli_fbase);
+        } else {
+            __android_log_print(ANDROID_LOG_WARN, "GameClipEGL",
+                    "dladdr could not identify the active glGetString provider");
+        }
+
         /*
          * Record the currently bound framebuffer and multisample state while
          * the game's context is still current. These values decide whether a
