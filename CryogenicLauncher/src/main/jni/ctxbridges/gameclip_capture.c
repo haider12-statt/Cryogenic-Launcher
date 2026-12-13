@@ -181,6 +181,17 @@ static bool create_encoder_context(EGLDisplay display, EGLConfig config,
         return false;
     }
 
+    float source_aspect = (float) source_width / (float) source_height;
+    float output_aspect = (float) output_width / (float) output_height;
+    float scale_x = 1.0f;
+    float scale_y = 1.0f;
+    if (source_aspect > output_aspect) scale_y = output_aspect / source_aspect;
+    else scale_x = source_aspect / output_aspect;
+    const GLfloat positions[] = {
+            -scale_x, -scale_y,  scale_x, -scale_y,
+            -scale_x,  scale_y,  scale_x,  scale_y
+    };
+
     if (!eglMakeCurrent_p(display, encoder_surface, encoder_surface, encoder_context)) {
         __android_log_print(ANDROID_LOG_ERROR, GAMECLIP_TAG,
                 "capture could not make encoder context current: 0x%x", eglGetError_p());
@@ -263,11 +274,7 @@ static bool copy_game_frame_to_shared_texture(int width, int height) {
 }
 
 static bool render_shared_texture_to_encoder(EGLDisplay display) {
-    static const GLfloat positions[] = {
-            -1.0f, -1.0f,  1.0f, -1.0f,
-            -1.0f,  1.0f,  1.0f,  1.0f
-    };
-    static const GLfloat texcoords[] = {
+    const GLfloat texcoords[] = {
             0.0f, 0.0f,  1.0f, 0.0f,
             0.0f, 1.0f,  1.0f, 1.0f
     };
@@ -280,6 +287,8 @@ static bool render_shared_texture_to_encoder(EGLDisplay display) {
 
     glViewport(0, 0, output_width, output_height);
     glDisable(GL_SCISSOR_TEST);
+    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
     glDisable(GL_BLEND);
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_CULL_FACE);
