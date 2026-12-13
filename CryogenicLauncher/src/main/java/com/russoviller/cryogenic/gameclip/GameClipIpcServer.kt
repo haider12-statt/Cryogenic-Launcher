@@ -39,10 +39,10 @@ class GameClipIpcServer(context: Context) : AutoCloseable {
         }
         server.reuseAddress = true
         try {
-            server.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), PORT), 4)
+            server.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), 4)
             val publishedToken = File(directory, "bridge.properties")
             val temporary = File(directory, "bridge.properties.tmp")
-            temporary.writeText("port=$PORT\ntoken=$token\n")
+            temporary.writeText("port=${server.localPort}\ntoken=$token\n")
             if (!temporary.renameTo(publishedToken)) {
                 temporary.delete()
                 throw IllegalStateException("Could not publish GameClip IPC token")
@@ -66,7 +66,7 @@ class GameClipIpcServer(context: Context) : AutoCloseable {
             isDaemon = true
             start()
         }
-        Log.i(TAG, "GameClip IPC listening on loopback:$PORT")
+        Log.i(TAG, "GameClip IPC listening on loopback:${server.localPort}")
     }
 
     private fun handleClient(socket: Socket) {
@@ -128,7 +128,6 @@ class GameClipIpcServer(context: Context) : AutoCloseable {
     }
 
     companion object {
-        const val PORT = 47681
         private const val TAG = "GameClipIPC"
         private const val CLIENT_TIMEOUT_MS = 5_000
     }
