@@ -10,11 +10,8 @@
 #include <string.h>
 #include <time.h>
 
-#ifndef EGL_ANDROID_presentation_time
-typedef khronos_utime_nanoseconds_t EGLnsecsANDROID;
-typedef EGLBoolean (EGLAPIENTRYP PFNEGLPRESENTATIONTIMEANDROIDPROC)(
-        EGLDisplay dpy, EGLSurface surface, EGLnsecsANDROID time);
-#endif
+typedef EGLBoolean (EGLAPIENTRYP GameClipPresentationTimeProc)(
+        EGLDisplay dpy, EGLSurface surface, int64_t time);
 
 #define GAMECLIP_TAG "GameClipNative"
 #define GAMECLIP_DEFAULT_TARGET_FPS 30
@@ -35,7 +32,7 @@ static int output_height;
 static bool disabled_for_current_surface;
 static int64_t last_capture_ns;
 static volatile int gameclip_target_fps = GAMECLIP_DEFAULT_TARGET_FPS;
-static PFNEGLPRESENTATIONTIMEANDROIDPROC egl_presentation_time_android;
+static GameClipPresentationTimeProc egl_presentation_time_android;
 
 static const char *VERTEX_SHADER =
         "attribute vec2 aPosition;\n"
@@ -221,7 +218,7 @@ static bool create_encoder_context(EGLDisplay display, EGLConfig config,
     }
     if (eglSwapInterval_p != NULL) eglSwapInterval_p(display, 0);
     if (egl_presentation_time_android == NULL && eglGetProcAddress_p != NULL) {
-        egl_presentation_time_android = (PFNEGLPRESENTATIONTIMEANDROIDPROC)
+        egl_presentation_time_android = (GameClipPresentationTimeProc)
                 eglGetProcAddress_p("eglPresentationTimeANDROID");
     }
 
@@ -346,7 +343,7 @@ static bool render_shared_texture_to_encoder(EGLDisplay display) {
 
     if (egl_presentation_time_android != NULL) {
         egl_presentation_time_android(display, encoder_surface,
-                (EGLnsecsANDROID) monotonic_ns());
+                monotonic_ns());
     }
     if (!eglSwapBuffers_p(display, encoder_surface)) {
         __android_log_print(ANDROID_LOG_ERROR, GAMECLIP_TAG,
