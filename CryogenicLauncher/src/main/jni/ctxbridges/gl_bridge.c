@@ -277,6 +277,35 @@ static void gameclip_log_render_context_once(void) {
             gameclip_has_extension(egl_extensions, "EGL_KHR_wait_sync"),
             gameclip_has_extension(egl_extensions, "EGL_ANDROID_native_fence_sync"),
             gameclip_has_extension(egl_extensions, "EGL_EXT_image_dma_buf_import"));
+
+    /*
+     * EGL extension presence alone does not tell us whether the active game
+     * context is GLES or desktop GL, nor whether the driver exposes the
+     * framebuffer-copy/shader entry points needed by the first capture path.
+     * Query GL from the actual render context; do not create or switch any
+     * context during this diagnostic.
+     */
+    typedef const unsigned char* (*gameclip_gl_get_string_fn)(unsigned int name);
+    gameclip_gl_get_string_fn get_gl_string = NULL;
+    if (eglGetProcAddress_p != NULL) {
+        get_gl_string = (gameclip_gl_get_string_fn)
+                eglGetProcAddress_p("glGetString");
+    }
+    if (get_gl_string != NULL) {
+        const char* gl_vendor = (const char*) get_gl_string(0x1F00); // GL_VENDOR
+        const char* gl_renderer = (const char*) get_gl_string(0x1F01); // GL_RENDERER
+        const char* gl_version = (const char*) get_gl_string(0x1F02); // GL_VERSION
+        const char* glsl_version = (const char*) get_gl_string(0x8B8C); // GL_SHADING_LANGUAGE_VERSION
+        __android_log_print(ANDROID_LOG_INFO, "GameClipEGL",
+                "active GL context: vendor=%s renderer=%s version=%s shadingLanguage=%s",
+                gl_vendor != NULL ? gl_vendor : "unavailable",
+                gl_renderer != NULL ? gl_renderer : "unavailable",
+                gl_version != NULL ? gl_version : "unavailable",
+                glsl_version != NULL ? glsl_version : "unavailable");
+    } else {
+        __android_log_print(ANDROID_LOG_WARN, "GameClipEGL",
+                "glGetString is unavailable through eglGetProcAddress; capture API cannot be classified");
+    }
 }
 
 void gl_swap_buffers() {
