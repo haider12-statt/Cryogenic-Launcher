@@ -268,9 +268,13 @@ static void gameclip_log_render_context_once(void) {
             egl_version != NULL ? egl_version : "unavailable",
             egl_extensions != NULL ? "yes" : "no");
     __android_log_print(ANDROID_LOG_INFO, "GameClipEGL",
-            "interop extensions: KHR_image=%d KHR_fence_sync=%d ANDROID_native_fence_sync=%d EXT_image_dma_buf_import=%d",
-            gameclip_has_extension(egl_extensions, "EGL_KHR_image"),
+            "interop extensions: KHR_image_base=%d KHR_gl_texture_2D_image=%d ANDROID_image_native_buffer=%d ANDROID_get_native_client_buffer=%d KHR_fence_sync=%d KHR_wait_sync=%d ANDROID_native_fence_sync=%d EXT_image_dma_buf_import=%d",
+            gameclip_has_extension(egl_extensions, "EGL_KHR_image_base"),
+            gameclip_has_extension(egl_extensions, "EGL_KHR_gl_texture_2D_image"),
+            gameclip_has_extension(egl_extensions, "EGL_ANDROID_image_native_buffer"),
+            gameclip_has_extension(egl_extensions, "EGL_ANDROID_get_native_client_buffer"),
             gameclip_has_extension(egl_extensions, "EGL_KHR_fence_sync"),
+            gameclip_has_extension(egl_extensions, "EGL_KHR_wait_sync"),
             gameclip_has_extension(egl_extensions, "EGL_ANDROID_native_fence_sync"),
             gameclip_has_extension(egl_extensions, "EGL_EXT_image_dma_buf_import"));
 }
