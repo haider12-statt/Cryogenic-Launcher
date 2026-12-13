@@ -43,4 +43,10 @@ jobs:
             :CryogenicLauncher:externalNativeBuildDebug \
             -Pdefault_store_password=ci-placeholder \
             -Pdefault_key_password=ci-placeholder \
+            -Plauncher_app_name="Cryogenic Launcher" \
+            -Plauncher_name=Cryogenic \
+            -Plauncher_short_name=Cryo \
+            -Purl_home=https://github.com/haider12-statt/Cryogenic-Launcher \
+            -Plauncher_version_code=108501 \
+            -Plauncher_version_name=r1.8.5 \
             -Darch=arm64
