@@ -16,6 +16,7 @@
 static ANativeWindow *encoder_window;
 static EGLSurface encoder_surface = EGL_NO_SURFACE;
 static EGLContext encoder_context = EGL_NO_CONTEXT;
+static EGLContext shared_game_context = EGL_NO_CONTEXT;
 static GLuint shared_frame_texture;
 static GLuint encoder_program;
 static GLint encoder_position = -1;
@@ -116,7 +117,9 @@ static void destroy_encoder_objects(EGLDisplay display, EGLContext game_context,
 
     if (game_context != EGL_NO_CONTEXT && game_surface != EGL_NO_SURFACE) {
         eglMakeCurrent_p(display, game_surface, game_surface, game_context);
-        if (shared_frame_texture != 0) glDeleteTextures(1, &shared_frame_texture);
+        if (shared_frame_texture != 0 && shared_game_context == game_context) {
+            glDeleteTextures(1, &shared_frame_texture);
+        }
     }
     shared_frame_texture = 0;
     source_width = 0;
@@ -132,6 +135,7 @@ static void destroy_encoder_objects(EGLDisplay display, EGLContext game_context,
     }
     encoder_surface = EGL_NO_SURFACE;
     encoder_context = EGL_NO_CONTEXT;
+    shared_game_context = EGL_NO_CONTEXT;
     encoder_program = 0;
     output_width = 0;
     output_height = 0;
@@ -217,6 +221,7 @@ static bool create_encoder_context(EGLDisplay display, EGLConfig config,
     }
     output_width = width;
     output_height = height;
+    shared_game_context = game_context;
 
     if (!eglMakeCurrent_p(display, game_surface, game_surface, game_context)) {
         __android_log_print(ANDROID_LOG_ERROR, GAMECLIP_TAG,
@@ -341,6 +346,13 @@ void gameclip_capture_frame(EGLDisplay display, EGLConfig config,
     }
     if (disabled_for_current_surface) goto done;
     if (game_context == EGL_NO_CONTEXT || game_surface == EGL_NO_SURFACE) goto done;
+
+    if (encoder_context != EGL_NO_CONTEXT && shared_game_context != game_context) {
+        __android_log_print(ANDROID_LOG_INFO, GAMECLIP_TAG,
+                "Minecraft EGL context changed; rebuilding the shared encoder context");
+        destroy_encoder_objects(display, game_context, game_surface, false);
+        disabled_for_current_surface = false;
+    }
 
     if (encoder_surface == EGL_NO_SURFACE || encoder_context == EGL_NO_CONTEXT) {
         if (!create_encoder_context(display, config, game_context, game_surface)) {
