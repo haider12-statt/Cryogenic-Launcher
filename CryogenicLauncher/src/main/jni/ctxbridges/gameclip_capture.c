@@ -326,19 +326,19 @@ void gameclip_capture_frame(EGLDisplay display, EGLConfig config,
     if (window != encoder_window) {
         destroy_encoder_objects(display, game_context, game_surface, true);
         encoder_window = window;
+        /* Keep a separate reference for the encoder EGLSurface after this frame ends. */
+        ANativeWindow_acquire(encoder_window);
         disabled_for_current_surface = false;
-    } else {
-        ANativeWindow_release(window);
     }
-    if (disabled_for_current_surface) return;
-    if (game_context == EGL_NO_CONTEXT || game_surface == EGL_NO_SURFACE) return;
+    if (disabled_for_current_surface) goto done;
+    if (game_context == EGL_NO_CONTEXT || game_surface == EGL_NO_SURFACE) goto done;
 
     if (encoder_surface == EGL_NO_SURFACE || encoder_context == EGL_NO_CONTEXT) {
         if (!create_encoder_context(display, config, game_context, game_surface)) {
             disabled_for_current_surface = true;
             destroy_encoder_objects(display, game_context, game_surface, false);
             disabled_for_current_surface = true;
-            return;
+            goto done;
         }
     }
 
@@ -346,16 +346,16 @@ void gameclip_capture_frame(EGLDisplay display, EGLConfig config,
     EGLint height = 0;
     if (!eglQuerySurface_p(display, game_surface, EGL_WIDTH, &width)
             || !eglQuerySurface_p(display, game_surface, EGL_HEIGHT, &height)
-            || width <= 0 || height <= 0) return;
+            || width <= 0 || height <= 0) goto done;
 
     int64_t now = monotonic_ns();
     const int64_t interval = 1000000000LL / GAMECLIP_TARGET_FPS;
-    if (last_capture_ns != 0 && now - last_capture_ns < interval) return;
+    if (last_capture_ns != 0 && now - last_capture_ns < interval) goto done;
     last_capture_ns = now;
 
     if (!copy_game_frame_to_shared_texture(width, height)) {
         disabled_for_current_surface = true;
-        return;
+        goto done;
     }
 
     if (!render_shared_texture_to_encoder(display)) {
@@ -364,8 +364,17 @@ void gameclip_capture_frame(EGLDisplay display, EGLConfig config,
     if (!eglMakeCurrent_p(display, game_surface, game_surface, game_context)) {
         __android_log_print(ANDROID_LOG_ERROR, GAMECLIP_TAG,
                 "failed to restore Minecraft EGL context after capture: 0x%x", eglGetError_p());
+        /* Retry once before returning to the launcher's normal game swap path. */
+        if (!eglMakeCurrent_p(display, game_surface, game_surface, game_context)) {
+            __android_log_print(ANDROID_LOG_FATAL, GAMECLIP_TAG,
+                    "Minecraft EGL context restore failed twice; capture disabled");
+        }
         disabled_for_current_surface = true;
     }
+
+done:
+    /* Unblocks Java EOS only after the in-flight GPU submission has returned. */
+    gameclip_release_encoder_window(window);
 }
 
 void gameclip_capture_release(EGLDisplay display, EGLContext game_context,
