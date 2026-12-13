@@ -100,7 +100,7 @@ android {
         debug {
             isMinifyEnabled = false
             //debug instala ao lado da versão oficial; IS debug também separada da debug normal
-            applicationIdSuffix = if (storageIS) ".is.standalone.debug" else ".standalone.debug"
+            applicationIdSuffix = if (storageIS) ".is.standalone.debug" else ".debug"
             versionNameSuffix = "-debug"
             signingConfig = signingConfigs.getByName("standaloneDebug")
         }
