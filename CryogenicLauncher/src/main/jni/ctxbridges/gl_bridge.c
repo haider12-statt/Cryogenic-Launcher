@@ -309,6 +309,33 @@ static void gameclip_log_render_context_once(void) {
                 gl_renderer != NULL ? gl_renderer : "unavailable",
                 gl_version != NULL ? gl_version : "unavailable",
                 glsl_version != NULL ? glsl_version : "unavailable");
+
+        /*
+         * Record the currently bound framebuffer and multisample state while
+         * the game's context is still current. These values decide whether a
+         * direct texture copy is legal or whether a resolve step is required.
+         * This probe is read-only and intentionally does not touch GL state.
+         */
+        typedef void (*gameclip_gl_get_integer_fn)(unsigned int name, int *value);
+        gameclip_gl_get_integer_fn get_gl_integer = NULL;
+        if (eglGetProcAddress_p != NULL) {
+            get_gl_integer = (gameclip_gl_get_integer_fn)
+                    eglGetProcAddress_p("glGetIntegerv");
+        }
+        if (get_gl_integer != NULL) {
+            int framebuffer_binding = -1;
+            int sample_buffers = -1;
+            int samples = -1;
+            get_gl_integer(0x8CA6, &framebuffer_binding); // GL_FRAMEBUFFER_BINDING
+            get_gl_integer(0x80A8, &sample_buffers);      // GL_SAMPLE_BUFFERS
+            get_gl_integer(0x80A9, &samples);             // GL_SAMPLES
+            __android_log_print(ANDROID_LOG_INFO, "GameClipEGL",
+                    "active framebuffer state: binding=%d sampleBuffers=%d samples=%d",
+                    framebuffer_binding, sample_buffers, samples);
+        } else {
+            __android_log_print(ANDROID_LOG_WARN, "GameClipEGL",
+                    "glGetIntegerv unavailable; framebuffer copy path remains unclassified");
+        }
     } else {
         __android_log_print(ANDROID_LOG_WARN, "GameClipEGL",
                 "glGetString is unavailable through eglGetProcAddress; capture API cannot be classified");
