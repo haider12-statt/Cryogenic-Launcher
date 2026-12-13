@@ -5,6 +5,7 @@ import android.util.Log
 import java.io.BufferedReader
 import java.io.File
 import java.io.InputStreamReader
+import java.io.OutputStreamWriter
 import java.io.PrintWriter
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -36,17 +37,21 @@ class GameClipIpcServer(context: Context) : AutoCloseable {
         if (!directory.exists() && !directory.mkdirs()) {
             throw IllegalStateException("Could not create GameClip IPC directory")
         }
-        val publishedToken = File(directory, "bridge.properties")
-        val temporary = File(directory, "bridge.properties.tmp")
-        temporary.writeText("port=$PORT\ntoken=$token\n")
-        if (!temporary.renameTo(publishedToken)) {
-            temporary.delete()
-            throw IllegalStateException("Could not publish GameClip IPC token")
-        }
-        tokenFile = publishedToken
-
         server.reuseAddress = true
-        server.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), PORT), 4)
+        try {
+            server.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), PORT), 4)
+            val publishedToken = File(directory, "bridge.properties")
+            val temporary = File(directory, "bridge.properties.tmp")
+            temporary.writeText("port=$PORT\ntoken=$token\n")
+            if (!temporary.renameTo(publishedToken)) {
+                temporary.delete()
+                throw IllegalStateException("Could not publish GameClip IPC token")
+            }
+            tokenFile = publishedToken
+        } catch (failure: Throwable) {
+            runCatching { server.close() }
+            throw failure
+        }
         running.set(true)
         acceptThread = Thread({
             while (running.get()) {
@@ -68,7 +73,7 @@ class GameClipIpcServer(context: Context) : AutoCloseable {
         socket.use { client ->
             client.soTimeout = CLIENT_TIMEOUT_MS
             val reader = BufferedReader(InputStreamReader(client.getInputStream(), Charsets.UTF_8))
-            val writer = PrintWriter(client.getOutputStream(), true, Charsets.UTF_8)
+            val writer = PrintWriter(OutputStreamWriter(client.getOutputStream(), Charsets.UTF_8), true)
             val auth = reader.readLine()
             if (auth != "AUTH $token") {
                 writer.println("ERR AUTH")
