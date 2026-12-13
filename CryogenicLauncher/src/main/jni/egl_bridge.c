@@ -23,6 +23,7 @@
 
 #include <android/native_window.h>
 #include <android/native_window_jni.h>
+#include <android/log.h>
 #include <android/rect.h>
 #include <string.h>
 #include <environ/environ.h>
@@ -136,6 +137,8 @@ int pojavInitOpenGL() {
 
     if (!strncmp("opengles", renderer, 8))
     {
+        __android_log_print(ANDROID_LOG_INFO, "GameClipNative",
+                "renderer route=EGL_GL renderer=%s", renderer);
         pojav_environ->config_renderer = RENDERER_GL4ES;
         if (!strcmp(renderer, "opengles3_desktopgl_zink_kopper")) {
             load_vulkan();
@@ -148,6 +151,8 @@ int pojavInitOpenGL() {
     if (!strcmp(renderer, "custom_gallium"))
     {
         pojav_environ->config_renderer = RENDERER_VK_ZINK;
+        __android_log_print(ANDROID_LOG_INFO, "GameClipNative",
+                "renderer route=OSMESA_NATIVE_WINDOW renderer=%s", renderer);
         load_vulkan();
         set_osm_bridge_tbl();
     }
@@ -155,6 +160,8 @@ int pojavInitOpenGL() {
     if (!strcmp(renderer, "vulkan_zink"))
     {
         pojav_environ->config_renderer = RENDERER_VK_ZINK;
+        __android_log_print(ANDROID_LOG_INFO, "GameClipNative",
+                "renderer route=OSMESA_NATIVE_WINDOW renderer=%s", renderer);
         load_vulkan();
         setenv("GALLIUM_DRIVER", "zink", 1);
         set_osm_bridge_tbl();
@@ -163,6 +170,8 @@ int pojavInitOpenGL() {
     if (!strcmp(renderer, "gallium_freedreno"))
     {
         pojav_environ->config_renderer = RENDERER_VK_ZINK;
+        __android_log_print(ANDROID_LOG_INFO, "GameClipNative",
+                "renderer route=OSMESA_NATIVE_WINDOW renderer=%s", renderer);
         load_vulkan();
         setenv("MESA_LOADER_DRIVER_OVERRIDE", "kgsl", 1);
         setenv("GALLIUM_DRIVER", "freedreno", 1);
@@ -172,6 +181,8 @@ int pojavInitOpenGL() {
     if (!strcmp(renderer, "gallium_panfrost"))
     {
         pojav_environ->config_renderer = RENDERER_VK_ZINK;
+        __android_log_print(ANDROID_LOG_INFO, "GameClipNative",
+                "renderer route=OSMESA_NATIVE_WINDOW renderer=%s", renderer);
         setenv("GALLIUM_DRIVER", "panfrost", 1);
         setenv("MESA_DISK_CACHE_SINGLE_FILE", "1", 1);
         set_osm_bridge_tbl();
@@ -180,6 +191,8 @@ int pojavInitOpenGL() {
     if (!strcmp(renderer, "gallium_virgl"))
     {
         pojav_environ->config_renderer = RENDERER_VIRGL;
+        __android_log_print(ANDROID_LOG_INFO, "GameClipNative",
+                "renderer route=VIRGL_SERVER_PRESENT renderer=%s; OSMesa scratch buffer is not final frame", renderer);
         setenv("GALLIUM_DRIVER", "virpipe", 1);
         setenv("OSMESA_NO_FLUSH_FRONTBUFFER", "1", false);
         setenv("MESA_GL_VERSION_OVERRIDE", "4.3", 1);
@@ -241,6 +254,8 @@ EXTERNAL_API void pojavSetWindowHint(int hint, int value) {
     if (hint != GLFW_CLIENT_API) return;
     switch (value) {
         case GLFW_NO_API:
+            __android_log_print(ANDROID_LOG_INFO, "GameClipNative",
+                    "renderer route=VULKAN_NATIVE; current EGL/OSMesa swap hooks do not observe Vulkan frames");
             pojav_environ->config_renderer = RENDERER_VULKAN;
             /* Nothing to do: initialization is handled in Java-side */
             // pojavInitVulkan();
