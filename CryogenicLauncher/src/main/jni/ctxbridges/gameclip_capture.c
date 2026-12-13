@@ -10,6 +10,12 @@
 #include <string.h>
 #include <time.h>
 
+#ifndef EGL_ANDROID_presentation_time
+typedef khronos_utime_nanoseconds_t EGLnsecsANDROID;
+typedef EGLBoolean (EGLAPIENTRYP PFNEGLPRESENTATIONTIMEANDROIDPROC)(
+        EGLDisplay dpy, EGLSurface surface, EGLnsecsANDROID time);
+#endif
+
 #define GAMECLIP_TAG "GameClipNative"
 #define GAMECLIP_DEFAULT_TARGET_FPS 30
 
@@ -295,6 +301,10 @@ static bool copy_game_frame_to_shared_texture(int width, int height) {
 }
 
 static bool render_shared_texture_to_encoder(EGLDisplay display) {
+    const GLfloat positions[] = {
+            -1.0f, -1.0f,  1.0f, -1.0f,
+            -1.0f,  1.0f,  1.0f,  1.0f
+    };
     const GLfloat texcoords[] = {
             0.0f, 0.0f,  1.0f, 0.0f,
             0.0f, 1.0f,  1.0f, 1.0f
