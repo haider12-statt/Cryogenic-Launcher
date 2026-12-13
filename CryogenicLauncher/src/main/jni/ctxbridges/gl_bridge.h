@@ -1,7 +1,5 @@
-//
-// Created by maks on 17.09.2022.
-//
-#include <EGL//egl.h>
+#include <EGL/egl.h>
+#include <android/native_window.h>
 #include <stdbool.h>
 #ifndef POJAVLAUNCHER_GL_BRIDGE_H
 #define POJAVLAUNCHER_GL_BRIDGE_H
@@ -23,6 +21,6 @@ void gl_make_current(gl_render_window_t* bundle);
 void gl_swap_buffers();
 void gl_setup_window();
 void gl_swap_interval(int swapInterval);
-
+struct ANativeWindow *gameclip_acquire_encoder_window(void);
 
 #endif //POJAVLAUNCHER_GL_BRIDGE_H

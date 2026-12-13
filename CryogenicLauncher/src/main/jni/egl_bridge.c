@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <sys/types.h>
 #include <unistd.h>
+#include <pthread.h>
 
 #include <EGL/egl.h>
 #include <GL/osmesa.h>
@@ -46,6 +47,20 @@
 EGLConfig config;
 struct PotatoBridge potatoBridge;
 
+/* GameClip encoder surface handoff. The renderer acquires its own ANativeWindow
+ * reference; Java may release/recreate the Surface independently. */
+static pthread_mutex_t gameclip_window_mutex = PTHREAD_MUTEX_INITIALIZER;
+static ANativeWindow *gameclip_encoder_window = NULL;
+
+ANativeWindow *gameclip_acquire_encoder_window(void) {
+    pthread_mutex_lock(&gameclip_window_mutex);
+    ANativeWindow *window = gameclip_encoder_window;
+    if (window != NULL) ANativeWindow_acquire(window);
+    pthread_mutex_unlock(&gameclip_window_mutex);
+    return window;
+}
+
+
 // MC 最近一次请求的交换间隔；-1 表示尚未请求
 static int lastSwapInterval = -1;
 
@@ -76,6 +91,19 @@ EXTERNAL_API void pojavTerminate() {
             // Nothing to do here
         } break;
     }
+}
+
+JNIEXPORT void JNICALL
+Java_com_russoviller_cryogenic_bridge_ZLBridge_setGameClipInputSurface(
+        JNIEnv *env, jclass clazz, jobject surface) {
+    ANativeWindow *next = surface != NULL ? ANativeWindow_fromSurface(env, surface) : NULL;
+    pthread_mutex_lock(&gameclip_window_mutex);
+    ANativeWindow *previous = gameclip_encoder_window;
+    gameclip_encoder_window = next;
+    pthread_mutex_unlock(&gameclip_window_mutex);
+    if (previous != NULL) ANativeWindow_release(previous);
+    __android_log_print(ANDROID_LOG_INFO, "GameClipNative",
+            "encoder input surface %s", next != NULL ? "attached" : "detached");
 }
 
 JNIEXPORT void JNICALL Java_com_russoviller_cryogenic_bridge_ZLBridge_setupBridgeWindow(JNIEnv* env, ABI_COMPAT jclass clazz, jobject surface) {

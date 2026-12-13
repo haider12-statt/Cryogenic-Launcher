@@ -97,12 +97,16 @@ public final class GameClipRecorder implements AutoCloseable {
             format.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2);
             codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
             surface = codec.createInputSurface();
+            ZLBridge.setGameClipInputSurface(surface);
             mediaMuxer = new MediaMuxer(descriptor.getFileDescriptor(),
                     MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
             codec.start();
             return new GameClipRecorder(codec, mediaMuxer, descriptor, surface);
         } catch (Exception failure) {
-            if (surface != null) surface.release();
+            if (surface != null) {
+                try { ZLBridge.setGameClipInputSurface(null); } catch (Exception ignored) {}
+                surface.release();
+            }
             if (mediaMuxer != null) {
                 try { mediaMuxer.release(); } catch (Exception ignored) {}
             }
@@ -192,6 +196,7 @@ public final class GameClipRecorder implements AutoCloseable {
 
     private void releaseResources() {
         if (!resourcesReleased.compareAndSet(false, true)) return;
+        try { ZLBridge.setGameClipInputSurface(null); } catch (Exception ignored) {}
         try { inputSurface.release(); } catch (Exception ignored) {}
         try { encoder.stop(); } catch (Exception ignored) {}
         try { encoder.release(); } catch (Exception ignored) {}
