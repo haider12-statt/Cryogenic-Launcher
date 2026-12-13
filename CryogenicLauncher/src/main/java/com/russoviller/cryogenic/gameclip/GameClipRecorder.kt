@@ -67,7 +67,7 @@ class GameClipRecorder(context: Context) : AutoCloseable {
         }
         require(width >= 320 && height >= 240 && width % 2 == 0 && height % 2 == 0)
         require(fps in 15..60 && bitrate >= 500_000)
-        maxRingBytes = maxOf(DEFAULT_RING_BYTES, bitrate.toLong() * MAX_REPLAY_SECONDS / 8L * 110L / 100L)
+        maxRingBytes = minOf(MAX_RING_BYTES, maxOf(DEFAULT_RING_BYTES, bitrate.toLong() * MAX_REPLAY_SECONDS / 8L * 110L / 100L))
 
         var createdCodec: MediaCodec? = null
         var createdSurface: Surface? = null
@@ -198,7 +198,7 @@ class GameClipRecorder(context: Context) : AutoCloseable {
             val replaySeconds = settings.getInt(EXTRA_REPLAY_SECONDS, DEFAULT_REPLAY_SECONDS)
                 .coerceIn(30, MAX_REPLAY_SECONDS)
             if (resolution == "1080p") {
-                CaptureProfile(1920, 1080, fps, 12_000_000, replaySeconds)
+                CaptureProfile(1920, 1080, fps, 8_000_000, replaySeconds)
             } else {
                 CaptureProfile(DEFAULT_WIDTH, DEFAULT_HEIGHT, fps, DEFAULT_BITRATE, replaySeconds)
             }
@@ -492,6 +492,7 @@ class GameClipRecorder(context: Context) : AutoCloseable {
         private const val DEFAULT_REPLAY_SECONDS = 60
         private const val MAX_REPLAY_SECONDS = 120
         private const val DEFAULT_RING_BYTES = 96L * 1024L * 1024L
+        private const val MAX_RING_BYTES = 128L * 1024L * 1024L
         private const val DRAIN_TIMEOUT_US = 10_000L
         private const val FINALIZE_TIMEOUT_MS = 15_000L
     }
