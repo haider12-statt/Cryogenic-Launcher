@@ -269,6 +269,20 @@ static void gameclip_log_render_context_once(void) {
     const char* egl_vendor = eglQueryString_p != NULL ? eglQueryString_p(g_EglDisplay, EGL_VENDOR) : NULL;
     const char* egl_version = eglQueryString_p != NULL ? eglQueryString_p(g_EglDisplay, EGL_VERSION) : NULL;
     const char* egl_extensions = eglQueryString_p != NULL ? eglQueryString_p(g_EglDisplay, EGL_EXTENSIONS) : NULL;
+    const char* renderer_route = getenv("POJAV_RENDERER");
+    const char* libgl_fb = getenv("LIBGL_FB");
+    const char* libgl_fbo = getenv("LIBGL_FBO");
+    const char* libgl_es = getenv("LIBGL_ES");
+    const char* libgl_egl = getenv("LIBGL_EGL");
+    const char* libgl_gles = getenv("LIBGL_GLES");
+    __android_log_print(ANDROID_LOG_INFO, "GameClipEGL",
+            "renderer capture route: POJAV_RENDERER=%s LIBGL_FB=%s LIBGL_FBO=%s LIBGL_ES=%s LIBGL_EGL=%s LIBGL_GLES=%s",
+            renderer_route != NULL ? renderer_route : "unset",
+            libgl_fb != NULL ? libgl_fb : "default",
+            libgl_fbo != NULL ? libgl_fbo : "unset",
+            libgl_es != NULL ? libgl_es : "default",
+            libgl_egl != NULL ? libgl_egl : "default",
+            libgl_gles != NULL ? libgl_gles : "default");
     __android_log_print(ANDROID_LOG_INFO, "GameClipEGL",
             "EGL vendor=%s version=%s extensionsAvailable=%s",
             egl_vendor != NULL ? egl_vendor : "unavailable",
