@@ -211,7 +211,46 @@ void gl_make_current(gl_render_window_t* bundle) {
 
 }
 
+static bool gameclip_egl_probe_logged = false;
+
+/*
+ * GameClip feasibility probe.
+ * Runs on the renderer thread immediately before the present call. It only
+ * observes the active EGL objects; it does not change the current context,
+ * surface, swap interval, or frame contents.
+ */
+static void gameclip_log_render_context_once(void) {
+    if (gameclip_egl_probe_logged) return;
+    gameclip_egl_probe_logged = true;
+
+    EGLContext context = eglGetCurrentContext_p != NULL
+            ? eglGetCurrentContext_p() : EGL_NO_CONTEXT;
+    EGLSurface draw = eglGetCurrentSurface_p != NULL
+            ? eglGetCurrentSurface_p(EGL_DRAW) : EGL_NO_SURFACE;
+    EGLSurface read = eglGetCurrentSurface_p != NULL
+            ? eglGetCurrentSurface_p(EGL_READ) : EGL_NO_SURFACE;
+    EGLint width = 0;
+    EGLint height = 0;
+    EGLBoolean width_ok = EGL_FALSE;
+    EGLBoolean height_ok = EGL_FALSE;
+
+    if (draw != EGL_NO_SURFACE && eglQuerySurface_p != NULL) {
+        width_ok = eglQuerySurface_p(g_EglDisplay, draw, EGL_WIDTH, &width);
+        height_ok = eglQuerySurface_p(g_EglDisplay, draw, EGL_HEIGHT, &height);
+    }
+
+    __android_log_print(ANDROID_LOG_INFO, "GameClipEGL",
+            "render-thread EGL probe: display=%p currentContext=%p drawSurface=%p readSurface=%p bundleContext=%p bundleSurface=%p size=%s%d x %s%d",
+            (void*)g_EglDisplay, (void*)context, (void*)draw, (void*)read,
+            currentBundle ? (void*)currentBundle->context : NULL,
+            currentBundle ? (void*)currentBundle->surface : NULL,
+            width_ok ? "" : "?", width,
+            height_ok ? "" : "?", height);
+}
+
 void gl_swap_buffers() {
+    if (currentBundle != NULL) gameclip_log_render_context_once();
+
     if (currentBundle->state == STATE_RENDERER_NEW_WINDOW)
     {
         eglMakeCurrent_p(g_EglDisplay, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
