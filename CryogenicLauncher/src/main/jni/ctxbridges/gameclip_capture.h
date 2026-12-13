@@ -8,6 +8,8 @@ void gameclip_capture_frame(EGLDisplay display, EGLConfig config,
                             EGLContext game_context, EGLSurface game_surface);
 
 /* Must be called on the render thread while the game's EGL context is current. */
+void gameclip_set_target_fps(int fps);
+
 void gameclip_capture_release(EGLDisplay display, EGLContext game_context,
                               EGLSurface game_surface);
 
