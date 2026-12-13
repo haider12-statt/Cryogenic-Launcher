@@ -62,6 +62,9 @@ static void gl4esi_get_display_dimensions(int* width, int* height) {
 gl_render_window_t* gl_init_context(gl_render_window_t *share) {
     gl_render_window_t* bundle = malloc(sizeof(gl_render_window_t));
     memset(bundle, 0, sizeof(gl_render_window_t));
+    const char *renderer_name = getenv("POJAV_RENDERER");
+    const bool desktop_gl = renderer_name != NULL
+            && !strncmp(renderer_name, "opengles3_desktopgl", 19);
     EGLint egl_attributes[] = { EGL_BLUE_SIZE, 8,
                     EGL_GREEN_SIZE, 8,
                     EGL_RED_SIZE, 8,
@@ -70,7 +73,7 @@ gl_render_window_t* gl_init_context(gl_render_window_t *share) {
                     EGL_SURFACE_TYPE,
                     EGL_WINDOW_BIT|EGL_PBUFFER_BIT,
                     EGL_RENDERABLE_TYPE,
-                    EGL_OPENGL_ES2_BIT,
+                    desktop_gl ? EGL_OPENGL_BIT : EGL_OPENGL_ES2_BIT,
                     EGL_NONE
                     };
     EGLint num_configs = 0;
@@ -97,7 +100,7 @@ gl_render_window_t* gl_init_context(gl_render_window_t *share) {
     {
         EGLBoolean bindResult;
 
-        if (!strncmp(getenv("POJAV_RENDERER"), "opengles3_desktopgl", 19))
+        if (desktop_gl)
         {
             printf("EGLBridge: Binding to OpenGL\n");
             bindResult = eglBindAPI_p(EGL_OPENGL_API);
@@ -111,8 +114,12 @@ gl_render_window_t* gl_init_context(gl_render_window_t *share) {
     const char *libgl_es_str = getenv("LIBGL_ES");
     int libgl_es = libgl_es_str != NULL ? (int) strtol(libgl_es_str, NULL, 0) : 2;
     if (libgl_es < 0 || libgl_es > INT16_MAX) libgl_es = 2;
-    const EGLint egl_context_attributes[] = { EGL_CONTEXT_CLIENT_VERSION, libgl_es, EGL_NONE };
-    bundle->context = eglCreateContext_p(g_EglDisplay, bundle->config, share == NULL ? EGL_NO_CONTEXT : share->context, egl_context_attributes);
+    const EGLint es_context_attributes[] = { EGL_CONTEXT_CLIENT_VERSION, libgl_es, EGL_NONE };
+    const EGLint desktop_context_attributes[] = { EGL_NONE };
+    const EGLint *context_attributes = desktop_gl
+            ? desktop_context_attributes : es_context_attributes;
+    bundle->context = eglCreateContext_p(g_EglDisplay, bundle->config,
+            share == NULL ? EGL_NO_CONTEXT : share->context, context_attributes);
 
     if (bundle->context == EGL_NO_CONTEXT)
     {
