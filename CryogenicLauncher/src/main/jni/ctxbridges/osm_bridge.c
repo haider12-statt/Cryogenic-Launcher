@@ -122,9 +122,24 @@ void osm_swap_buffers() {
         currentBundle->state = STATE_RENDERER_ALIVE;
     }
 
-    if(currentBundle->nativeSurface != NULL && !currentBundle->disable_rendering)
-        if(ANativeWindow_lock(currentBundle->nativeSurface, &currentBundle->buffer, NULL) != 0)
+    if(currentBundle->nativeSurface != NULL && !currentBundle->disable_rendering) {
+        if(ANativeWindow_lock(currentBundle->nativeSurface, &currentBundle->buffer, NULL) != 0) {
             osm_release_window();
+        } else {
+            static int last_width = -1, last_height = -1, last_stride = -1, last_format = -1;
+            ANativeWindow_Buffer* frame = &currentBundle->buffer;
+            if (frame->width != last_width || frame->height != last_height ||
+                frame->stride != last_stride || frame->format != last_format) {
+                last_width = frame->width;
+                last_height = frame->height;
+                last_stride = frame->stride;
+                last_format = frame->format;
+                __android_log_print(ANDROID_LOG_INFO, "GameClipNative",
+                        "OSMesa output buffer: bits=%p width=%d height=%d stride=%d format=%d",
+                        frame->bits, frame->width, frame->height, frame->stride, frame->format);
+            }
+        }
+    }
 
     osm_apply_current_ll();
     glFinish_p(); // this will force osmesa to write the last rendered image into the buffer
