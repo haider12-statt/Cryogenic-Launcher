@@ -1,0 +1,370 @@
+#include "gameclip_capture.h"
+#include "egl_loader.h"
+#include "gl_bridge.h"
+
+#include <GLES2/gl2.h>
+#include <android/log.h>
+#include <android/native_window.h>
+#include <stdbool.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+#define GAMECLIP_TAG "GameClipNative"
+#define GAMECLIP_TARGET_FPS 30
+
+static ANativeWindow *encoder_window;
+static EGLSurface encoder_surface = EGL_NO_SURFACE;
+static EGLContext encoder_context = EGL_NO_CONTEXT;
+static GLuint shared_frame_texture;
+static GLuint encoder_program;
+static GLint encoder_position = -1;
+static GLint encoder_texcoord = -1;
+static GLint encoder_sampler = -1;
+static int source_width;
+static int source_height;
+static int output_width;
+static int output_height;
+static bool disabled_for_current_surface;
+static int64_t last_capture_ns;
+
+static const char *VERTEX_SHADER =
+        "attribute vec2 aPosition;\n"
+        "attribute vec2 aTexCoord;\n"
+        "varying vec2 vTexCoord;\n"
+        "void main() { gl_Position = vec4(aPosition, 0.0, 1.0); vTexCoord = aTexCoord; }\n";
+
+static const char *FRAGMENT_SHADER =
+        "precision mediump float;\n"
+        "varying vec2 vTexCoord;\n"
+        "uniform sampler2D uTexture;\n"
+        "void main() { gl_FragColor = texture2D(uTexture, vTexCoord); }\n";
+
+static int64_t monotonic_ns(void) {
+    struct timespec ts;
+    if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) return 0;
+    return (int64_t) ts.tv_sec * 1000000000LL + ts.tv_nsec;
+}
+
+static GLuint compile_shader(GLenum type, const char *source) {
+    GLuint shader = glCreateShader(type);
+    if (shader == 0) return 0;
+    glShaderSource(shader, 1, &source, NULL);
+    glCompileShader(shader);
+    GLint compiled = GL_FALSE;
+    glGetShaderiv(shader, GL_COMPILE_STATUS, &compiled);
+    if (compiled != GL_TRUE) {
+        GLint length = 0;
+        glGetShaderiv(shader, GL_INFO_LOG_LENGTH, &length);
+        char *log = length > 1 ? calloc((size_t) length, 1) : NULL;
+        if (log != NULL) glGetShaderInfoLog(shader, length, NULL, log);
+        __android_log_print(ANDROID_LOG_ERROR, GAMECLIP_TAG,
+                "encoder shader compile failed: %s", log != NULL ? log : "no shader log");
+        free(log);
+        glDeleteShader(shader);
+        return 0;
+    }
+    return shader;
+}
+
+static GLuint create_encoder_program(void) {
+    GLuint vertex = compile_shader(GL_VERTEX_SHADER, VERTEX_SHADER);
+    if (vertex == 0) return 0;
+    GLuint fragment = compile_shader(GL_FRAGMENT_SHADER, FRAGMENT_SHADER);
+    if (fragment == 0) {
+        glDeleteShader(vertex);
+        return 0;
+    }
+    GLuint program = glCreateProgram();
+    if (program == 0) {
+        glDeleteShader(vertex);
+        glDeleteShader(fragment);
+        return 0;
+    }
+    glAttachShader(program, vertex);
+    glAttachShader(program, fragment);
+    glBindAttribLocation(program, 0, "aPosition");
+    glBindAttribLocation(program, 1, "aTexCoord");
+    glLinkProgram(program);
+    glDeleteShader(vertex);
+    glDeleteShader(fragment);
+
+    GLint linked = GL_FALSE;
+    glGetProgramiv(program, GL_LINK_STATUS, &linked);
+    if (linked != GL_TRUE) {
+        GLint length = 0;
+        glGetProgramiv(program, GL_INFO_LOG_LENGTH, &length);
+        char *log = length > 1 ? calloc((size_t) length, 1) : NULL;
+        if (log != NULL) glGetProgramInfoLog(program, length, NULL, log);
+        __android_log_print(ANDROID_LOG_ERROR, GAMECLIP_TAG,
+                "encoder shader link failed: %s", log != NULL ? log : "no program log");
+        free(log);
+        glDeleteProgram(program);
+        return 0;
+    }
+    return program;
+}
+
+static void destroy_encoder_objects(EGLDisplay display, EGLContext game_context,
+                                    EGLSurface game_surface, bool release_window) {
+    if (encoder_context != EGL_NO_CONTEXT && encoder_surface != EGL_NO_SURFACE) {
+        if (eglMakeCurrent_p(display, encoder_surface, encoder_surface, encoder_context)) {
+            if (encoder_program != 0) glDeleteProgram(encoder_program);
+            encoder_program = 0;
+        }
+    }
+
+    if (game_context != EGL_NO_CONTEXT && game_surface != EGL_NO_SURFACE) {
+        eglMakeCurrent_p(display, game_surface, game_surface, game_context);
+        if (shared_frame_texture != 0) glDeleteTextures(1, &shared_frame_texture);
+    }
+    shared_frame_texture = 0;
+    source_width = 0;
+    source_height = 0;
+    encoder_position = -1;
+    encoder_texcoord = -1;
+    encoder_sampler = -1;
+
+    if (encoder_context != EGL_NO_CONTEXT || encoder_surface != EGL_NO_SURFACE) {
+        eglMakeCurrent_p(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+        if (encoder_surface != EGL_NO_SURFACE) eglDestroySurface_p(display, encoder_surface);
+        if (encoder_context != EGL_NO_CONTEXT) eglDestroyContext_p(display, encoder_context);
+    }
+    encoder_surface = EGL_NO_SURFACE;
+    encoder_context = EGL_NO_CONTEXT;
+    encoder_program = 0;
+    output_width = 0;
+    output_height = 0;
+
+    if (game_context != EGL_NO_CONTEXT && game_surface != EGL_NO_SURFACE) {
+        eglMakeCurrent_p(display, game_surface, game_surface, game_context);
+    }
+    if (release_window && encoder_window != NULL) {
+        ANativeWindow_release(encoder_window);
+        encoder_window = NULL;
+    }
+    last_capture_ns = 0;
+}
+
+static bool create_encoder_context(EGLDisplay display, EGLConfig config,
+                                   EGLContext game_context, EGLSurface game_surface) {
+    const char *version = (const char *) glGetString(GL_VERSION);
+    if (version == NULL || strstr(version, "OpenGL ES") == NULL) {
+        __android_log_print(ANDROID_LOG_ERROR, GAMECLIP_TAG,
+                "capture disabled: active renderer context is not OpenGL ES (%s)",
+                version != NULL ? version : "unknown");
+        return false;
+    }
+
+    int client_version = strstr(version, "OpenGL ES 3") != NULL ? 3 : 2;
+    const EGLint context_attributes[] = {
+            EGL_CONTEXT_CLIENT_VERSION, client_version,
+            EGL_NONE
+    };
+    if (eglBindAPI_p(EGL_OPENGL_ES_API) != EGL_TRUE) {
+        __android_log_print(ANDROID_LOG_ERROR, GAMECLIP_TAG,
+                "capture could not bind OpenGL ES API: 0x%x", eglGetError_p());
+        return false;
+    }
+
+    encoder_surface = eglCreateWindowSurface_p(display, config, encoder_window, NULL);
+    if (encoder_surface == EGL_NO_SURFACE) {
+        __android_log_print(ANDROID_LOG_ERROR, GAMECLIP_TAG,
+                "capture could not create encoder EGL surface: 0x%x", eglGetError_p());
+        return false;
+    }
+
+    encoder_context = eglCreateContext_p(display, config, game_context, context_attributes);
+    if (encoder_context == EGL_NO_CONTEXT) {
+        __android_log_print(ANDROID_LOG_ERROR, GAMECLIP_TAG,
+                "capture could not create shared EGL context: 0x%x", eglGetError_p());
+        return false;
+    }
+
+    if (!eglMakeCurrent_p(display, encoder_surface, encoder_surface, encoder_context)) {
+        __android_log_print(ANDROID_LOG_ERROR, GAMECLIP_TAG,
+                "capture could not make encoder context current: 0x%x", eglGetError_p());
+        return false;
+    }
+    if (eglSwapInterval_p != NULL) eglSwapInterval_p(display, 0);
+
+    encoder_program = create_encoder_program();
+    if (encoder_program == 0) return false;
+    encoder_position = glGetAttribLocation(encoder_program, "aPosition");
+    encoder_texcoord = glGetAttribLocation(encoder_program, "aTexCoord");
+    encoder_sampler = glGetUniformLocation(encoder_program, "uTexture");
+    if (encoder_position < 0 || encoder_texcoord < 0 || encoder_sampler < 0) return false;
+
+    EGLint width = 0;
+    EGLint height = 0;
+    if (!eglQuerySurface_p(display, encoder_surface, EGL_WIDTH, &width)
+            || !eglQuerySurface_p(display, encoder_surface, EGL_HEIGHT, &height)
+            || width <= 0 || height <= 0) {
+        __android_log_print(ANDROID_LOG_ERROR, GAMECLIP_TAG,
+                "capture encoder surface has invalid dimensions: %d x %d", width, height);
+        return false;
+    }
+    output_width = width;
+    output_height = height;
+
+    if (!eglMakeCurrent_p(display, game_surface, game_surface, game_context)) {
+        __android_log_print(ANDROID_LOG_ERROR, GAMECLIP_TAG,
+                "capture could not restore Minecraft EGL context: 0x%x", eglGetError_p());
+        return false;
+    }
+    __android_log_print(ANDROID_LOG_INFO, GAMECLIP_TAG,
+            "GPU capture bridge ready: shared GLES%d context, encoder surface %d x %d",
+            client_version, output_width, output_height);
+    return true;
+}
+
+static bool copy_game_frame_to_shared_texture(int width, int height) {
+    if (shared_frame_texture == 0) glGenTextures(1, &shared_frame_texture);
+    if (shared_frame_texture == 0) return false;
+
+    GLint previous_active = GL_TEXTURE0;
+    GLint previous_binding = 0;
+    glGetIntegerv(GL_ACTIVE_TEXTURE, &previous_active);
+    glActiveTexture(GL_TEXTURE0);
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &previous_binding);
+    glBindTexture(GL_TEXTURE_2D, shared_frame_texture);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+
+    if (source_width != width || source_height != height) {
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0,
+                     GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+        source_width = width;
+        source_height = height;
+    }
+    glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, width, height);
+    GLenum error = glGetError();
+
+    glBindTexture(GL_TEXTURE_2D, (GLuint) previous_binding);
+    glActiveTexture((GLenum) previous_active);
+    if (error != GL_NO_ERROR) {
+        __android_log_print(ANDROID_LOG_ERROR, GAMECLIP_TAG,
+                "GPU framebuffer copy failed: GL error 0x%x (source %d x %d)",
+                error, width, height);
+        return false;
+    }
+
+    /* Correctness-first fence for the first device feasibility pass. This is GPU-side;
+       it does not read pixels back to CPU memory. Replace with EGL fences after validation. */
+    glFinish();
+    return true;
+}
+
+static bool render_shared_texture_to_encoder(EGLDisplay display) {
+    static const GLfloat positions[] = {
+            -1.0f, -1.0f,  1.0f, -1.0f,
+            -1.0f,  1.0f,  1.0f,  1.0f
+    };
+    static const GLfloat texcoords[] = {
+            0.0f, 0.0f,  1.0f, 0.0f,
+            0.0f, 1.0f,  1.0f, 1.0f
+    };
+
+    if (!eglMakeCurrent_p(display, encoder_surface, encoder_surface, encoder_context)) {
+        __android_log_print(ANDROID_LOG_ERROR, GAMECLIP_TAG,
+                "could not switch to encoder context: 0x%x", eglGetError_p());
+        return false;
+    }
+
+    glViewport(0, 0, output_width, output_height);
+    glDisable(GL_SCISSOR_TEST);
+    glDisable(GL_BLEND);
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_CULL_FACE);
+    glUseProgram(encoder_program);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, shared_frame_texture);
+    glUniform1i(encoder_sampler, 0);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    glEnableVertexAttribArray((GLuint) encoder_position);
+    glEnableVertexAttribArray((GLuint) encoder_texcoord);
+    glVertexAttribPointer((GLuint) encoder_position, 2, GL_FLOAT, GL_FALSE, 0, positions);
+    glVertexAttribPointer((GLuint) encoder_texcoord, 2, GL_FLOAT, GL_FALSE, 0, texcoords);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    glDisableVertexAttribArray((GLuint) encoder_position);
+    glDisableVertexAttribArray((GLuint) encoder_texcoord);
+    glBindTexture(GL_TEXTURE_2D, 0);
+
+    GLenum error = glGetError();
+    if (error != GL_NO_ERROR) {
+        __android_log_print(ANDROID_LOG_ERROR, GAMECLIP_TAG,
+                "encoder GPU draw failed: GL error 0x%x", error);
+        return false;
+    }
+
+    if (!eglSwapBuffers_p(display, encoder_surface)) {
+        __android_log_print(ANDROID_LOG_ERROR, GAMECLIP_TAG,
+                "encoder EGL swap failed: 0x%x", eglGetError_p());
+        return false;
+    }
+    return true;
+}
+
+void gameclip_capture_frame(EGLDisplay display, EGLConfig config,
+                            EGLContext game_context, EGLSurface game_surface) {
+    ANativeWindow *window = gameclip_acquire_encoder_window();
+    if (window == NULL) {
+        if (encoder_window != NULL) {
+            destroy_encoder_objects(display, game_context, game_surface, true);
+            disabled_for_current_surface = false;
+        }
+        return;
+    }
+
+    if (window != encoder_window) {
+        destroy_encoder_objects(display, game_context, game_surface, true);
+        encoder_window = window;
+        disabled_for_current_surface = false;
+    } else {
+        ANativeWindow_release(window);
+    }
+    if (disabled_for_current_surface) return;
+    if (game_context == EGL_NO_CONTEXT || game_surface == EGL_NO_SURFACE) return;
+
+    if (encoder_surface == EGL_NO_SURFACE || encoder_context == EGL_NO_CONTEXT) {
+        if (!create_encoder_context(display, config, game_context, game_surface)) {
+            disabled_for_current_surface = true;
+            destroy_encoder_objects(display, game_context, game_surface, false);
+            disabled_for_current_surface = true;
+            return;
+        }
+    }
+
+    EGLint width = 0;
+    EGLint height = 0;
+    if (!eglQuerySurface_p(display, game_surface, EGL_WIDTH, &width)
+            || !eglQuerySurface_p(display, game_surface, EGL_HEIGHT, &height)
+            || width <= 0 || height <= 0) return;
+
+    int64_t now = monotonic_ns();
+    const int64_t interval = 1000000000LL / GAMECLIP_TARGET_FPS;
+    if (last_capture_ns != 0 && now - last_capture_ns < interval) return;
+    last_capture_ns = now;
+
+    if (!copy_game_frame_to_shared_texture(width, height)) {
+        disabled_for_current_surface = true;
+        return;
+    }
+
+    if (!render_shared_texture_to_encoder(display)) {
+        disabled_for_current_surface = true;
+    }
+    if (!eglMakeCurrent_p(display, game_surface, game_surface, game_context)) {
+        __android_log_print(ANDROID_LOG_ERROR, GAMECLIP_TAG,
+                "failed to restore Minecraft EGL context after capture: 0x%x", eglGetError_p());
+        disabled_for_current_surface = true;
+    }
+}
+
+void gameclip_capture_release(EGLDisplay display, EGLContext game_context,
+                              EGLSurface game_surface) {
+    destroy_encoder_objects(display, game_context, game_surface, true);
+    disabled_for_current_surface = false;
+}
