@@ -107,6 +107,7 @@ class GameClipIpcServer(context: Context) : AutoCloseable {
                             "OK RECORDING"
                         }
                     }
+                    "SAVE_LAST_CONFIGURED" -> "OK SAVED " + recorder.saveConfiguredReplay()
                     "SAVE_LAST_30" -> "OK SAVED " + recorder.saveReplay(30)
                     "SAVE_LAST_60" -> "OK SAVED " + recorder.saveReplay(60)
                     "SAVE_LAST_120" -> "OK SAVED " + recorder.saveReplay(120)
