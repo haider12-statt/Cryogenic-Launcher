@@ -52,6 +52,8 @@ class GameClipIpcServer(context: Context) : AutoCloseable {
             runCatching { server.close() }
             throw failure
         }
+        runCatching { recorder.startCapture() }
+            .onFailure { Log.w(TAG, "GameClip capture backend could not start", it) }
         running.set(true)
         acceptThread = Thread({
             while (running.get()) {
@@ -83,26 +85,31 @@ class GameClipIpcServer(context: Context) : AutoCloseable {
             val command = reader.readLine()?.trim()?.uppercase() ?: return
             try {
                 val response = when (command) {
-                    "STATUS" -> if (recorder.isRecording) "OK RECORDING" else "OK IDLE"
+                    "STATUS" -> when {
+                        recorder.isRecording -> "OK RECORDING"
+                        recorder.isCapturing -> "OK CAPTURING"
+                        else -> "ERR CAPTURE_UNAVAILABLE"
+                    }
                     "START" -> {
-                        if (!recorder.isRecording) recorder.start()
+                        recorder.startManualRecording()
                         "OK RECORDING"
                     }
                     "STOP" -> {
-                        if (recorder.isRecording) recorder.stop()
+                        recorder.stopManualRecording()
                         "OK STOPPED"
                     }
                     "TOGGLE" -> {
                         if (recorder.isRecording) {
-                            recorder.stop()
+                            recorder.stopManualRecording()
                             "OK STOPPED"
                         } else {
-                            recorder.start()
+                            recorder.startManualRecording()
                             "OK RECORDING"
                         }
                     }
-                    "SAVE_LAST_30", "SAVE_LAST_60", "SAVE_LAST_120" ->
-                        "ERR INSTANT_REPLAY_NOT_READY"
+                    "SAVE_LAST_30" -> "OK SAVED " + recorder.saveReplay(30)
+                    "SAVE_LAST_60" -> "OK SAVED " + recorder.saveReplay(60)
+                    "SAVE_LAST_120" -> "OK SAVED " + recorder.saveReplay(120)
                     else -> "ERR UNKNOWN_COMMAND"
                 }
                 writer.println(response)
@@ -121,7 +128,7 @@ class GameClipIpcServer(context: Context) : AutoCloseable {
         runCatching { acceptThread?.join(1_000L) }
         acceptThread = null
         clients.shutdownNow()
-        runCatching { recorder.close() }
+        runCatching { recorder.stopCapture() }
         tokenFile?.let { runCatching { it.delete() } }
         tokenFile = null
         Log.i(TAG, "GameClip IPC stopped")
