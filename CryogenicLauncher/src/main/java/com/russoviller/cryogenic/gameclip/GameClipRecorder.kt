@@ -13,7 +13,6 @@ import android.os.ParcelFileDescriptor
 import android.view.Surface
 import com.russoviller.cryogenic.bridge.ZLBridge
 import java.io.IOException
-import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -97,11 +96,10 @@ class GameClipRecorder(context: Context) : AutoCloseable {
             drainFailure = null
             muxerStarted = false
             samplesWritten = 0L
-            recordingFlag.set(true)
-
-            drainThread = Thread(::drainOutput, "GameClip-MP4Drain").apply { start() }
             // Native renderer retains its own ANativeWindow reference.
             ZLBridge.setGameClipInputSurface(createdSurface)
+            recordingFlag.set(true)
+            drainThread = Thread(::drainOutput, "GameClip-MP4Drain").apply { start() }
         } catch (failure: Throwable) {
             runCatching { ZLBridge.setGameClipInputSurface(null) }
             recordingFlag.set(false)
@@ -142,7 +140,7 @@ class GameClipRecorder(context: Context) : AutoCloseable {
 
         val failure = drainFailure
         val clipUri = pendingClipUri
-        var finalized = false
+        var finalizationFailure: Throwable? = null
         try {
             val outputMuxer = muxer
             if (failure != null) throw IOException("GameClip encoder drain failed", failure)
@@ -150,24 +148,27 @@ class GameClipRecorder(context: Context) : AutoCloseable {
                 throw IOException("No Minecraft frames reached the GameClip encoder")
             }
             outputMuxer?.stop()
-            finalized = true
         } catch (error: Throwable) {
-            if (error is IOException) throw error
-            throw IOException("Could not finalize GameClip MP4", error)
+            finalizationFailure = error
         } finally {
             releaseResources()
             recordingFlag.set(false)
         }
 
-        if (finalized && clipUri != null) {
+        if (finalizationFailure != null) {
+            clipUri?.let { runCatching { abortClip(it) } }
+            val error = finalizationFailure
+            if (error is IOException) throw error
+            throw IOException("Could not finalize GameClip MP4", error)
+        }
+
+        if (clipUri != null) {
             try {
                 finishClip(clipUri)
             } catch (failure: Throwable) {
                 runCatching { abortClip(clipUri) }
                 throw IOException("MP4 was encoded but could not be added to the GameClip library", failure)
             }
-        } else {
-            clipUri?.let { runCatching { abortClip(it) } }
         }
     }
 
