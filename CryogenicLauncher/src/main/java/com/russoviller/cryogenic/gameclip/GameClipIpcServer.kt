@@ -116,9 +116,9 @@ class GameClipIpcServer(context: Context) : AutoCloseable {
     }
 
     override fun close() {
-        if (!running.compareAndSet(true, false)) return
+        running.set(false)
         runCatching { server.close() }
-        acceptThread?.join(1_000L)
+        runCatching { acceptThread?.join(1_000L) }
         acceptThread = null
         clients.shutdownNow()
         runCatching { recorder.close() }
