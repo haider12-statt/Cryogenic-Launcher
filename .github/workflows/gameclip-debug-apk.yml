@@ -1,0 +1,96 @@
+name: GameClip Krypton Debug APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [gameclip-krypton-capture]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gameclip-debug-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Configure Android SDK
+        run: |
+          echo "ANDROID_HOME=/usr/local/lib/android/sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=/usr/local/lib/android/sdk" >> "$GITHUB_ENV"
+          echo "/usr/local/lib/android/sdk/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          yes | /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager --licenses
+          /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;25.2.9519653"
+          echo "ANDROID_NDK_HOME=/usr/local/lib/android/sdk/ndk/25.2.9519653" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=/usr/local/lib/android/sdk/ndk/25.2.9519653" >> "$GITHUB_ENV"
+
+      - name: Install Rust Android targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi
+
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --locked
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Prepare stable Build 32-compatible debug signing
+        run: |
+          test -f .github/ci/debug.keystore
+          mkdir -p "$HOME/.android"
+          cp .github/ci/debug.keystore "$HOME/.android/debug.keystore"
+
+      - name: Build arm64 Debug APK
+        run: |
+          # Runner currently provides API 36; use it only for this CI build.
+          sed -i 's/version = release(37) {/version = release(36) {/; /minorApiLevel = 2/d' CryogenicLauncher/build.gradle.kts
+          sed -i 's/compileSdk = 37/compileSdk = 36/' PetLib/build.gradle.kts
+          chmod +x gradlew
+          ./gradlew --no-daemon :CryogenicLauncher:assembleDebug -Darch=arm64 \
+            -Pdefault_store_password=ci-placeholder \
+            -Pdefault_key_password=ci-placeholder \
+            -Plauncher_app_name="Cryogenic Launcher" \
+            -Plauncher_name=Cryogenic \
+            -Plauncher_short_name=Cryo \
+            -Purl_home=https://github.com/haider12-statt/Cryogenic-Launcher \
+            -Plauncher_version_code=108501 \
+            -Plauncher_version_name=r1.8.5
+
+      - name: Verify package, version and signature
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="$(find CryogenicLauncher/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)"
+          test -n "$APK"
+          AAPT="$ANDROID_HOME/build-tools/36.0.0/aapt"
+          APKSIGNER="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          BADGING="$("$AAPT" dump badging "$APK")"
+          echo "$BADGING" | grep -F "package: name='com.russoviller.cryogenic.debug' versionCode='108501' versionName='r1.8.5-debug'"
+          "$APKSIGNER" verify --verbose --print-certs "$APK" | tee signing.txt
+          grep -Eqi 'Signer #1 certificate SHA-256 digest:.*(ed753b17|ED:75:3B:17)' signing.txt
+          mkdir -p verified
+          cp "$APK" verified/CryogenicLauncher-GameClip-Krypton-arm64-v8a.apk
+          sha256sum verified/*.apk | tee verified/SHA256SUMS.txt
+          echo "Verified APK: $APK"
+
+      - name: Upload verified APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Cryogenic-GameClip-Krypton-arm64-v8a
+          path: verified/*
+          if-no-files-found: error
+          retention-days: 30
+

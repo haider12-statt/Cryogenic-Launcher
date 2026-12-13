@@ -22,5 +22,6 @@ void gl_swap_buffers();
 void gl_setup_window();
 void gl_swap_interval(int swapInterval);
 struct ANativeWindow *gameclip_acquire_encoder_window(void);
+void gameclip_release_encoder_window(struct ANativeWindow *window);
 
 #endif //POJAVLAUNCHER_GL_BRIDGE_H

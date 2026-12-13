@@ -13,6 +13,7 @@
 #include "gl_bridge.h"
 #include "egl_loader.h"
 #include "gpu_timer.h"
+#include "gameclip_capture.h"
 
 int cryo_desired_swap_interval(void);
 
@@ -416,6 +417,18 @@ void gl_swap_buffers() {
 
     if (currentBundle->surface != NULL) {
         cryo_gpu_timer_frame_end();
+        /* Capture the completed Minecraft frame before presenting it to Android. */
+        gameclip_capture_frame(g_EglDisplay, currentBundle->config,
+                currentBundle->context, currentBundle->surface);
+        if (eglGetCurrentContext_p != NULL
+                && eglGetCurrentContext_p() != currentBundle->context) {
+            if (!eglMakeCurrent_p(g_EglDisplay, currentBundle->surface,
+                    currentBundle->surface, currentBundle->context)) {
+                __android_log_print(ANDROID_LOG_ERROR, "GameClipNative",
+                        "skipping game present because the Minecraft EGL context could not be restored");
+                return;
+            }
+        }
         bool swapped = eglSwapBuffers_p(g_EglDisplay, currentBundle->surface);
         if (swapped) cryo_gpu_timer_frame_begin();
         if (!swapped && eglGetError_p() == EGL_BAD_SURFACE)
