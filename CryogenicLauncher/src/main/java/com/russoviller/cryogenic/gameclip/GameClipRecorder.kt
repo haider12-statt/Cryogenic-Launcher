@@ -234,7 +234,8 @@ class GameClipRecorder(context: Context) : AutoCloseable {
                                 duplicate.position(info.offset)
                                 duplicate.limit(info.offset + info.size)
                                 duplicate.get(bytes)
-                                val sample = EncodedSample(bytes, info.presentationTimeUs, info.flags)
+                                val sampleFlags = info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM.inv()
+                                val sample = EncodedSample(bytes, info.presentationTimeUs, sampleFlags)
                                 appendReplaySample(sample)
                                 writeManualSample(sample)
                             }
