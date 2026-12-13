@@ -39,14 +39,16 @@ class GameClipRecorder(context: Context) : AutoCloseable {
     val isCapturing: Boolean get() = capturingFlag.get()
     val isRecording: Boolean get() = synchronized(recordingLock) { manualSession != null }
 
+    @Throws(IOException::class)
+    fun startCapture() {
+        val profile = readCompanionSettings()
+        configuredReplaySeconds = profile.replaySeconds
+        startCapture(profile.width, profile.height, profile.fps, profile.bitrate)
+    }
+
     @Synchronized
     @Throws(IOException::class)
-    fun startCapture(
-        width: Int = DEFAULT_WIDTH,
-        height: Int = DEFAULT_HEIGHT,
-        fps: Int = DEFAULT_FPS,
-        bitrate: Int = DEFAULT_BITRATE
-    ) {
+    fun startCapture(width: Int, height: Int, fps: Int, bitrate: Int) {
         if (capturingFlag.get() || codec != null) {
             throw IllegalStateException("GameClip capture is already active")
         }
@@ -157,6 +159,43 @@ class GameClipRecorder(context: Context) : AutoCloseable {
             throw IOException("Could not save GameClip replay", failure)
         }
     }
+
+    fun saveConfiguredReplay(): String {
+        val seconds = readCompanionSettings().replaySeconds
+        configuredReplaySeconds = seconds
+        return saveReplay(seconds)
+    }
+
+    @Volatile
+    var configuredReplaySeconds: Int = DEFAULT_REPLAY_SECONDS
+        private set
+
+    private fun readCompanionSettings(): CaptureProfile {
+        return try {
+            val settings = resolver.call(PROVIDER_URI, METHOD_GET_SETTINGS, null, null)
+                ?: throw IOException("No GameClip settings response")
+            val resolution = settings.getString(EXTRA_RESOLUTION) ?: "720p"
+            val fps = settings.getInt(EXTRA_FPS, DEFAULT_FPS).coerceIn(15, 60)
+            val replaySeconds = settings.getInt(EXTRA_REPLAY_SECONDS, DEFAULT_REPLAY_SECONDS)
+                .coerceIn(30, MAX_REPLAY_SECONDS)
+            if (resolution == "1080p") {
+                CaptureProfile(1920, 1080, fps, 12_000_000, replaySeconds)
+            } else {
+                CaptureProfile(DEFAULT_WIDTH, DEFAULT_HEIGHT, fps, DEFAULT_BITRATE, replaySeconds)
+            }
+        } catch (_: Throwable) {
+            CaptureProfile(DEFAULT_WIDTH, DEFAULT_HEIGHT, DEFAULT_FPS,
+                DEFAULT_BITRATE, DEFAULT_REPLAY_SECONDS)
+        }
+    }
+
+    private data class CaptureProfile(
+        val width: Int,
+        val height: Int,
+        val fps: Int,
+        val bitrate: Int,
+        val replaySeconds: Int
+    )
 
     private fun requestSyncFrame() {
         runCatching {
@@ -419,13 +458,18 @@ class GameClipRecorder(context: Context) : AutoCloseable {
         private const val METHOD_CREATE_CLIP = "createClip"
         private const val METHOD_FINISH_CLIP = "finishClip"
         private const val METHOD_ABORT_CLIP = "abortClip"
+        private const val METHOD_GET_SETTINGS = "getSettings"
         private const val EXTRA_DISPLAY_NAME = "displayName"
         private const val EXTRA_CLIP_URI = "clipUri"
         private const val EXTRA_FINAL_URI = "finalUri"
+        private const val EXTRA_RESOLUTION = "resolution"
+        private const val EXTRA_FPS = "fps"
+        private const val EXTRA_REPLAY_SECONDS = "replaySeconds"
         private const val DEFAULT_WIDTH = 1280
         private const val DEFAULT_HEIGHT = 720
         private const val DEFAULT_FPS = 30
         private const val DEFAULT_BITRATE = 6_000_000
+        private const val DEFAULT_REPLAY_SECONDS = 60
         private const val MAX_REPLAY_SECONDS = 120
         private const val MAX_RING_BYTES = 96L * 1024L * 1024L
         private const val DRAIN_TIMEOUT_US = 10_000L
