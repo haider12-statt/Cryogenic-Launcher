@@ -103,6 +103,7 @@ class GameClipRecorder(context: Context) : AutoCloseable {
         }
     }
 
+    @Synchronized
     @Throws(IOException::class)
     fun startManualRecording() {
         if (!capturingFlag.get()) throw IllegalStateException("GameClip capture is not active")
@@ -117,6 +118,7 @@ class GameClipRecorder(context: Context) : AutoCloseable {
         requestSyncFrame()
     }
 
+    @Synchronized
     @Throws(IOException::class)
     fun stopManualRecording() {
         val output = synchronized(recordingLock) {
@@ -131,6 +133,7 @@ class GameClipRecorder(context: Context) : AutoCloseable {
      * Writes a snapshot of the encoded ring. The snapshot begins at a sync frame,
      * uses the encoder's original codec configuration, and is muxed off the render thread.
      */
+    @Synchronized
     @Throws(IOException::class)
     fun saveReplay(seconds: Int): String {
         require(seconds in 1..MAX_REPLAY_SECONDS)
@@ -162,6 +165,7 @@ class GameClipRecorder(context: Context) : AutoCloseable {
         }
     }
 
+    @Synchronized
     fun saveConfiguredReplay(): String {
         val seconds = readCompanionSettings().replaySeconds
         configuredReplaySeconds = seconds
