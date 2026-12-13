@@ -95,6 +95,7 @@ class GameClipRecorder(context: Context) : AutoCloseable {
             }
 
             // VMActivity and the EGL bridge run in the same :game process.
+            ZLBridge.setGameClipTargetFps(fps)
             ZLBridge.setGameClipInputSurface(createdSurface)
             capturingFlag.set(true)
             drainThread = Thread(::drainOutput, "GameClip-MP4Drain").apply {
