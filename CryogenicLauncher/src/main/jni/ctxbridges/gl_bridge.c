@@ -327,8 +327,16 @@ static void gameclip_log_render_context_once(void) {
             int sample_buffers = -1;
             int samples = -1;
             get_gl_integer(0x8CA6, &framebuffer_binding); // GL_FRAMEBUFFER_BINDING
-            get_gl_integer(0x80A8, &sample_buffers);      // GL_SAMPLE_BUFFERS
-            get_gl_integer(0x80A9, &samples);             // GL_SAMPLES
+            /*
+             * GL_SAMPLE_BUFFERS / GL_SAMPLES are not core GLES 2.0 queries.
+             * Avoid generating GL_INVALID_ENUM on older GLES contexts.
+             */
+            bool is_gles2 = gl_version != NULL
+                    && strstr(gl_version, "OpenGL ES 2.") != NULL;
+            if (!is_gles2) {
+                get_gl_integer(0x80A8, &sample_buffers); // GL_SAMPLE_BUFFERS
+                get_gl_integer(0x80A9, &samples);        // GL_SAMPLES
+            }
             __android_log_print(ANDROID_LOG_INFO, "GameClipEGL",
                     "active framebuffer state: binding=%d sampleBuffers=%d samples=%d",
                     framebuffer_binding, sample_buffers, samples);
