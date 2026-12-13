@@ -242,8 +242,14 @@ class GameClipRecorder(context: Context) : AutoCloseable {
         val rawUri = reservation.getString(EXTRA_CLIP_URI)
             ?: throw IOException("GameClip companion returned no clip URI")
         val uri = Uri.parse(rawUri)
-        val descriptor = resolver.openFileDescriptor(uri, "w")
-            ?: throw IOException("Could not open private GameClip output")
+        val descriptor = try {
+            resolver.openFileDescriptor(uri, "w")
+                ?: throw IOException("Could not open private GameClip output")
+        } catch (failure: Throwable) {
+            runCatching { abortClip(uri) }
+            if (failure is IOException) throw failure
+            throw IOException("Could not open private GameClip output", failure)
+        }
         try {
             val muxer = MediaMuxer(
                 descriptor.fileDescriptor,
@@ -322,13 +328,12 @@ class GameClipRecorder(context: Context) : AutoCloseable {
                 if (error is IOException) throw error
                 throw IOException("Could not finalize GameClip MP4", error)
             }
-            try {
+            return try {
                 finalizeClip(uri)
             } catch (error: Throwable) {
                 runCatching { abortClip(uri) }
                 throw IOException("MP4 was encoded but could not be added to the GameClip library", error)
             }
-            return uri.lastPathSegment ?: "GameClip.mp4"
         }
 
         fun abort() {
@@ -340,10 +345,13 @@ class GameClipRecorder(context: Context) : AutoCloseable {
         }
     }
 
-    private fun finalizeClip(uri: Uri) {
+    private fun finalizeClip(uri: Uri): String {
         val extras = Bundle().apply { putString(EXTRA_CLIP_URI, uri.toString()) }
-        resolver.call(PROVIDER_URI, METHOD_FINISH_CLIP, null, extras)
+        val result = resolver.call(PROVIDER_URI, METHOD_FINISH_CLIP, null, extras)
             ?: throw IOException("GameClip companion did not finalize the clip")
+        val finalUri = result.getString(EXTRA_FINAL_URI)?.let(Uri::parse)
+            ?: throw IOException("GameClip companion returned no finalized URI")
+        return finalUri.lastPathSegment ?: "GameClip.mp4"
     }
 
     private fun abortClip(uri: Uri) {
@@ -413,6 +421,7 @@ class GameClipRecorder(context: Context) : AutoCloseable {
         private const val METHOD_ABORT_CLIP = "abortClip"
         private const val EXTRA_DISPLAY_NAME = "displayName"
         private const val EXTRA_CLIP_URI = "clipUri"
+        private const val EXTRA_FINAL_URI = "finalUri"
         private const val DEFAULT_WIDTH = 1280
         private const val DEFAULT_HEIGHT = 720
         private const val DEFAULT_FPS = 30
