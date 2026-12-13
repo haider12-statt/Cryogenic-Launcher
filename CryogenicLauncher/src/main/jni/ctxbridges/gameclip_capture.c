@@ -28,6 +28,7 @@ static int output_width;
 static int output_height;
 static bool disabled_for_current_surface;
 static int64_t last_capture_ns;
+static PFNEGLPRESENTATIONTIMEANDROIDPROC egl_presentation_time_android;
 
 static const char *VERTEX_SHADER =
         "attribute vec2 aPosition;\n"
@@ -202,6 +203,10 @@ static bool create_encoder_context(EGLDisplay display, EGLConfig config,
         return false;
     }
     if (eglSwapInterval_p != NULL) eglSwapInterval_p(display, 0);
+    if (egl_presentation_time_android == NULL && eglGetProcAddress_p != NULL) {
+        egl_presentation_time_android = (PFNEGLPRESENTATIONTIMEANDROIDPROC)
+                eglGetProcAddress_p("eglPresentationTimeANDROID");
+    }
 
     encoder_program = create_encoder_program();
     if (encoder_program == 0) return false;
@@ -318,6 +323,10 @@ static bool render_shared_texture_to_encoder(EGLDisplay display) {
         return false;
     }
 
+    if (egl_presentation_time_android != NULL) {
+        egl_presentation_time_android(display, encoder_surface,
+                (EGLnsecsANDROID) monotonic_ns());
+    }
     if (!eglSwapBuffers_p(display, encoder_surface)) {
         __android_log_print(ANDROID_LOG_ERROR, GAMECLIP_TAG,
                 "encoder EGL swap failed: 0x%x", eglGetError_p());
