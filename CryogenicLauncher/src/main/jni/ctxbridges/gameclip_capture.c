@@ -181,6 +181,16 @@ static bool create_encoder_context(EGLDisplay display, EGLConfig config,
     }
 
     encoder_context = eglCreateContext_p(display, config, game_context, context_attributes);
+    if (encoder_context == EGL_NO_CONTEXT && client_version > 2) {
+        const EGLint fallback_attributes[] = {
+                EGL_CONTEXT_CLIENT_VERSION, 2,
+                EGL_NONE
+        };
+        __android_log_print(ANDROID_LOG_WARN, GAMECLIP_TAG,
+                "GLES%d shared context failed; retrying with GLES2: 0x%x",
+                client_version, eglGetError_p());
+        encoder_context = eglCreateContext_p(display, config, game_context, fallback_attributes);
+    }
     if (encoder_context == EGL_NO_CONTEXT) {
         __android_log_print(ANDROID_LOG_ERROR, GAMECLIP_TAG,
                 "capture could not create shared EGL context: 0x%x", eglGetError_p());
