@@ -11,7 +11,7 @@
 #include <time.h>
 
 #define GAMECLIP_TAG "GameClipNative"
-#define GAMECLIP_TARGET_FPS 30
+#define GAMECLIP_DEFAULT_TARGET_FPS 30
 
 static ANativeWindow *encoder_window;
 static EGLSurface encoder_surface = EGL_NO_SURFACE;
@@ -28,6 +28,7 @@ static int output_width;
 static int output_height;
 static bool disabled_for_current_surface;
 static int64_t last_capture_ns;
+static volatile int gameclip_target_fps = GAMECLIP_DEFAULT_TARGET_FPS;
 static PFNEGLPRESENTATIONTIMEANDROIDPROC egl_presentation_time_android;
 
 static const char *VERTEX_SHADER =
@@ -379,7 +380,7 @@ void gameclip_capture_frame(EGLDisplay display, EGLConfig config,
             || width <= 0 || height <= 0) goto done;
 
     int64_t now = monotonic_ns();
-    const int64_t interval = 1000000000LL / GAMECLIP_TARGET_FPS;
+    const int64_t interval = 1000000000LL / gameclip_target_fps;
     if (last_capture_ns != 0 && now - last_capture_ns < interval) goto done;
     last_capture_ns = now;
 
@@ -405,6 +406,14 @@ void gameclip_capture_frame(EGLDisplay display, EGLConfig config,
 done:
     /* Unblocks Java EOS only after the in-flight GPU submission has returned. */
     gameclip_release_encoder_window(window);
+}
+
+void gameclip_set_target_fps(int fps) {
+    if (fps < 15) fps = 15;
+    if (fps > 60) fps = 60;
+    gameclip_target_fps = fps;
+    __android_log_print(ANDROID_LOG_INFO, GAMECLIP_TAG,
+            "capture frame-rate limit set to %d FPS", fps);
 }
 
 void gameclip_capture_release(EGLDisplay display, EGLContext game_context,
