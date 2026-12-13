@@ -1,7 +1,7 @@
 name: Debug APKs
 
-# Gera os APKs debug (arm64-v8a, armeabi-v7a e as versões IS) sempre que o código-fonte é atualizado.
-# Os APKs ficam em Actions > (execução) > Artifacts.
+# Build 32-compatible standalone Debug APK. Run manually from the selected branch.
+# Produces only arm64-v8a with normal storage; artifact is in Actions > Artifacts.
 
 on:
   push:
