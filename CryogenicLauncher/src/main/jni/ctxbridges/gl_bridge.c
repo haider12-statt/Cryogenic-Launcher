@@ -211,7 +211,20 @@ void gl_make_current(gl_render_window_t* bundle) {
 
 }
 
-static bool gameclip_egl_probe_logged = false;
+static EGLContext gameclip_logged_context = EGL_NO_CONTEXT;
+
+static bool gameclip_has_extension(const char* extensions, const char* wanted) {
+    if (extensions == NULL || wanted == NULL || wanted[0] == '\0') return false;
+    size_t wanted_len = strlen(wanted);
+    const char* cursor = extensions;
+    while ((cursor = strstr(cursor, wanted)) != NULL) {
+        bool left_ok = cursor == extensions || cursor[-1] == ' ';
+        bool right_ok = cursor[wanted_len] == '\0' || cursor[wanted_len] == ' ';
+        if (left_ok && right_ok) return true;
+        cursor += wanted_len;
+    }
+    return false;
+}
 
 /*
  * GameClip feasibility probe.
@@ -220,11 +233,10 @@ static bool gameclip_egl_probe_logged = false;
  * surface, swap interval, or frame contents.
  */
 static void gameclip_log_render_context_once(void) {
-    if (gameclip_egl_probe_logged) return;
-    gameclip_egl_probe_logged = true;
-
     EGLContext context = eglGetCurrentContext_p != NULL
             ? eglGetCurrentContext_p() : EGL_NO_CONTEXT;
+    if (context == EGL_NO_CONTEXT || context == gameclip_logged_context) return;
+    gameclip_logged_context = context;
     EGLSurface draw = eglGetCurrentSurface_p != NULL
             ? eglGetCurrentSurface_p(EGL_DRAW) : EGL_NO_SURFACE;
     EGLSurface read = eglGetCurrentSurface_p != NULL
@@ -246,10 +258,26 @@ static void gameclip_log_render_context_once(void) {
             currentBundle ? (void*)currentBundle->surface : NULL,
             width_ok ? "" : "?", width,
             height_ok ? "" : "?", height);
+
+    const char* egl_vendor = eglQueryString_p != NULL ? eglQueryString_p(g_EglDisplay, EGL_VENDOR) : NULL;
+    const char* egl_version = eglQueryString_p != NULL ? eglQueryString_p(g_EglDisplay, EGL_VERSION) : NULL;
+    const char* egl_extensions = eglQueryString_p != NULL ? eglQueryString_p(g_EglDisplay, EGL_EXTENSIONS) : NULL;
+    __android_log_print(ANDROID_LOG_INFO, "GameClipEGL",
+            "EGL vendor=%s version=%s extensionsAvailable=%s",
+            egl_vendor != NULL ? egl_vendor : "unavailable",
+            egl_version != NULL ? egl_version : "unavailable",
+            egl_extensions != NULL ? "yes" : "no");
+    __android_log_print(ANDROID_LOG_INFO, "GameClipEGL",
+            "interop extensions: KHR_image=%d KHR_fence_sync=%d ANDROID_native_fence_sync=%d EXT_image_dma_buf_import=%d",
+            gameclip_has_extension(egl_extensions, "EGL_KHR_image"),
+            gameclip_has_extension(egl_extensions, "EGL_KHR_fence_sync"),
+            gameclip_has_extension(egl_extensions, "EGL_ANDROID_native_fence_sync"),
+            gameclip_has_extension(egl_extensions, "EGL_EXT_image_dma_buf_import"));
 }
 
 void gl_swap_buffers() {
-    if (currentBundle != NULL) gameclip_log_render_context_once();
+    if (currentBundle == NULL) return;
+    gameclip_log_render_context_once();
 
     if (currentBundle->state == STATE_RENDERER_NEW_WINDOW)
     {
