@@ -97,10 +97,12 @@ public final class GameClipRecorder implements AutoCloseable {
             format.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2);
             codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
             surface = codec.createInputSurface();
-            ZLBridge.setGameClipInputSurface(surface);
             mediaMuxer = new MediaMuxer(descriptor.getFileDescriptor(),
                     MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
             codec.start();
+            // Publish the native window only after the encoder is fully started.
+            // The render thread may observe it immediately and create an EGL surface.
+            ZLBridge.setGameClipInputSurface(surface);
             return new GameClipRecorder(codec, mediaMuxer, descriptor, surface);
         } catch (Exception failure) {
             if (surface != null) {
