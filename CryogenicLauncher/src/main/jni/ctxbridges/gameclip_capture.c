@@ -6,6 +6,7 @@
 #include <android/log.h>
 #include <android/native_window.h>
 #include <stdbool.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
