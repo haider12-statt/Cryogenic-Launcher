@@ -13,6 +13,7 @@
 #include <EGL/egl.h>
 #include <GL/osmesa.h>
 #include "ctxbridges/egl_loader.h"
+#include "ctxbridges/gameclip_capture.h"
 #include "ctxbridges/osmesa_loader.h"
 #include "ctxbridges/renderer_config.h"
 #include "ctxbridges/virgl_bridge.h"
@@ -104,6 +105,14 @@ EXTERNAL_API void pojavTerminate() {
             // Nothing to do here
         } break;
     }
+}
+
+JNIEXPORT void JNICALL
+Java_com_russoviller_cryogenic_bridge_ZLBridge_setGameClipTargetFps(
+        JNIEnv *env, jclass clazz, jint fps) {
+    (void) env;
+    (void) clazz;
+    gameclip_set_target_fps((int) fps);
 }
 
 JNIEXPORT void JNICALL
