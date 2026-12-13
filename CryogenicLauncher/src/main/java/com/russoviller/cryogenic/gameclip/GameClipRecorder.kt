@@ -44,7 +44,19 @@ class GameClipRecorder(context: Context) : AutoCloseable {
     fun startCapture() {
         val profile = readCompanionSettings()
         configuredReplaySeconds = profile.replaySeconds
-        startCapture(profile.width, profile.height, profile.fps, profile.bitrate)
+        try {
+            startCapture(profile.width, profile.height, profile.fps, profile.bitrate)
+        } catch (preferredFailure: Throwable) {
+            if (profile.width == DEFAULT_WIDTH && profile.height == DEFAULT_HEIGHT &&
+                profile.fps == DEFAULT_FPS
+            ) throw preferredFailure
+            try {
+                startCapture(DEFAULT_WIDTH, DEFAULT_HEIGHT, DEFAULT_FPS, DEFAULT_BITRATE)
+            } catch (fallbackFailure: Throwable) {
+                fallbackFailure.addSuppressed(preferredFailure)
+                throw fallbackFailure
+            }
+        }
     }
 
     @Synchronized
