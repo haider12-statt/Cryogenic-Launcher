@@ -33,9 +33,10 @@ jobs:
     timeout-minutes: 90
     strategy:
       fail-fast: false
+      # Build only the normal-storage arm64-v8a package used by Build 32.
       matrix:
-        arch: [arm64, arm]
-        storage: ['', is]
+        arch: [arm64]
+        storage: ['']
 
     steps:
       - name: Checkout
