@@ -35,6 +35,7 @@ class GameClipRecorder(context: Context) : AutoCloseable {
     @Volatile private var manualSession: ClipOutput? = null
 
     private var ringBytes = 0L
+    @Volatile private var maxRingBytes = DEFAULT_RING_BYTES
     private val capturingFlag = AtomicBoolean(false)
     val isCapturing: Boolean get() = capturingFlag.get()
     val isRecording: Boolean get() = synchronized(recordingLock) { manualSession != null }
@@ -54,6 +55,7 @@ class GameClipRecorder(context: Context) : AutoCloseable {
         }
         require(width >= 320 && height >= 240 && width % 2 == 0 && height % 2 == 0)
         require(fps in 15..60 && bitrate >= 500_000)
+        maxRingBytes = maxOf(DEFAULT_RING_BYTES, bitrate.toLong() * MAX_REPLAY_SECONDS / 8L * 110L / 100L)
 
         var createdCodec: MediaCodec? = null
         var createdSurface: Surface? = null
@@ -252,7 +254,7 @@ class GameClipRecorder(context: Context) : AutoCloseable {
             while (replayRing.isNotEmpty()) {
                 val first = replayRing.peekFirst()
                 val tooOld = newestPts - first.presentationTimeUs > MAX_REPLAY_SECONDS * 1_000_000L
-                val tooLarge = ringBytes > MAX_RING_BYTES
+                val tooLarge = ringBytes > maxRingBytes
                 if (!tooOld && !tooLarge) break
                 ringBytes -= replayRing.removeFirst().bytes.size
             }
@@ -471,7 +473,7 @@ class GameClipRecorder(context: Context) : AutoCloseable {
         private const val DEFAULT_BITRATE = 6_000_000
         private const val DEFAULT_REPLAY_SECONDS = 60
         private const val MAX_REPLAY_SECONDS = 120
-        private const val MAX_RING_BYTES = 96L * 1024L * 1024L
+        private const val DEFAULT_RING_BYTES = 96L * 1024L * 1024L
         private const val DRAIN_TIMEOUT_US = 10_000L
         private const val FINALIZE_TIMEOUT_MS = 15_000L
     }
