@@ -32,7 +32,7 @@ jobs:
           echo "ANDROID_SDK_ROOT=/usr/local/lib/android/sdk" >> "$GITHUB_ENV"
           echo "/usr/local/lib/android/sdk/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
           yes | /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager --licenses
-          /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;25.2.9519653"
+          /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager "platforms;android-37" "build-tools;36.0.0" "ndk;25.2.9519653"
           echo "ANDROID_NDK_HOME=/usr/local/lib/android/sdk/ndk/25.2.9519653" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_ROOT=/usr/local/lib/android/sdk/ndk/25.2.9519653" >> "$GITHUB_ENV"
 
@@ -55,9 +55,7 @@ jobs:
 
       - name: Build arm64 Debug APK
         run: |
-          # Runner currently provides API 36; use it only for this CI build.
-          sed -i 's/version = release(37) {/version = release(36) {/; /minorApiLevel = 2/d' CryogenicLauncher/build.gradle.kts
-          sed -i 's/compileSdk = 37/compileSdk = 36/' PetLib/build.gradle.kts
+          # Build against API 37.0: current AndroidX dependencies require API 37.
           chmod +x gradlew
           ./gradlew --no-daemon :CryogenicLauncher:assembleDebug -Darch=arm64 \
             -Pdefault_store_password=ci-placeholder \

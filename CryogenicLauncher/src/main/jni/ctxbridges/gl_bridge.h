@@ -21,6 +21,7 @@ void gl_make_current(gl_render_window_t* bundle);
 void gl_swap_buffers();
 void gl_setup_window();
 void gl_swap_interval(int swapInterval);
+void gl_release_gameclip_capture(void);
 struct ANativeWindow *gameclip_acquire_encoder_window(void);
 void gameclip_release_encoder_window(struct ANativeWindow *window);
 

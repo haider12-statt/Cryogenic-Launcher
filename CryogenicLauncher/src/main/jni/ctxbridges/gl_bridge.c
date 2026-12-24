@@ -15,6 +15,10 @@
 #include "gpu_timer.h"
 #include "gameclip_capture.h"
 
+#ifndef EGL_RECORDABLE_ANDROID
+#define EGL_RECORDABLE_ANDROID 0x3142
+#endif
+
 int cryo_desired_swap_interval(void);
 
 //
@@ -99,14 +103,44 @@ gl_render_window_t* gl_init_context(gl_render_window_t *share) {
                     desktop_gl ? EGL_OPENGL_BIT : EGL_OPENGL_ES2_BIT,
                     EGL_NONE
                     };
+    EGLint recordable_attributes[] = { EGL_BLUE_SIZE, 8,
+                    EGL_GREEN_SIZE, 8,
+                    EGL_RED_SIZE, 8,
+                    EGL_ALPHA_SIZE, 8,
+                    EGL_DEPTH_SIZE, 24,
+                    EGL_SURFACE_TYPE,
+                    EGL_WINDOW_BIT|EGL_PBUFFER_BIT,
+                    EGL_RENDERABLE_TYPE,
+                    desktop_gl ? EGL_OPENGL_BIT : EGL_OPENGL_ES2_BIT,
+                    EGL_RECORDABLE_ANDROID, EGL_TRUE,
+                    EGL_NONE
+                    };
+    const char *egl_extensions = eglQueryString_p != NULL
+            ? eglQueryString_p(g_EglDisplay, EGL_EXTENSIONS) : NULL;
+    EGLint *selected_attributes =
+            egl_extensions != NULL && strstr(egl_extensions, "EGL_ANDROID_recordable") != NULL
+            ? recordable_attributes : egl_attributes;
     EGLint num_configs = 0;
 
-    if (eglChooseConfig_p(g_EglDisplay, egl_attributes, NULL, 0, &num_configs) != EGL_TRUE)
+    if (eglChooseConfig_p(g_EglDisplay, selected_attributes, NULL, 0, &num_configs) != EGL_TRUE)
     {
         __android_log_print(ANDROID_LOG_ERROR, g_LogTag, "eglChooseConfig_p() failed: %04x",
                             eglGetError_p());
         free(bundle);
         return NULL;
+    }
+
+    if (num_configs == 0 && selected_attributes != egl_attributes)
+    {
+        __android_log_print(ANDROID_LOG_WARN, g_LogTag,
+                "No recordable EGL config found; falling back to the normal game config (GameClip capture will be unavailable)");
+        selected_attributes = egl_attributes;
+        if (eglChooseConfig_p(g_EglDisplay, selected_attributes, NULL, 0, &num_configs) != EGL_TRUE) {
+            __android_log_print(ANDROID_LOG_ERROR, g_LogTag,
+                    "eglChooseConfig_p() fallback failed: %04x", eglGetError_p());
+            free(bundle);
+            return NULL;
+        }
     }
 
     if (num_configs == 0)
@@ -117,8 +151,14 @@ gl_render_window_t* gl_init_context(gl_render_window_t *share) {
         return NULL;
     }
 
-    eglChooseConfig_p(g_EglDisplay, egl_attributes, &bundle->config, 1, &num_configs);
+    eglChooseConfig_p(g_EglDisplay, selected_attributes, &bundle->config, 1, &num_configs);
     eglGetConfigAttrib_p(g_EglDisplay, bundle->config, EGL_NATIVE_VISUAL_ID, &bundle->format);
+    EGLint recordable = EGL_FALSE;
+    if (eglGetConfigAttrib_p(g_EglDisplay, bundle->config,
+            EGL_RECORDABLE_ANDROID, &recordable) == EGL_TRUE) {
+        __android_log_print(ANDROID_LOG_INFO, "GameClipEGL",
+                "selected game EGL config recordable=%d", recordable);
+    }
 
     {
         EGLBoolean bindResult;
@@ -459,6 +499,12 @@ void gl_setup_window() {
 
 void gl_swap_interval(int swapInterval) {
     eglSwapInterval_p(g_EglDisplay, swapInterval);
+}
+
+void gl_release_gameclip_capture(void) {
+    EGLContext context = currentBundle != NULL ? currentBundle->context : EGL_NO_CONTEXT;
+    EGLSurface surface = currentBundle != NULL ? currentBundle->surface : EGL_NO_SURFACE;
+    gameclip_capture_release(g_EglDisplay, context, surface);
 }
 
 JNIEXPORT void JNICALL

@@ -17,6 +17,10 @@ typedef EGLBoolean (EGLAPIENTRYP GameClipPresentationTimeProc)(
 #define GAMECLIP_TAG "GameClipNative"
 #define GAMECLIP_DEFAULT_TARGET_FPS 30
 
+#ifndef EGL_RECORDABLE_ANDROID
+#define EGL_RECORDABLE_ANDROID 0x3142
+#endif
+
 static ANativeWindow *encoder_window;
 static EGLSurface encoder_surface = EGL_NO_SURFACE;
 static EGLContext encoder_context = EGL_NO_CONTEXT;
@@ -166,6 +170,15 @@ static bool create_encoder_context(EGLDisplay display, EGLConfig config,
         return false;
     }
 
+    EGLint recordable = EGL_FALSE;
+    if (eglGetConfigAttrib_p == NULL
+            || eglGetConfigAttrib_p(display, config, EGL_RECORDABLE_ANDROID, &recordable) != EGL_TRUE
+            || recordable != EGL_TRUE) {
+        __android_log_print(ANDROID_LOG_ERROR, GAMECLIP_TAG,
+                "capture disabled: selected game EGL config is not Android-recordable");
+        return false;
+    }
+
     int client_version = strstr(version, "OpenGL ES 3") != NULL ? 3 : 2;
     const EGLint context_attributes[] = {
             EGL_CONTEXT_CLIENT_VERSION, client_version,
@@ -201,16 +214,7 @@ static bool create_encoder_context(EGLDisplay display, EGLConfig config,
         return false;
     }
 
-    float source_aspect = (float) source_width / (float) source_height;
-    float output_aspect = (float) output_width / (float) output_height;
-    float scale_x = 1.0f;
-    float scale_y = 1.0f;
-    if (source_aspect > output_aspect) scale_y = output_aspect / source_aspect;
-    else scale_x = source_aspect / output_aspect;
-    const GLfloat positions[] = {
-            -scale_x, -scale_y,  scale_x, -scale_y,
-            -scale_x,  scale_y,  scale_x,  scale_y
-    };
+    /* Viewport sizing is calculated after the encoder surface dimensions are known. */
 
     if (!eglMakeCurrent_p(display, encoder_surface, encoder_surface, encoder_context)) {
         __android_log_print(ANDROID_LOG_ERROR, GAMECLIP_TAG,
@@ -280,8 +284,13 @@ static bool copy_game_frame_to_shared_texture(int width, int height) {
         source_width = width;
         source_height = height;
     }
+    /* Capture the final window framebuffer, not an intermediate Minecraft FBO. */
+    GLint previous_framebuffer = 0;
+    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &previous_framebuffer);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, width, height);
     GLenum error = glGetError();
+    glBindFramebuffer(GL_FRAMEBUFFER, (GLuint) previous_framebuffer);
 
     glBindTexture(GL_TEXTURE_2D, (GLuint) previous_binding);
     glActiveTexture((GLenum) previous_active);
@@ -314,7 +323,21 @@ static bool render_shared_texture_to_encoder(EGLDisplay display) {
         return false;
     }
 
-    glViewport(0, 0, output_width, output_height);
+    /* Fit the game frame inside the encoder surface without stretching it. */
+    float source_aspect = (float) source_width / (float) source_height;
+    float output_aspect = (float) output_width / (float) output_height;
+    int viewport_width = output_width;
+    int viewport_height = output_height;
+    if (source_aspect > output_aspect) {
+        viewport_height = (int) ((float) output_width / source_aspect + 0.5f);
+    } else {
+        viewport_width = (int) ((float) output_height * source_aspect + 0.5f);
+    }
+    if (viewport_width < 1) viewport_width = 1;
+    if (viewport_height < 1) viewport_height = 1;
+    glViewport((output_width - viewport_width) / 2,
+               (output_height - viewport_height) / 2,
+               viewport_width, viewport_height);
     glDisable(GL_SCISSOR_TEST);
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT);

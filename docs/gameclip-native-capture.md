@@ -19,9 +19,12 @@ This implementation does **not** claim support for OSMesa, VirGL, Zink, or nativ
 
 ## Verification and known limits
 
+- CI builds against Android API 37.0 because the current AndroidX dependency graph requires API 37; the APK targetSdk and minSdk are unchanged.
 - The native/Kotlin compile-verification workflow checks source compilation only; it is not device validation.
 - The arm64 debug workflow builds a Build-32-compatible APK, then checks the package ID, version, and stable debug signing certificate before uploading the artifact.
 - A successful build cannot prove that the active Krypton driver accepts shared EGL contexts or that the copied framebuffer is the final, single-sample image. Those require an on-device run and inspection of the GameClip EGL diagnostics.
+- The game EGL config is selected as Android-recordable when the active EGL implementation advertises `EGL_ANDROID_recordable`; the capture backend refuses to create an encoder surface from a non-recordable config.
+- The framebuffer copy explicitly selects the default window framebuffer and restores the previous binding. The encoder draw uses a centered fit viewport, preserving the game's aspect ratio with black bars rather than stretching.
 - The initial implementation uses `glFinish()` after the framebuffer copy for conservative cross-context synchronization. This can add GPU stalls; performance and frame pacing must be measured on the target device before considering the path production-ready.
 - Multisampled or non-default framebuffer configurations may need an explicit resolve step. The current path must be treated as unvalidated for such configurations.
 - The launcher does not capture Android UI or use MediaProjection; it intends to encode Minecraft render output only.

@@ -29,7 +29,7 @@ jobs:
           echo "ANDROID_SDK_ROOT=/usr/local/lib/android/sdk" >> "$GITHUB_ENV"
           echo "/usr/local/lib/android/sdk/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
           yes | /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager --licenses
-          /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;25.2.9519653"
+          /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager "platforms;android-37" "build-tools;36.0.0" "ndk;25.2.9519653"
           echo "ANDROID_NDK_HOME=/usr/local/lib/android/sdk/ndk/25.2.9519653" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_ROOT=/usr/local/lib/android/sdk/ndk/25.2.9519653" >> "$GITHUB_ENV"
 
@@ -46,9 +46,7 @@ jobs:
 
       - name: Compile launcher Kotlin and native EGL bridge
         run: |
-          # CI compatibility: compile source against Android 16/API 36 until API 37.2 is available.
-          sed -i 's/version = release(37) {/version = release(36) {/; /minorApiLevel = 2/d' CryogenicLauncher/build.gradle.kts
-          sed -i 's/compileSdk = 37/compileSdk = 36/' PetLib/build.gradle.kts
+          # Compile against API 37.0; do not mutate project build files in CI.
           ./gradlew --no-daemon \
             :CryogenicLauncher:compileDebugKotlin \
             :CryogenicLauncher:externalNativeBuildDebug \
@@ -61,3 +59,4 @@ jobs:
             -Plauncher_version_code=108501 \
             -Plauncher_version_name=r1.8.5 \
             -Darch=arm64
+
