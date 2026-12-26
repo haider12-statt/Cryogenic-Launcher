@@ -47,6 +47,15 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Build bundled GameClip Fabric mod
+        run: |
+          ./gradlew --no-daemon -p gameclip-mod build
+          mkdir -p CryogenicLauncher/src/main/assets/gameclip
+          MOD_JAR="$(find gameclip-mod/build/libs -maxdepth 1 -name 'gameclip-*.jar' ! -name '*sources*' -print -quit)"
+          test -n "$MOD_JAR"
+          cp "$MOD_JAR" CryogenicLauncher/src/main/assets/gameclip/gameclip-mod.jar
+          test -s CryogenicLauncher/src/main/assets/gameclip/gameclip-mod.jar
+
       - name: Prepare stable Build 32-compatible debug signing
         run: |
           test -f .github/ci/debug.keystore
