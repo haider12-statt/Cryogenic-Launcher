@@ -13,6 +13,7 @@
 #include <EGL/egl.h>
 #include <GL/osmesa.h>
 #include "ctxbridges/egl_loader.h"
+#include "ctxbridges/gameclip_capture.h"
 #include "ctxbridges/osmesa_loader.h"
 #include "ctxbridges/renderer_config.h"
 #include "ctxbridges/virgl_bridge.h"
@@ -32,6 +33,7 @@
 #include <time.h>
 #include "utils.h"
 #include "ctxbridges/bridge_tbl.h"
+#include "ctxbridges/gl_bridge.h"
 #include "ctxbridges/osm_bridge.h"
 
 #define GLFW_CLIENT_API 0x22001
@@ -50,14 +52,27 @@ struct PotatoBridge potatoBridge;
 /* GameClip encoder surface handoff. The renderer acquires its own ANativeWindow
  * reference; Java may release/recreate the Surface independently. */
 static pthread_mutex_t gameclip_window_mutex = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t gameclip_window_idle = PTHREAD_COND_INITIALIZER;
+static unsigned int gameclip_active_captures = 0;
 static ANativeWindow *gameclip_encoder_window = NULL;
 
 ANativeWindow *gameclip_acquire_encoder_window(void) {
     pthread_mutex_lock(&gameclip_window_mutex);
     ANativeWindow *window = gameclip_encoder_window;
-    if (window != NULL) ANativeWindow_acquire(window);
+    if (window != NULL) {
+        ANativeWindow_acquire(window);
+        gameclip_active_captures++;
+    }
     pthread_mutex_unlock(&gameclip_window_mutex);
     return window;
+}
+
+void gameclip_release_encoder_window(ANativeWindow *window) {
+    if (window != NULL) ANativeWindow_release(window);
+    pthread_mutex_lock(&gameclip_window_mutex);
+    if (gameclip_active_captures > 0) gameclip_active_captures--;
+    if (gameclip_active_captures == 0) pthread_cond_broadcast(&gameclip_window_idle);
+    pthread_mutex_unlock(&gameclip_window_mutex);
 }
 
 
@@ -75,6 +90,8 @@ EXTERNAL_API void pojavTerminate() {
 
     switch (pojav_environ->config_renderer) {
         case RENDERER_GL4ES: {
+            /* Release the GameClip encoder EGL objects before tearing down the game EGL display. */
+            gl_release_gameclip_capture();
             eglMakeCurrent_p(potatoBridge.eglDisplay, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
             eglDestroySurface_p(potatoBridge.eglDisplay, potatoBridge.eglSurface);
             eglDestroyContext_p(potatoBridge.eglDisplay, potatoBridge.eglContext);
@@ -94,12 +111,24 @@ EXTERNAL_API void pojavTerminate() {
 }
 
 JNIEXPORT void JNICALL
+Java_com_russoviller_cryogenic_bridge_ZLBridge_setGameClipTargetFps(
+        JNIEnv *env, jclass clazz, jint fps) {
+    (void) env;
+    (void) clazz;
+    gameclip_set_target_fps((int) fps);
+}
+
+JNIEXPORT void JNICALL
 Java_com_russoviller_cryogenic_bridge_ZLBridge_setGameClipInputSurface(
         JNIEnv *env, jclass clazz, jobject surface) {
     ANativeWindow *next = surface != NULL ? ANativeWindow_fromSurface(env, surface) : NULL;
     pthread_mutex_lock(&gameclip_window_mutex);
     ANativeWindow *previous = gameclip_encoder_window;
     gameclip_encoder_window = next;
+    /* Stop/EOS must not race a frame currently being submitted to MediaCodec. */
+    while (gameclip_active_captures > 0) {
+        pthread_cond_wait(&gameclip_window_idle, &gameclip_window_mutex);
+    }
     pthread_mutex_unlock(&gameclip_window_mutex);
     if (previous != NULL) ANativeWindow_release(previous);
     __android_log_print(ANDROID_LOG_INFO, "GameClipNative",
