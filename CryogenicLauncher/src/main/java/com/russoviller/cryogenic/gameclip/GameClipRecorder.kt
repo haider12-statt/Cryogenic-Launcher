@@ -5,15 +5,15 @@ import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
 import android.media.MediaMuxer
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.ParcelFileDescriptor
 import android.view.Surface
 import com.russoviller.cryogenic.bridge.ZLBridge
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.util.ArrayDeque
+import java.io.File
+import android.os.Environment
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -21,7 +21,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * to the MediaCodec input Surface; encoded samples feed both manual recording and replay.
  */
 class GameClipRecorder(context: Context) : AutoCloseable {
-    private val resolver = context.applicationContext.contentResolver
+    private val appContext = context.applicationContext
     private val ringLock = Any()
     private val recordingLock = Any()
     private val replayRing = ArrayDeque<EncodedSample>()
@@ -42,7 +42,7 @@ class GameClipRecorder(context: Context) : AutoCloseable {
 
     @Throws(IOException::class)
     fun startCapture() {
-        val profile = readCompanionSettings()
+        val profile = readSettings()
         configuredReplaySeconds = profile.replaySeconds
         try {
             startCapture(profile.width, profile.height, profile.fps, profile.bitrate)
@@ -180,7 +180,7 @@ class GameClipRecorder(context: Context) : AutoCloseable {
 
     @Synchronized
     fun saveConfiguredReplay(): String {
-        val seconds = readCompanionSettings().replaySeconds
+        val seconds = readSettings().replaySeconds
         configuredReplaySeconds = seconds
         return saveReplay(seconds)
     }
@@ -189,22 +189,16 @@ class GameClipRecorder(context: Context) : AutoCloseable {
     var configuredReplaySeconds: Int = DEFAULT_REPLAY_SECONDS
         private set
 
-    private fun readCompanionSettings(): CaptureProfile {
-        return try {
-            val settings = resolver.call(PROVIDER_URI, METHOD_GET_SETTINGS, null, null)
-                ?: throw IOException("No GameClip settings response")
-            val resolution = settings.getString(EXTRA_RESOLUTION) ?: "720p"
-            val fps = settings.getInt(EXTRA_FPS, DEFAULT_FPS).coerceIn(15, 60)
-            val replaySeconds = settings.getInt(EXTRA_REPLAY_SECONDS, DEFAULT_REPLAY_SECONDS)
-                .coerceIn(30, MAX_REPLAY_SECONDS)
-            if (resolution == "1080p") {
-                CaptureProfile(1920, 1080, fps, 8_000_000, replaySeconds)
-            } else {
-                CaptureProfile(DEFAULT_WIDTH, DEFAULT_HEIGHT, fps, DEFAULT_BITRATE, replaySeconds)
-            }
-        } catch (_: Throwable) {
-            CaptureProfile(DEFAULT_WIDTH, DEFAULT_HEIGHT, DEFAULT_FPS,
-                DEFAULT_BITRATE, DEFAULT_REPLAY_SECONDS)
+    private fun readSettings(): CaptureProfile {
+        val preferences = appContext.getSharedPreferences("gameclip_settings", Context.MODE_PRIVATE)
+        val resolution = preferences.getString("resolution", "720p") ?: "720p"
+        val fps = preferences.getInt("fps", DEFAULT_FPS).coerceIn(15, 60)
+        val replaySeconds = preferences.getInt("replay_seconds", DEFAULT_REPLAY_SECONDS)
+            .coerceIn(30, MAX_REPLAY_SECONDS)
+        return if (resolution == "1080p") {
+            CaptureProfile(1920, 1080, fps, 8_000_000, replaySeconds)
+        } else {
+            CaptureProfile(DEFAULT_WIDTH, DEFAULT_HEIGHT, fps, DEFAULT_BITRATE, replaySeconds)
         }
     }
 
@@ -292,40 +286,32 @@ class GameClipRecorder(context: Context) : AutoCloseable {
         }
     }
 
+    private fun clipsDirectory(): File {
+        val movies = appContext.getExternalFilesDir(Environment.DIRECTORY_MOVIES)
+            ?: File(appContext.filesDir, "movies")
+        return File(movies, "GameClip").apply {
+            if (!exists() && !mkdirs()) throw IOException("Could not create GameClip library")
+        }
+    }
+
     private fun createClipOutput(): ClipOutput {
-        val request = Bundle().apply {
-            putString(EXTRA_DISPLAY_NAME, "GameClip-${System.currentTimeMillis()}.mp4")
-        }
-        val reservation = resolver.call(PROVIDER_URI, METHOD_CREATE_CLIP, null, request)
-            ?: throw IOException("GameClip companion provider did not respond")
-        val rawUri = reservation.getString(EXTRA_CLIP_URI)
-            ?: throw IOException("GameClip companion returned no clip URI")
-        val uri = Uri.parse(rawUri)
-        val descriptor = try {
-            resolver.openFileDescriptor(uri, "w")
-                ?: throw IOException("Could not open private GameClip output")
-        } catch (failure: Throwable) {
-            runCatching { abortClip(uri) }
-            if (failure is IOException) throw failure
-            throw IOException("Could not open private GameClip output", failure)
-        }
+        val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US)
+            .format(java.util.Date())
+        val directory = clipsDirectory()
+        val pending = File(directory, "GameClip-$stamp-${System.currentTimeMillis() % 1000}.part")
+        if (!pending.createNewFile()) throw IOException("Could not reserve GameClip clip")
         try {
-            val muxer = MediaMuxer(
-                descriptor.fileDescriptor,
-                MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4
-            )
-            return ClipOutput(uri, descriptor, muxer)
+            val muxer = MediaMuxer(pending.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            return ClipOutput(pending, muxer)
         } catch (failure: Throwable) {
-            runCatching { descriptor.close() }
-            runCatching { abortClip(uri) }
+            pending.delete()
             if (failure is IOException) throw failure
             throw IOException("Could not create GameClip MP4 muxer", failure)
         }
     }
 
     private inner class ClipOutput(
-        private val uri: Uri,
-        private val descriptor: android.os.ParcelFileDescriptor,
+        private val pendingFile: File,
         private val muxer: MediaMuxer
     ) {
         private var muxerStarted = false
@@ -371,51 +357,35 @@ class GameClipRecorder(context: Context) : AutoCloseable {
             closed = true
             var failure: Throwable? = null
             try {
-                if (!muxerStarted || samplesWritten == 0L) {
-                    throw IOException("No keyframe reached the MP4 muxer")
-                }
+                if (!muxerStarted || samplesWritten == 0L) throw IOException("No keyframe reached the MP4 muxer")
                 muxer.stop()
             } catch (error: Throwable) {
                 failure = error
             } finally {
                 runCatching { muxer.release() }
-                runCatching { descriptor.close() }
             }
             if (failure != null) {
-                runCatching { abortClip(uri) }
+                pendingFile.delete()
                 val error = failure
                 if (error is IOException) throw error
                 throw IOException("Could not finalize GameClip MP4", error)
             }
-            return try {
-                finalizeClip(uri)
-            } catch (error: Throwable) {
-                runCatching { abortClip(uri) }
-                throw IOException("MP4 was encoded but could not be added to the GameClip library", error)
+            val finalFile = File(pendingFile.parentFile, pendingFile.name.removeSuffix(".part") + ".mp4")
+            if (!pendingFile.isFile || pendingFile.length() == 0L || finalFile.exists() ||
+                !pendingFile.renameTo(finalFile)
+            ) {
+                pendingFile.delete()
+                throw IOException("Could not add MP4 to the GameClip library")
             }
+            return finalFile.name
         }
 
         fun abort() {
             if (closed) return
             closed = true
             runCatching { muxer.release() }
-            runCatching { descriptor.close() }
-            runCatching { abortClip(uri) }
+            pendingFile.delete()
         }
-    }
-
-    private fun finalizeClip(uri: Uri): String {
-        val extras = Bundle().apply { putString(EXTRA_CLIP_URI, uri.toString()) }
-        val result = resolver.call(PROVIDER_URI, METHOD_FINISH_CLIP, null, extras)
-            ?: throw IOException("GameClip companion did not finalize the clip")
-        val finalUri = result.getString(EXTRA_FINAL_URI)?.let(Uri::parse)
-            ?: throw IOException("GameClip companion returned no finalized URI")
-        return finalUri.lastPathSegment ?: "GameClip.mp4"
-    }
-
-    private fun abortClip(uri: Uri) {
-        val extras = Bundle().apply { putString(EXTRA_CLIP_URI, uri.toString()) }
-        resolver.call(PROVIDER_URI, METHOD_ABORT_CLIP, null, extras)
     }
 
     @Synchronized
@@ -473,18 +443,6 @@ class GameClipRecorder(context: Context) : AutoCloseable {
     }
 
     companion object {
-        private const val PROVIDER_AUTHORITY = "io.gameclip.companion.clipstore"
-        private val PROVIDER_URI = Uri.parse("content://$PROVIDER_AUTHORITY")
-        private const val METHOD_CREATE_CLIP = "createClip"
-        private const val METHOD_FINISH_CLIP = "finishClip"
-        private const val METHOD_ABORT_CLIP = "abortClip"
-        private const val METHOD_GET_SETTINGS = "getSettings"
-        private const val EXTRA_DISPLAY_NAME = "displayName"
-        private const val EXTRA_CLIP_URI = "clipUri"
-        private const val EXTRA_FINAL_URI = "finalUri"
-        private const val EXTRA_RESOLUTION = "resolution"
-        private const val EXTRA_FPS = "fps"
-        private const val EXTRA_REPLAY_SECONDS = "replaySeconds"
         private const val DEFAULT_WIDTH = 1280
         private const val DEFAULT_HEIGHT = 720
         private const val DEFAULT_FPS = 30
