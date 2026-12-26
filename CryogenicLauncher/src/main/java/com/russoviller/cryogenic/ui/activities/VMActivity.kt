@@ -494,6 +494,11 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
                 INTENT_GAME_CONFIG, LaunchConfig::class.java
             )?.version?.let { runCatching { it.getGameDir() }.getOrNull() }
             if (gameDirectory != null) {
+                runCatching {
+                    com.russoviller.cryogenic.gameclip.GameClipModInstaller.install(this, gameDirectory)
+                }.onFailure {
+                    android.util.Log.w("GameClip", "Could not install bundled Fabric mod", it)
+                }
                 val server = com.russoviller.cryogenic.gameclip.GameClipIpcServer(this)
                 runCatching { server.start(gameDirectory) }
                     .onSuccess { gameClipIpcServer = server }
