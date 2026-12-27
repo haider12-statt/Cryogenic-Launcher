@@ -28,6 +28,7 @@ public final class GameClipStudioScreen extends Screen {
     private long playheadMs;
     private long durationMs;
     private long nextFrameAt;
+    private ButtonWidget playbackButton;
 
     public GameClipStudioScreen() { super(Text.literal("GameClip Studio")); }
 
@@ -44,7 +45,7 @@ public final class GameClipStudioScreen extends Screen {
         addDrawableChild(ButtonWidget.builder(Text.literal("Record"), button ->
                 GameClipIpcClient.sendAsync(client, "TOGGLE"))
                 .dimensions(left + 198, bottom, 82, 20).build());
-        addDrawableChild(ButtonWidget.builder(Text.literal("Play"), button -> togglePlayback(button))
+        playbackButton = addDrawableChild(ButtonWidget.builder(Text.literal("Play"), button -> togglePlayback())
                 .dimensions(left + panelWidth - 158, bottom, 70, 20).build());
         addDrawableChild(ButtonWidget.builder(Text.literal("Close"), button -> closeStudio())
                 .dimensions(left + panelWidth - 78, bottom, 78, 20).build());
@@ -107,13 +108,13 @@ public final class GameClipStudioScreen extends Screen {
         });
     }
 
-    private void togglePlayback(ButtonWidget button) {
+    private void togglePlayback() {
         if (selected < 0 || selected >= clips.size()) {
             message = "Select a clip before playback";
             return;
         }
         playing = !playing;
-        button.setMessage(Text.literal(playing ? "Pause" : "Play"));
+        if (playbackButton != null) playbackButton.setMessage(Text.literal(playing ? "Pause" : "Play"));
         if (playing) {
             if (durationMs > 0 && playheadMs >= durationMs) playheadMs = 0;
             nextFrameAt = 0L;
@@ -139,6 +140,7 @@ public final class GameClipStudioScreen extends Screen {
             frameLoading = false;
             if (requestId == previewRequestId) {
                 playing = false;
+                if (playbackButton != null) playbackButton.setMessage(Text.literal("Play"));
                 message = "Playback stopped: " + error;
             }
         });
@@ -159,6 +161,7 @@ public final class GameClipStudioScreen extends Screen {
         } catch (IOException | RuntimeException failure) {
             if (image != null) image.close();
             playing = false;
+            if (playbackButton != null) playbackButton.setMessage(Text.literal("Play"));
             message = "Could not decode playback frame";
         }
     }
@@ -201,13 +204,44 @@ public final class GameClipStudioScreen extends Screen {
         if (button == 0) {
             int panelWidth = Math.min(440, this.width - 24);
             int left = (this.width - panelWidth) / 2;
+            int timelineY = 12 + 82 + 104 - 7;
+            if (selected >= 0 && durationMs > 0 && mouseY >= timelineY - 3 && mouseY <= timelineY + 5
+                    && mouseX >= left + 18 && mouseX <= left + 192) {
+                double fraction = Math.max(0.0, Math.min(1.0, (mouseX - (left + 18)) / 174.0));
+                playheadMs = (long) (durationMs * fraction);
+                if (playing) {
+                    frameLoading = false;
+                    previewRequestId++;
+                    nextFrameAt = 0L;
+                    requestPlaybackFrame();
+                } else {
+                    GameClipIpcClient.loadFrame(client, clips.get(selected).fileName, playheadMs, frame -> {
+                        if (selected >= 0 && selected < clips.size()) {
+                            durationMs = frame.durationMs;
+                            applyPreviewFrame(frame.jpeg);
+                        }
+                    }, error -> message = "Seek failed: " + error);
+                }
+                return true;
+            }
+            int left = (this.width - panelWidth) / 2;
             int listTop = 220;
             int rowHeight = 34;
             int visible = Math.max(1, (this.height - 54 - (12 + 82 + 104 + 22) - 8) / rowHeight);
             if (mouseX >= left + 10 && mouseX <= left + panelWidth - 10
                     && mouseY >= listTop && mouseY < listTop + visible * rowHeight) {
                 int index = scroll + (int) ((mouseY - listTop) / rowHeight);
-                if (index < clips.size()) { selected = index; confirmDelete = false; playing = false; frameLoading = false; playheadMs = 0L; durationMs = 0L; previewRequestId++; loadPreview(index); }
+                if (index < clips.size()) {
+                    selected = index;
+                    confirmDelete = false;
+                    playing = false;
+                    frameLoading = false;
+                    playheadMs = 0L;
+                    durationMs = 0L;
+                    previewRequestId++;
+                    if (playbackButton != null) playbackButton.setMessage(Text.literal("Play"));
+                    loadPreview(index);
+                }
             }
         }
         return super.mouseClicked(mouseX, mouseY, button);
@@ -274,6 +308,16 @@ public final class GameClipStudioScreen extends Screen {
             context.drawCenteredTextWithShadow(textRenderer, Text.literal("SELECT A CLIP TO PREVIEW"), this.width / 2, previewTop + 44, 0xFF829AAF);
         }
 
+        int timelineLeft = left + 18;
+        int timelineRight = left + 192;
+        int timelineY = previewBottom - 7;
+        context.fill(timelineLeft, timelineY, timelineRight, timelineY + 2, 0xFF405368);
+        if (durationMs > 0 && selected >= 0) {
+            int progressRight = timelineLeft + (int) (174.0 * Math.min(1.0, playheadMs / (double) durationMs));
+            context.fill(timelineLeft, timelineY, Math.max(timelineLeft + 1, progressRight), timelineY + 2, 0xFF42D7F5);
+            context.fill(Math.max(timelineLeft, progressRight - 1), timelineY - 2, Math.min(timelineRight, progressRight + 1), timelineY + 4, 0xFFB9F4FF);
+        }
+        context.drawTextWithShadow(textRenderer, Text.literal("Tap timeline to seek"), left + 204, previewTop + 89, 0xFF7D98AE);
         context.drawTextWithShadow(textRenderer, Text.literal("MY CLIPS"), left + 14, previewBottom + 8, 0xFFB8D0E3);
         int listTop = previewBottom + 22;
         int rowHeight = 34;
