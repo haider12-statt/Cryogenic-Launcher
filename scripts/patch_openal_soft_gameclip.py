@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Apply the Cryogenic PCM tap to the pinned OpenAL Soft source tree."""
+"""Apply the Cryogenic native PCM tap to the pinned OpenAL Soft source."""
 from pathlib import Path
 import sys
 
@@ -11,10 +11,10 @@ def edit(rel, old, new):
     if new in data:
         return
     if old not in data:
-        raise SystemExit(f"Patch anchor not found in {rel}: {old[:90]!r}")
+        raise SystemExit(f"Patch anchor not found in {rel}: {old[:100]!r}")
     path.write_text(data.replace(old, new, 1))
 
-header = r'''#pragma once
+header = """#pragma once
 #include <atomic>
 #include <cstdint>
 #include <time.h>
@@ -35,33 +35,34 @@ inline void gameclipSubmitPcm(const int16_t *pcm, uint32_t frames,
     const auto tap = gGameClipPcmTap.load(std::memory_order_acquire);
     if(tap != nullptr) (void)tap(pcm, frames, rate, channels, timestampNs);
 }
-'''
+"""
 (root / "alc/gameclip_tap.h").write_text(header)
 
 edit("alc/alc.cpp",
      '#include "version.h"\n',
      '#include "version.h"\n#include "gameclip_tap.h"\n')
-anchor = '/*\n * OpenAL cross platform audio library'
-setter = '''extern "C" __attribute__((visibility("default")))
+edit("alc/alc.cpp",
+     '#include "version.h"\n#include "gameclip_tap.h"\n',
+     """#include "version.h"
+#include "gameclip_tap.h"
+
+extern "C" __attribute__((visibility("default")))
 void alcGameClipSetPcmTap(GameClipPcmTap tap) noexcept
 {
     gGameClipPcmTap.store(tap, std::memory_order_release);
 }
+""")
 
-'''
-# Insert after includes, before first project code/comment; use a stable include anchor.
-edit("alc/alc.cpp",
-     '#include "version.h"\n#include "gameclip_tap.h"\n',
-     '#include "version.h"\n#include "gameclip_tap.h"\n\n' + setter)
-
+edit("alc/backends/opensl.cpp",
+     '#include <array>\n',
+     '#include <algorithm>\n#include <array>\n')
 edit("alc/backends/opensl.cpp",
      '#include "ringbuffer.h"\n',
      '#include "ringbuffer.h"\n#include "../gameclip_tap.h"\n')
 edit("alc/backends/opensl.cpp",
-     '''        const auto todo = size_t{data[0].len + data[1].len};
-        mRing->writeAdvance(todo);''',
-     '''        /* Copy the rendered game PCM into the bounded SPSC queue before the
-         * OpenSL ring storage is published/reused. The callback never calls JNI. */
+     """        const auto todo = size_t{data[0].len + data[1].len};
+        mRing->writeAdvance(todo);""",
+     """        /* Copy rendered PCM before the OpenSL ring storage is published/reused. */
         const auto tapStartNs = gameclipMonotonicNs();
         auto tapVector = [&](const auto &segment, uint64_t baseFrame) {
             const auto *pcm = reinterpret_cast<const int16_t*>(segment.buf);
@@ -81,19 +82,22 @@ edit("alc/backends/opensl.cpp",
         tapVector(data[1], static_cast<uint64_t>(data[0].len) * mDevice->mUpdateSize);
 
         const auto todo = size_t{data[0].len + data[1].len};
-        mRing->writeAdvance(todo);''')
+        mRing->writeAdvance(todo);""")
 
+edit("alc/backends/oboe.cpp",
+     '#include <cassert>\n',
+     '#include <algorithm>\n#include <cassert>\n#include <cmath>\n')
 edit("alc/backends/oboe.cpp",
      '#include "ringbuffer.h"\n',
      '#include "ringbuffer.h"\n#include "../gameclip_tap.h"\n')
 edit("alc/backends/oboe.cpp",
-     '''    mDevice->renderSamples(audioData, static_cast<uint32_t>(numFrames),
+     """    mDevice->renderSamples(audioData, static_cast<uint32_t>(numFrames),
         static_cast<uint32_t>(numChannels));
-    return oboe::DataCallbackResult::Continue;''',
-     '''    mDevice->renderSamples(audioData, static_cast<uint32_t>(numFrames),
+    return oboe::DataCallbackResult::Continue;""",
+     """    mDevice->renderSamples(audioData, static_cast<uint32_t>(numFrames),
         static_cast<uint32_t>(numChannels));
 
-    /* Oboe callback: bounded stack conversion only; no locks, JNI or allocation. */
+    /* Bounded callback work only: no JNI, locks, or heap allocation. */
     if(numChannels == 1 || numChannels == 2) {
         constexpr uint32_t MaxFramesPerPacket{2048};
         const uint32_t channels = static_cast<uint32_t>(numChannels);
@@ -117,8 +121,8 @@ edit("alc/backends/oboe.cpp",
                 const uint32_t frames = std::min(MaxFramesPerPacket, totalFrames - offset);
                 const size_t count = static_cast<size_t>(frames) * channels;
                 for(size_t i = 0; i < count; ++i) {
-                    const float value = std::clamp(source[static_cast<size_t>(offset) * channels + i],
-                        -1.0f, 1.0f);
+                    const float value = std::clamp(
+                        source[static_cast<size_t>(offset) * channels + i], -1.0f, 1.0f);
                     const float scale = value < 0.0f ? 32768.0f : 32767.0f;
                     converted[i] = static_cast<int16_t>(std::lrint(value * scale));
                 }
@@ -129,5 +133,6 @@ edit("alc/backends/oboe.cpp",
             }
         }
     }
-    return oboe::DataCallbackResult::Continue;''')
+    return oboe::DataCallbackResult::Continue;""")
+
 print("Patched OpenAL Soft source:", root)
