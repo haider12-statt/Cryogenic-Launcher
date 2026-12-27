@@ -22,6 +22,7 @@ public final class GameClipStudioScreen extends Screen {
     private Identifier previewTexture;
     private int previewWidth = 320;
     private int previewHeight = 180;
+    private int previewRequestId;
 
     public GameClipStudioScreen() { super(Text.literal("GameClip Studio")); }
 
@@ -73,19 +74,30 @@ public final class GameClipStudioScreen extends Screen {
     }
 
     private void loadPreview(int index) {
-        if (index < 0 || index >= clips.size()) return;
-        GameClipIpcClient.loadThumbnail(client, clips.get(index).fileName, bytes -> {
+        if (index < 0 || index >= clips.size() || client == null) return;
+        final int requestId = ++previewRequestId;
+        final String requestedFile = clips.get(index).fileName;
+        GameClipIpcClient.loadThumbnail(client, requestedFile, bytes -> {
+            if (requestId != previewRequestId || selected < 0 || selected >= clips.size()
+                    || !requestedFile.equals(clips.get(selected).fileName)) return;
+            NativeImage image = null;
             try {
-                NativeImage image = NativeImage.read(bytes);
+                image = NativeImage.read(bytes);
+                int imageWidth = image.getWidth();
+                int imageHeight = image.getHeight();
                 NativeImageBackedTexture texture = new NativeImageBackedTexture(() -> "gameclip-preview", image);
+                image = null;
                 if (previewTexture != null) client.getTextureManager().destroyTexture(previewTexture);
                 previewTexture = client.getTextureManager().registerDynamicTexture("gameclip-preview", texture);
-                previewWidth = image.getWidth();
-                previewHeight = image.getHeight();
-            } catch (IOException failure) {
+                previewWidth = imageWidth;
+                previewHeight = imageHeight;
+            } catch (IOException | RuntimeException failure) {
+                if (image != null) image.close();
                 message = "Could not decode preview frame";
             }
-        }, error -> message = "Preview unavailable: " + error);
+        }, error -> {
+            if (requestId == previewRequestId) message = "Preview unavailable: " + error;
+        });
     }
 
     private void deleteSelected() {
@@ -105,6 +117,7 @@ public final class GameClipStudioScreen extends Screen {
 
     @Override
     public void removed() {
+        previewRequestId++;
         if (previewTexture != null && client != null) {
             client.getTextureManager().destroyTexture(previewTexture);
             previewTexture = null;
