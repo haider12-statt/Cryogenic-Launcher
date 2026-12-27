@@ -179,7 +179,8 @@ internal class GameClipAudioCapture(
                             copy.position(info.offset)
                             copy.limit(info.offset + info.size)
                             copy.get(bytes)
-                            onSample(bytes, info.presentationTimeUs, info.flags)
+                            val sampleFlags = info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM.inv()
+                            onSample(bytes, info.presentationTimeUs, sampleFlags)
                         }
                         if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) return
                     } finally {
