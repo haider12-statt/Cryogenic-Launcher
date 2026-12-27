@@ -242,8 +242,7 @@ class GameClipRecorder(context: Context) : AutoCloseable, GameClipAudioBridge.Si
         try {
             output.setVideoFormat(snapshot.videoFormat)
             snapshot.audioFormat?.let(output::setAudioFormat)
-            snapshot.videoSamples.forEach(output::writeReplayVideoSample)
-            snapshot.audioSamples.forEach(output::writeReplayAudioSample)
+            output.writeReplaySamples(snapshot.videoSamples, snapshot.audioSamples)
             return output.finish()
         } catch (failure: Throwable) {
             output.abort()
@@ -462,18 +461,10 @@ class GameClipRecorder(context: Context) : AutoCloseable, GameClipAudioBridge.Si
         }
 
         @Synchronized
-        fun writeReplayVideoSample(sample: EncodedSample) {
+        fun writeReplaySamples(videoSamples: List<EncodedSample>, audioSamples: List<EncodedSample>) {
             if (closed) throw IOException("Replay output is already closed")
-            if (basePtsUs < 0L && !sample.isKeyFrame) return
-            pendingVideo.add(sample)
-            startIfReady()
-            if (muxerStarted) flushPending()
-        }
-
-        @Synchronized
-        fun writeReplayAudioSample(sample: EncodedSample) {
-            if (closed || !audioExpected) return
-            pendingAudio.add(sample)
+            pendingVideo.addAll(videoSamples)
+            if (audioExpected) pendingAudio.addAll(audioSamples)
             startIfReady()
             if (muxerStarted) flushPending()
         }
