@@ -9,6 +9,7 @@ object GameClipNativeAudioQueue {
         // libpojavexec is loaded by the game runtime before GameClip IPC starts.
     }
 
+    @JvmStatic external fun nativeSetEnabled(enabled: Boolean)
     @JvmStatic external fun nativePoll(output: ByteArray, metadata: LongArray): Int
     @JvmStatic external fun nativeDiagnostics(): LongArray
 }
@@ -30,11 +31,13 @@ internal class GameClipNativeAudioCapture(
     fun start() {
         if (!running.compareAndSet(false, true)) return
         try {
+            GameClipNativeAudioQueue.nativeSetEnabled(true)
             worker = Thread(::captureLoop, "GameClip-NativeAudio").apply {
                 isDaemon = true
                 start()
             }
         } catch (failure: Throwable) {
+            runCatching { GameClipNativeAudioQueue.nativeSetEnabled(false) }
             running.set(false)
             onFailure(failure)
         }
@@ -93,6 +96,7 @@ internal class GameClipNativeAudioCapture(
             if (running.get()) onFailure(failure)
         } finally {
             running.set(false)
+            runCatching { GameClipNativeAudioQueue.nativeSetEnabled(false) }
             releaseEncoder()
         }
     }
@@ -174,9 +178,11 @@ internal class GameClipNativeAudioCapture(
     @Synchronized
     fun stop() {
         if (!running.getAndSet(false)) {
+            runCatching { GameClipNativeAudioQueue.nativeSetEnabled(false) }
             releaseEncoder()
             return
         }
+        runCatching { GameClipNativeAudioQueue.nativeSetEnabled(false) }
         worker?.interrupt()
         runCatching { worker?.join(2_000L) }
         worker = null
