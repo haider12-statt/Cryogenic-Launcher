@@ -332,7 +332,7 @@ public final class GameClipStudioScreen extends Screen {
 
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-        renderBackground(context, mouseX, mouseY, delta);
+        // The custom opaque panel below paints the entire screen; skip Screen's blur background.
         int panelWidth = Math.min(440, this.width - 24);
         int left = (this.width - panelWidth) / 2;
         int top = 12;
