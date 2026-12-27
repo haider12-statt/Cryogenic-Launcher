@@ -467,6 +467,7 @@ class GameClipRecorder(context: Context) : AutoCloseable, GameClipAudioBridge.Si
             if (basePtsUs < 0L && !sample.isKeyFrame) return
             pendingVideo.add(sample)
             startIfReady()
+            if (muxerStarted) flushPending()
         }
 
         @Synchronized
@@ -474,6 +475,7 @@ class GameClipRecorder(context: Context) : AutoCloseable, GameClipAudioBridge.Si
             if (closed || !audioExpected) return
             pendingAudio.add(sample)
             startIfReady()
+            if (muxerStarted) flushPending()
         }
 
         private fun startIfReady() {
