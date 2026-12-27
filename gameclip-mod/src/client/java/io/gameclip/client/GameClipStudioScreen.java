@@ -1,9 +1,14 @@
 package io.gameclip.client;
 
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gl.RenderPipelines;
+import net.minecraft.client.texture.NativeImage;
+import net.minecraft.client.texture.NativeImageBackedTexture;
+import net.minecraft.util.Identifier;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.text.Text;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -14,6 +19,9 @@ public final class GameClipStudioScreen extends Screen {
     private int scroll;
     private boolean busy;
     private boolean confirmDelete;
+    private Identifier previewTexture;
+    private int previewWidth = 320;
+    private int previewHeight = 180;
 
     public GameClipStudioScreen() { super(Text.literal("GameClip Studio")); }
 
@@ -60,7 +68,23 @@ public final class GameClipStudioScreen extends Screen {
             scroll = Math.min(scroll, Math.max(0, clips.size() - 1));
             message = clips.isEmpty() ? "No clips yet — save a Replay to get started." : clips.size() + " videos in your library";
             busy = false;
+            if (selected >= 0) loadPreview(selected);
         }, error -> { message = error; busy = false; });
+    }
+
+    private void loadPreview(int index) {
+        if (index < 0 || index >= clips.size()) return;
+        GameClipIpcClient.loadThumbnail(client, clips.get(index).fileName, bytes -> {
+            try {
+                NativeImage image = NativeImage.read(bytes);
+                NativeImageBackedTexture texture = new NativeImageBackedTexture(() -> "gameclip-preview", image);
+                previewTexture = client.getTextureManager().registerDynamicTexture("gameclip-preview", texture);
+                previewWidth = image.getWidth();
+                previewHeight = image.getHeight();
+            } catch (IOException failure) {
+                message = "Could not decode preview frame";
+            }
+        }, error -> message = "Preview unavailable: " + error);
     }
 
     private void deleteSelected() {
@@ -89,7 +113,7 @@ public final class GameClipStudioScreen extends Screen {
             if (mouseX >= left + 10 && mouseX <= left + panelWidth - 10
                     && mouseY >= listTop && mouseY < listTop + visible * rowHeight) {
                 int index = scroll + (int) ((mouseY - listTop) / rowHeight);
-                if (index < clips.size()) { selected = index; confirmDelete = false; }
+                if (index < clips.size()) { selected = index; confirmDelete = false; loadPreview(index); }
             }
         }
         return super.mouseClicked(mouseX, mouseY, button);
@@ -124,17 +148,18 @@ public final class GameClipStudioScreen extends Screen {
         context.drawTextWithShadow(textRenderer, Text.literal(message), left + 18, top + 59, 0xFFC8D8E8);
 
         int previewTop = top + 82;
-        int previewBottom = previewTop + 54;
+        int previewBottom = previewTop + 104;
         context.fill(left + 12, previewTop, left + panelWidth - 12, previewBottom, 0xFF0A111D);
         context.fill(left + 12, previewTop, left + 14, previewBottom, 0xFF36C8EB);
-        if (selected >= 0 && selected < clips.size()) {
-            GameClipIpcClient.ClipInfo clip = clips.get(selected);
-            context.drawCenteredTextWithShadow(textRenderer, Text.literal("VIDEO PREVIEW"), this.width / 2, previewTop + 10, 0xFF8CEAFF);
-            context.drawCenteredTextWithShadow(textRenderer, Text.literal(clip.displayName()), this.width / 2, previewTop + 25, 0xFFEAF6FF);
-            context.drawCenteredTextWithShadow(textRenderer, Text.literal(clip.sizeMb + " MB  ·  MP4"), this.width / 2, previewTop + 39, 0xFF91A8BC);
+        if (previewTexture != null) {
+            context.drawTexture(RenderPipelines.GUI_TEXTURED, previewTexture, left + 14, previewTop + 2,
+                    0.0F, 0.0F, panelWidth - 28, 100, previewWidth, previewHeight);
+            context.fill(left + 20, previewTop + 7, left + 104, previewTop + 21, 0xAA07111D);
+            context.drawTextWithShadow(textRenderer, Text.literal("PREVIEW FRAME"), left + 25, previewTop + 10, 0xFFB8EFFF);
+        } else if (selected >= 0 && selected < clips.size()) {
+            context.drawCenteredTextWithShadow(textRenderer, Text.literal("LOADING PREVIEW FRAME…"), this.width / 2, previewTop + 44, 0xFF8CEAFF);
         } else {
-            context.drawCenteredTextWithShadow(textRenderer, Text.literal("SELECT A CLIP TO VIEW DETAILS"), this.width / 2, previewTop + 21, 0xFF829AAF);
-            context.drawCenteredTextWithShadow(textRenderer, Text.literal("In-game video playback is the next Studio layer"), this.width / 2, previewTop + 35, 0xFF637D94);
+            context.drawCenteredTextWithShadow(textRenderer, Text.literal("SELECT A CLIP TO PREVIEW"), this.width / 2, previewTop + 44, 0xFF829AAF);
         }
 
         context.drawTextWithShadow(textRenderer, Text.literal("MY CLIPS"), left + 14, previewBottom + 8, 0xFFB8D0E3);
