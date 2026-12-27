@@ -20,6 +20,7 @@ static volatile uint32_t g_read_idx;
 static volatile uint32_t g_dropped;
 static volatile uint32_t g_written;
 static volatile uint32_t g_read;
+static volatile uint32_t g_high_water;
 
 static inline uint32_t load_acquire_u32(volatile uint32_t *value) {
     return __atomic_load_n(value, __ATOMIC_ACQUIRE);
@@ -59,6 +60,11 @@ int gameclip_audio_queue_write(const int16_t *pcm, uint32_t frames,
 
     /* Publish only after the packet data and metadata are complete. */
     store_release_u32(&g_write_idx, next_idx);
+    const uint32_t depth = (next_idx - load_acquire_u32(&g_read_idx)) & QUEUE_SLOT_MASK;
+    uint32_t observed = __atomic_load_n(&g_high_water, __ATOMIC_RELAXED);
+    while (depth > observed &&
+           !__atomic_compare_exchange_n(&g_high_water, &observed, depth, 1,
+                                        __ATOMIC_RELAXED, __ATOMIC_RELAXED)) { }
     __atomic_add_fetch(&g_written, 1u, __ATOMIC_RELAXED);
     return 1;
 }
@@ -90,6 +96,9 @@ uint64_t gameclip_audio_queue_written_packets(void) {
 uint64_t gameclip_audio_queue_read_packets(void) {
     return (uint64_t) __atomic_load_n(&g_read, __ATOMIC_RELAXED);
 }
+uint64_t gameclip_audio_queue_high_water_packets(void) {
+    return (uint64_t) __atomic_load_n(&g_high_water, __ATOMIC_RELAXED);
+}
 
 void gameclip_audio_queue_reset(void) {
     /* Call only while producer and consumer are stopped. */
@@ -99,4 +108,5 @@ void gameclip_audio_queue_reset(void) {
     __atomic_store_n(&g_dropped, 0u, __ATOMIC_RELAXED);
     __atomic_store_n(&g_written, 0u, __ATOMIC_RELAXED);
     __atomic_store_n(&g_read, 0u, __ATOMIC_RELAXED);
+    __atomic_store_n(&g_high_water, 0u, __ATOMIC_RELAXED);
 }
