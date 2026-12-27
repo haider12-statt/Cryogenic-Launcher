@@ -24,6 +24,7 @@ LOCAL_SRC_FILES := \
     ctxbridges/br_loader.c \
     ctxbridges/gl_bridge.c \
     ctxbridges/gameclip_capture.c \
+    ctxbridges/gameclip_audio_queue.c \
     ctxbridges/gpu_timer.c \
     ctxbridges/osm_bridge.c \
     ctxbridges/egl_loader.c \
