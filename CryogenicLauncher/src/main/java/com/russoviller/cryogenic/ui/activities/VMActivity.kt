@@ -387,65 +387,6 @@ class VMViewModel : ViewModel() {
 class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
     override fun isIgnoreNotch(): Boolean = AllSettings.gameFullScreen.getValue()
 
-    private val gameClipRecordAudioPermissionLauncher =
-        registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { granted ->
-            if (granted) {
-                launchGameClipProjectionConsent()
-            } else {
-                android.util.Log.i("GameClip", "Android audio permission denied; video capture remains available")
-            }
-        }
-
-    private val gameClipAudioPermissionLauncher =
-        registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { result ->
-            val data = result.data
-            if (result.resultCode == android.app.Activity.RESULT_OK && data != null &&
-                gameClipIpcServer != null && !isFinishing && !isDestroyed
-            ) {
-                val serviceIntent = Intent(this, com.russoviller.cryogenic.gameclip.GameClipAudioService::class.java).apply {
-                    putExtra(com.russoviller.cryogenic.gameclip.GameClipAudioService.EXTRA_RESULT_CODE, result.resultCode)
-                    putExtra(com.russoviller.cryogenic.gameclip.GameClipAudioService.EXTRA_RESULT_DATA, data)
-                }
-                runCatching {
-                    androidx.core.content.ContextCompat.startForegroundService(this, serviceIntent)
-                }.onFailure {
-                    android.util.Log.w("GameClip", "Could not start internal audio capture service", it)
-                    com.russoviller.cryogenic.gameclip.GameClipAudioBridge.sink?.onAudioFailure(it)
-                }
-            } else {
-                android.util.Log.i("GameClip", "Internal audio capture screen permission was not granted")
-            }
-        }
-
-    private fun requestGameClipAudioPermission() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
-        val enabled = getSharedPreferences("gameclip_settings", MODE_PRIVATE)
-            .getBoolean("audio_capture_enabled", true)
-        if (!enabled) return
-        val hasRecordAudioPermission =
-            androidx.core.content.ContextCompat.checkSelfPermission(this, android.Manifest.permission.RECORD_AUDIO) ==
-                android.content.pm.PackageManager.PERMISSION_GRANTED
-        if (hasRecordAudioPermission) {
-            launchGameClipProjectionConsent()
-        } else {
-            android.app.AlertDialog.Builder(this)
-                .setTitle("Enable internal game audio")
-                .setMessage(
-                    "Android requires its microphone permission for playback capture. GameClip uses the internal playback capture API only; it does not open or record the microphone. If you deny this permission, video recording still works without sound."
-                )
-                .setPositiveButton("Continue") { _, _ ->
-                    gameClipRecordAudioPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
-                }
-                .setNegativeButton("Video only", null)
-                .show()
-        }
-    }
-
-    private fun launchGameClipProjectionConsent() {
-        val manager = getSystemService(android.content.Context.MEDIA_PROJECTION_SERVICE) as android.media.projection.MediaProjectionManager
-        gameClipAudioPermissionLauncher.launch(manager.createScreenCaptureIntent())
-    }
-
     private val errorViewModel: ErrorViewModel by viewModels()
 
     private val eventViewModel: EventViewModel by viewModels()
