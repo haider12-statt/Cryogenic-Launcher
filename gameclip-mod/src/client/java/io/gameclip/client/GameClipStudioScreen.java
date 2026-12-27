@@ -13,6 +13,7 @@ public final class GameClipStudioScreen extends Screen {
     private int selected = -1;
     private int scroll;
     private boolean busy;
+    private boolean confirmDelete;
 
     public GameClipStudioScreen() { super(Text.literal("GameClip Studio")); }
 
@@ -33,10 +34,15 @@ public final class GameClipStudioScreen extends Screen {
                 .dimensions(left + panelWidth - 78, bottom, 78, 20).build());
         addDrawableChild(ButtonWidget.builder(Text.literal("Delete clip"), button -> {
                     if (selected >= 0 && selected < clips.size()) {
-                        message = "Tap Confirm delete to remove this clip";
-                        button.setMessage(Text.literal("Confirm delete"));
-                        button.active = true;
-                        button.setOnPress(ignored -> deleteSelected());
+                        if (confirmDelete) {
+                            deleteSelected();
+                            confirmDelete = false;
+                            button.setMessage(Text.literal("Delete clip"));
+                        } else {
+                            confirmDelete = true;
+                            message = "Tap Confirm delete to remove this clip";
+                            button.setMessage(Text.literal("Confirm delete"));
+                        }
                     }
                 })
                 .dimensions(left + panelWidth - 94, bottom - 25, 94, 20).build());
@@ -83,7 +89,7 @@ public final class GameClipStudioScreen extends Screen {
             if (mouseX >= left + 10 && mouseX <= left + panelWidth - 10
                     && mouseY >= listTop && mouseY < listTop + visible * rowHeight) {
                 int index = scroll + (int) ((mouseY - listTop) / rowHeight);
-                if (index < clips.size()) selected = index;
+                if (index < clips.size()) { selected = index; confirmDelete = false; }
             }
         }
         return super.mouseClicked(mouseX, mouseY, button);
