@@ -127,6 +127,37 @@ class GameClipIpcServer(context: Context) : AutoCloseable {
                             retriever.release()
                         }
                     }
+                    "FRAME" -> {
+                        val frameArgs = argument.split(":", limit = 2)
+                        require(frameArgs.size == 2) { "FRAME requires filename and timestamp" }
+                        val fileName = String(Base64.getUrlDecoder().decode(frameArgs[0]), Charsets.UTF_8)
+                        val timeMs = frameArgs[1].toLongOrNull()?.coerceAtLeast(0L)
+                            ?: throw IllegalArgumentException("Invalid frame timestamp")
+                        val library = GameClipLibrary(appContext)
+                        val clip = library.clips().firstOrNull { it.name == fileName }
+                            ?: throw IllegalArgumentException("Clip not found")
+                        val retriever = MediaMetadataRetriever()
+                        try {
+                            retriever.setDataSource(clip.file.absolutePath)
+                            val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                                ?.toLongOrNull() ?: 0L
+                            val frameTimeUs = timeMs.coerceAtMost(durationMs.coerceAtLeast(1L)) * 1_000L
+                            val frame = retriever.getFrameAtTime(frameTimeUs, MediaMetadataRetriever.OPTION_CLOSEST)
+                                ?: throw IllegalStateException("Could not decode video frame")
+                            val scale = minOf(320.0 / frame.width, 180.0 / frame.height, 1.0)
+                            val targetWidth = (frame.width * scale).toInt().coerceAtLeast(1)
+                            val targetHeight = (frame.height * scale).toInt().coerceAtLeast(1)
+                            val scaled = if (targetWidth == frame.width && targetHeight == frame.height)
+                                frame else Bitmap.createScaledBitmap(frame, targetWidth, targetHeight, true)
+                            val output = ByteArrayOutputStream()
+                            scaled.compress(Bitmap.CompressFormat.JPEG, 58, output)
+                            if (scaled !== frame) scaled.recycle()
+                            frame.recycle()
+                            "OK FRAME $durationMs " + Base64.getEncoder().encodeToString(output.toByteArray())
+                        } finally {
+                            retriever.release()
+                        }
+                    }
                     "DELETE" -> {
                         val fileName = String(Base64.getUrlDecoder().decode(argument), Charsets.UTF_8)
                         val library = GameClipLibrary(appContext)
