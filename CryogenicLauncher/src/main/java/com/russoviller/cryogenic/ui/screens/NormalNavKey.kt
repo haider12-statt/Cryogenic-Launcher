@@ -91,6 +91,9 @@ sealed interface NormalNavKey : TitledNavKey {
     /** 设置嵌套子屏幕 */
     sealed interface Settings : NormalNavKey {
         /** 渲染器设置屏幕 */
+        @Serializable data object GameClip : Settings {
+            @Contextual override val title: AndroidStringText = androidText(R.string.cryo_gameclip_title)
+        }
         @Serializable data object Renderer : Settings {
             @Contextual override val title: AndroidStringText = androidText(R.string.settings_tab_renderer)
         }
