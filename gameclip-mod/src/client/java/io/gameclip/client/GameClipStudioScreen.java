@@ -210,17 +210,21 @@ public final class GameClipStudioScreen extends Screen {
                 double fraction = Math.max(0.0, Math.min(1.0, (mouseX - (left + 18)) / 174.0));
                 playheadMs = (long) (durationMs * fraction);
                 if (playing) {
-                    frameLoading = false;
                     previewRequestId++;
                     nextFrameAt = 0L;
-                    requestPlaybackFrame();
+                    if (!frameLoading) requestPlaybackFrame();
                 } else {
-                    GameClipIpcClient.loadFrame(client, clips.get(selected).fileName, playheadMs, frame -> {
-                        if (selected >= 0 && selected < clips.size()) {
+                    final int seekRequestId = ++previewRequestId;
+                    final String seekFile = clips.get(selected).fileName;
+                    GameClipIpcClient.loadFrame(client, seekFile, playheadMs, frame -> {
+                        if (seekRequestId == previewRequestId && selected >= 0 && selected < clips.size()
+                                && seekFile.equals(clips.get(selected).fileName)) {
                             durationMs = frame.durationMs;
                             applyPreviewFrame(frame.jpeg);
                         }
-                    }, error -> message = "Seek failed: " + error);
+                    }, error -> {
+                        if (seekRequestId == previewRequestId) message = "Seek failed: " + error;
+                    });
                 }
                 return true;
             }
