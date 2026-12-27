@@ -47,7 +47,7 @@ If the device selects Oboe, implement the equivalent tap in `alc/backends/oboe.c
 
 The launcher-side native PCM path is now present on branch `gameclip-studio-simple`:
 
-- `gameclip_audio_queue.c/.h`: fixed-capacity SPSC queue (63 usable packets, up to 8192 PCM bytes per packet), drop counters, written/read counters, and queue high-water diagnostics. The producer uses bounded copies and atomics only.
+- `gameclip_audio_queue.c/.h`: fixed-capacity SPSC queue (63 usable packets, up to 8192 PCM bytes per packet), drop counters, written/read counters, queue high-water diagnostics, and an atomic enable switch. PCM copies are disabled when capture stops; the producer uses bounded copies and atomics only.
 - `gameclip_audio_jni.c`: JNI consumer that copies queued PCM to a worker-owned byte array; it does not call JNI from the OpenAL mixer callback.
 - `GameClipNativeAudioCapture.kt`: dedicated audio-priority worker drains PCM and encodes AAC-LC through `MediaCodec`, preserving the native monotonic timestamp for muxing.
 - `GameClipIpcServer.kt`: starts the native audio consumer alongside video capture and forwards AAC output to `GameClipRecorder`.
