@@ -3,7 +3,7 @@ name: GameClip Krypton Debug APK
 on:
   workflow_dispatch:
   push:
-    branches: [gameclip-krypton-capture]
+    branches: [gameclip-studio-simple]
 
 permissions:
   contents: read
@@ -64,7 +64,6 @@ jobs:
 
       - name: Build arm64 Debug APK
         run: |
-          # Build against API 37.0: current AndroidX dependencies require API 37.
           chmod +x gradlew
           ./gradlew --no-daemon :CryogenicLauncher:assembleDebug -Darch=arm64 \
             -Pdefault_store_password=ci-placeholder \
@@ -91,7 +90,6 @@ jobs:
           mkdir -p verified
           cp "$APK" verified/CryogenicLauncher-GameClip-Krypton-arm64-v8a.apk
           sha256sum verified/*.apk | tee verified/SHA256SUMS.txt
-          echo "Verified APK: $APK"
 
       - name: Upload verified APK
         uses: actions/upload-artifact@v4
@@ -100,4 +98,3 @@ jobs:
           path: verified/*
           if-no-files-found: error
           retention-days: 30
-
