@@ -20,11 +20,15 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Launcher-process AVC capture owner. The native EGL bridge submits Minecraft-only frames
  * to the MediaCodec input Surface; encoded samples feed both manual recording and replay.
  */
-class GameClipRecorder(context: Context) : AutoCloseable {
+class GameClipRecorder(context: Context) : AutoCloseable, GameClipAudioBridge.Sink {
     private val appContext = context.applicationContext
     private val ringLock = Any()
     private val recordingLock = Any()
     private val replayRing = ArrayDeque<EncodedSample>()
+    private val audioReplayRing = ArrayDeque<EncodedSample>()
+    @Volatile private var audioFormat: MediaFormat? = null
+    @Volatile private var audioCaptureEnabled = false
+    private var audioRingBytes = 0L
 
     @Volatile private var codec: MediaCodec? = null
     @Volatile private var inputSurface: Surface? = null
@@ -48,7 +52,38 @@ class GameClipRecorder(context: Context) : AutoCloseable {
         } else 0L
         val drainError = drainFailure?.let { it.javaClass.simpleName + ":" + (it.message ?: "no message") } ?: "none"
         "capture=${capturingFlag.get()},format=${outputFormat != null},samples=${samples.size}," +
-            "keyframes=$keyframes,duration=${durationSeconds}s,bytes=$ringBytes,drainError=$drainError"
+            val audioSamples = synchronized(ringLock) { audioReplayRing.size }
+        "keyframes=$keyframes,duration=${durationSeconds}s,bytes=$ringBytes,drainError=$drainError," +
+            "audioCapture=$audioCaptureEnabled,audioFormat=${audioFormat != null},audioSamples=$audioSamples"
+    }
+
+    override fun onAudioFormat(format: MediaFormat) {
+        audioFormat = format
+        audioCaptureEnabled = true
+        synchronized(recordingLock) { manualSession?.setAudioFormat(format) }
+    }
+
+    override fun onAudioSample(bytes: ByteArray, presentationTimeUs: Long, flags: Int) {
+        val sample = EncodedSample(bytes, presentationTimeUs, flags)
+        synchronized(ringLock) {
+            audioReplayRing.addLast(sample)
+            audioRingBytes += bytes.size
+            while (audioReplayRing.isNotEmpty()) {
+                val first = audioReplayRing.peekFirst()
+                val tooOld = presentationTimeUs - first.presentationTimeUs > MAX_REPLAY_SECONDS * 1_000_000L
+                val tooLarge = audioRingBytes > MAX_AUDIO_RING_BYTES
+                if (!tooOld && !tooLarge) break
+                audioRingBytes -= audioReplayRing.removeFirst().bytes.size
+            }
+        }
+        synchronized(recordingLock) { manualSession?.writeManualAudioSample(sample, audioFormat) }
+    }
+
+    override fun onAudioFailure(failure: Throwable) {
+        audioCaptureEnabled = false
+        audioFormat = null
+        synchronized(recordingLock) { manualSession?.disableAudio() }
+        drainFailure = failure
     }
 
     @Throws(IOException::class)
@@ -103,6 +138,8 @@ class GameClipRecorder(context: Context) : AutoCloseable {
             synchronized(ringLock) {
                 replayRing.clear()
                 ringBytes = 0L
+                audioReplayRing.clear()
+                audioRingBytes = 0L
             }
 
             // VMActivity and the EGL bridge run in the same :game process.
@@ -131,7 +168,8 @@ class GameClipRecorder(context: Context) : AutoCloseable {
     @Throws(IOException::class)
     fun startManualRecording() {
         if (!capturingFlag.get()) throw IllegalStateException("GameClip capture is not active")
-        val output = createClipOutput()
+        val output = createClipOutput(audioCaptureEnabled)
+        audioFormat?.let(output::setAudioFormat)
         synchronized(recordingLock) {
             if (manualSession != null) {
                 output.abort()
@@ -173,14 +211,17 @@ class GameClipRecorder(context: Context) : AutoCloseable {
             }
             if (startIndex < 0) startIndex = all.indexOfFirst { it.isKeyFrame }
             if (startIndex < 0) throw IOException("Replay buffer has no key frame yet")
-            format to all.subList(startIndex, all.size).toList()
+            val videoSamples = all.subList(startIndex, all.size).toList()
+            val startPts = videoSamples.first().presentationTimeUs
+            val audioSamples = audioReplayRing.filter { it.presentationTimeUs >= startPts }
+            ReplaySnapshot(format, audioFormat, videoSamples, audioSamples)
         }
-        val format = snapshot.first
-        val samples = snapshot.second
-
-        val output = createClipOutput()
+        val output = createClipOutput(snapshot.audioFormat != null && snapshot.audioSamples.isNotEmpty())
         try {
-            samples.forEach { output.writeReplaySample(it, format) }
+            output.setVideoFormat(snapshot.videoFormat)
+            snapshot.audioFormat?.let(output::setAudioFormat)
+            snapshot.videoSamples.forEach(output::writeReplayVideoSample)
+            snapshot.audioSamples.forEach(output::writeReplayAudioSample)
             return output.finish()
         } catch (failure: Throwable) {
             output.abort()
@@ -305,7 +346,14 @@ class GameClipRecorder(context: Context) : AutoCloseable {
         }
     }
 
-    private fun createClipOutput(): ClipOutput {
+    private data class ReplaySnapshot(
+        val videoFormat: MediaFormat,
+        val audioFormat: MediaFormat?,
+        val videoSamples: List<EncodedSample>,
+        val audioSamples: List<EncodedSample>
+    )
+
+    private fun createClipOutput(audioExpected: Boolean = false): ClipOutput {
         val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US)
             .format(java.util.Date())
         val directory = clipsDirectory()
@@ -313,7 +361,7 @@ class GameClipRecorder(context: Context) : AutoCloseable {
         if (!pending.createNewFile()) throw IOException("Could not reserve GameClip clip")
         try {
             val muxer = MediaMuxer(pending.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
-            return ClipOutput(pending, muxer)
+            return ClipOutput(pending, muxer, audioExpected)
         } catch (failure: Throwable) {
             pending.delete()
             if (failure is IOException) throw failure
@@ -323,62 +371,112 @@ class GameClipRecorder(context: Context) : AutoCloseable {
 
     private inner class ClipOutput(
         private val pendingFile: File,
-        private val muxer: MediaMuxer
+        private val muxer: MediaMuxer,
+        private var audioExpected: Boolean
     ) {
         private var muxerStarted = false
-        private var track = -1
+        private var videoTrack = -1
+        private var audioTrack = -1
         private var samplesWritten = 0L
         private var basePtsUs = -1L
         private var closed = false
+        private var videoFormat: MediaFormat? = null
+        private var audioTrackFormat: MediaFormat? = null
+        private val pendingVideo = ArrayList<EncodedSample>()
+        private val pendingAudio = ArrayList<EncodedSample>()
 
-        fun writeManualSample(sample: EncodedSample, format: MediaFormat?) {
-            if (basePtsUs < 0L && !sample.isKeyFrame) return
-            val outputFormat = format ?: return
-            if (!muxerStarted) {
-                track = muxer.addTrack(outputFormat)
-                muxer.start()
-                muxerStarted = true
-                basePtsUs = sample.presentationTimeUs
-            }
-            writeSample(sample)
+        @Synchronized
+        fun setVideoFormat(format: MediaFormat) {
+            videoFormat = format
+            startIfReady()
         }
 
         @Synchronized
-        fun writeReplaySample(sample: EncodedSample, format: MediaFormat) {
+        fun setAudioFormat(format: MediaFormat) {
+            if (closed || !audioExpected) return
+            audioTrackFormat = format
+            startIfReady()
+        }
+
+        @Synchronized
+        fun disableAudio() {
+            if (closed) return
+            audioExpected = false
+            audioTrackFormat = null
+            pendingAudio.clear()
+            startIfReady()
+        }
+
+        @Synchronized
+        fun writeManualSample(sample: EncodedSample, format: MediaFormat?) {
+            if (closed) return
+            if (format != null && videoFormat == null) videoFormat = format
+            if (basePtsUs < 0L && !sample.isKeyFrame) return
+            pendingVideo.add(sample)
+            startIfReady()
+            if (muxerStarted) flushPending()
+        }
+
+        @Synchronized
+        fun writeManualAudioSample(sample: EncodedSample, format: MediaFormat?) {
+            if (closed || !audioExpected) return
+            if (format != null && audioTrackFormat == null) audioTrackFormat = format
+            pendingAudio.add(sample)
+            startIfReady()
+            if (muxerStarted) flushPending()
+        }
+
+        @Synchronized
+        fun writeReplayVideoSample(sample: EncodedSample) {
             if (closed) throw IOException("Replay output is already closed")
             if (basePtsUs < 0L && !sample.isKeyFrame) return
-            if (!muxerStarted) {
-                try {
-                    track = muxer.addTrack(format)
-                } catch (failure: Throwable) {
-                    throw IOException("Replay muxer addTrack failed (format=${format})", failure)
-                }
-                try {
-                    muxer.start()
-                    muxerStarted = true
-                    basePtsUs = sample.presentationTimeUs
-                } catch (failure: Throwable) {
-                    throw IOException("Replay muxer start failed", failure)
-                }
-                if (!sample.isKeyFrame) throw IOException("Replay snapshot does not begin at a key frame")
-            }
-            writeSample(sample)
+            pendingVideo.add(sample)
+            startIfReady()
         }
 
         @Synchronized
-        private fun writeSample(sample: EncodedSample) {
-            if (closed || !muxerStarted || track < 0) {
-                throw IOException("Replay muxer is not writable (closed=$closed, started=$muxerStarted, track=$track)")
-            }
-            val buffer = ByteBuffer.wrap(sample.bytes)
-            val info = MediaCodec.BufferInfo().apply {
-                set(0, sample.bytes.size, (sample.presentationTimeUs - basePtsUs).coerceAtLeast(0L), sample.flags)
-            }
+        fun writeReplayAudioSample(sample: EncodedSample) {
+            if (closed || !audioExpected) return
+            pendingAudio.add(sample)
+            startIfReady()
+        }
+
+        private fun startIfReady() {
+            if (closed || muxerStarted || videoFormat == null || (audioExpected && audioTrackFormat == null)) return
             try {
-                muxer.writeSampleData(track, buffer, info)
-                samplesWritten++
+                videoTrack = muxer.addTrack(videoFormat!!)
+                if (audioExpected) audioTrack = muxer.addTrack(audioTrackFormat!!)
+                basePtsUs = pendingVideo.firstOrNull { it.isKeyFrame }?.presentationTimeUs ?: return
+                muxer.start()
+                muxerStarted = true
+                flushPending()
             } catch (failure: Throwable) {
-                throw IOException("Replay muxer writeSampleData failed", failure)
+                throw IOException("Could not initialize GameClip MP4 tracks", failure)
+            }
+        }
+
+        private fun flushPending() {
+            if (!muxerStarted || closed) return
+            val ready = ArrayList<Pair<Boolean, EncodedSample>>()
+            pendingVideo.forEach { ready.add(true to it) }
+            pendingAudio.forEach { ready.add(false to it) }
+            ready.sortBy { it.second.presentationTimeUs }
+            pendingVideo.clear()
+            pendingAudio.clear()
+            ready.forEach { (isVideo, sample) ->
+                if (sample.presentationTimeUs < basePtsUs) return@forEach
+                val track = if (isVideo) videoTrack else audioTrack
+                if (track < 0) return@forEach
+                val buffer = ByteBuffer.wrap(sample.bytes)
+                val info = MediaCodec.BufferInfo().apply {
+                    set(0, sample.bytes.size, sample.presentationTimeUs - basePtsUs, sample.flags)
+                }
+                try {
+                    muxer.writeSampleData(track, buffer, info)
+                    samplesWritten++
+                } catch (failure: Throwable) {
+                    throw IOException("GameClip muxer writeSampleData failed", failure)
+                }
             }
         }
 
@@ -393,7 +491,7 @@ class GameClipRecorder(context: Context) : AutoCloseable {
             try {
                 muxer.stop()
             } catch (error: Throwable) {
-                failure = IOException("Replay muxer stop failed", error)
+                failure = IOException("GameClip muxer stop failed", error)
             } finally {
                 closed = true
                 runCatching { muxer.release() }
@@ -484,6 +582,7 @@ class GameClipRecorder(context: Context) : AutoCloseable {
         private const val MAX_REPLAY_SECONDS = 120
         private const val DEFAULT_RING_BYTES = 96L * 1024L * 1024L
         private const val MAX_RING_BYTES = 128L * 1024L * 1024L
+        private const val MAX_AUDIO_RING_BYTES = 32L * 1024L * 1024L
         private const val DRAIN_TIMEOUT_US = 10_000L
         private const val FINALIZE_TIMEOUT_MS = 15_000L
     }
