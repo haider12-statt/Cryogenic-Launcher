@@ -343,43 +343,64 @@ class GameClipRecorder(context: Context) : AutoCloseable {
             writeSample(sample)
         }
 
+        @Synchronized
         fun writeReplaySample(sample: EncodedSample, format: MediaFormat) {
+            if (closed) throw IOException("Replay output is already closed")
             if (basePtsUs < 0L && !sample.isKeyFrame) return
             if (!muxerStarted) {
-                track = muxer.addTrack(format)
-                muxer.start()
-                basePtsUs = sample.presentationTimeUs
+                try {
+                    track = muxer.addTrack(format)
+                } catch (failure: Throwable) {
+                    throw IOException("Replay muxer addTrack failed (format=${format})", failure)
+                }
+                try {
+                    muxer.start()
+                    muxerStarted = true
+                    basePtsUs = sample.presentationTimeUs
+                } catch (failure: Throwable) {
+                    throw IOException("Replay muxer start failed", failure)
+                }
                 if (!sample.isKeyFrame) throw IOException("Replay snapshot does not begin at a key frame")
             }
             writeSample(sample)
         }
 
+        @Synchronized
         private fun writeSample(sample: EncodedSample) {
+            if (closed || !muxerStarted || track < 0) {
+                throw IOException("Replay muxer is not writable (closed=$closed, started=$muxerStarted, track=$track)")
+            }
             val buffer = ByteBuffer.wrap(sample.bytes)
             val info = MediaCodec.BufferInfo().apply {
                 set(0, sample.bytes.size, (sample.presentationTimeUs - basePtsUs).coerceAtLeast(0L), sample.flags)
             }
-            muxer.writeSampleData(track, buffer, info)
-            samplesWritten++
+            try {
+                muxer.writeSampleData(track, buffer, info)
+                samplesWritten++
+            } catch (failure: Throwable) {
+                throw IOException("Replay muxer writeSampleData failed", failure)
+            }
         }
 
+        @Synchronized
         fun finish(): String {
             if (closed) throw IOException("Clip output is already closed")
-            closed = true
+            if (!muxerStarted || samplesWritten == 0L) {
+                abort()
+                throw IOException("No keyframe reached the MP4 muxer")
+            }
             var failure: Throwable? = null
             try {
-                if (!muxerStarted || samplesWritten == 0L) throw IOException("No keyframe reached the MP4 muxer")
                 muxer.stop()
             } catch (error: Throwable) {
-                failure = error
+                failure = IOException("Replay muxer stop failed", error)
             } finally {
+                closed = true
                 runCatching { muxer.release() }
             }
             if (failure != null) {
                 pendingFile.delete()
-                val error = failure
-                if (error is IOException) throw error
-                throw IOException("Could not finalize GameClip MP4", error)
+                throw failure
             }
             val finalFile = File(pendingFile.parentFile, pendingFile.name.removeSuffix(".part") + ".mp4")
             if (!pendingFile.isFile || pendingFile.length() == 0L || finalFile.exists() ||
@@ -391,6 +412,7 @@ class GameClipRecorder(context: Context) : AutoCloseable {
             return finalFile.name
         }
 
+        @Synchronized
         fun abort() {
             if (closed) return
             closed = true
