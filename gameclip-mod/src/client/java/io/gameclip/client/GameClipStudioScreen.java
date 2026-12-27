@@ -104,6 +104,15 @@ public final class GameClipStudioScreen extends Screen {
     private void closeStudio() { if (client != null) client.setScreen(null); }
 
     @Override
+    public void removed() {
+        if (previewTexture != null && client != null) {
+            client.getTextureManager().destroyTexture(previewTexture);
+            previewTexture = null;
+        }
+        super.removed();
+    }
+
+    @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (button == 0) {
             int panelWidth = Math.min(440, this.width - 24);
@@ -154,9 +163,15 @@ public final class GameClipStudioScreen extends Screen {
         context.fill(left + 12, previewTop, left + 14, previewBottom, 0xFF36C8EB);
         if (previewTexture != null) {
             context.drawTexture(RenderPipelines.GUI_TEXTURED, previewTexture, left + 14, previewTop + 2,
-                    0.0F, 0.0F, panelWidth - 28, 100, previewWidth, previewHeight);
-            context.fill(left + 20, previewTop + 7, left + 104, previewTop + 21, 0xAA07111D);
-            context.drawTextWithShadow(textRenderer, Text.literal("PREVIEW FRAME"), left + 25, previewTop + 10, 0xFFB8EFFF);
+                    0.0F, 0.0F, 178, 100, previewWidth, previewHeight);
+            context.drawTextWithShadow(textRenderer, Text.literal("SELECTED CLIP"), left + 204, previewTop + 20, 0xFF8CEAFF);
+            if (selected >= 0 && selected < clips.size()) {
+                String previewName = clips.get(selected).displayName();
+                if (previewName.length() > 25) previewName = previewName.substring(0, 24) + "…";
+                context.drawTextWithShadow(textRenderer, Text.literal(previewName), left + 204, previewTop + 38, 0xFFF0F6FC);
+                context.drawTextWithShadow(textRenderer, Text.literal(clips.get(selected).sizeMb + " MB · MP4"), left + 204, previewTop + 55, 0xFF91A8BC);
+                context.drawTextWithShadow(textRenderer, Text.literal("Thumbnail preview"), left + 204, previewTop + 73, 0xFF7D98AE);
+            }
         } else if (selected >= 0 && selected < clips.size()) {
             context.drawCenteredTextWithShadow(textRenderer, Text.literal("LOADING PREVIEW FRAME…"), this.width / 2, previewTop + 44, 0xFF8CEAFF);
         } else {
