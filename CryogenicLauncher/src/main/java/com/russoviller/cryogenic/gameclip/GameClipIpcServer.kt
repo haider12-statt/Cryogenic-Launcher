@@ -250,6 +250,6 @@ class GameClipIpcServer(context: Context) : AutoCloseable {
 
     companion object {
         private const val TAG = "GameClipIPC"
-        private const val CLIENT_TIMEOUT_MS = 5_000
+        private const val CLIENT_TIMEOUT_MS = 15_000
     }
 }
