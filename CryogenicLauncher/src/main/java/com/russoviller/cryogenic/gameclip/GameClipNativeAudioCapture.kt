@@ -108,8 +108,6 @@ internal class GameClipNativeAudioCapture(
         ).apply {
             setInteger(android.media.MediaFormat.KEY_AAC_PROFILE,
                 android.media.MediaCodecInfo.CodecProfileLevel.AACObjectLC)
-            setInteger(android.media.MediaFormat.KEY_PCM_ENCODING,
-                android.media.AudioFormat.ENCODING_PCM_16BIT)
             setInteger(android.media.MediaFormat.KEY_BIT_RATE, 128_000)
             setInteger(android.media.MediaFormat.KEY_MAX_INPUT_SIZE, 16_384)
         }
