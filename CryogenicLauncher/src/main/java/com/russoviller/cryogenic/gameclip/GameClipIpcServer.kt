@@ -83,7 +83,10 @@ class GameClipIpcServer(context: Context) : AutoCloseable {
                 return
             }
             writer.println("OK AUTH")
-            val command = reader.readLine()?.trim()?.uppercase() ?: return
+            val request = reader.readLine()?.trim() ?: return
+            val parts = request.split(" ", limit = 2)
+            val command = parts[0].uppercase()
+            val argument = parts.getOrNull(1).orEmpty()
             try {
                 val response = when (command) {
                     "DIAGNOSTICS" -> "OK " + recorder.diagnostics()
@@ -96,6 +99,14 @@ class GameClipIpcServer(context: Context) : AutoCloseable {
                             "$name:$sizeMb"
                         }
                         "OK CLIPS $payload"
+                    }
+                    "DELETE" -> {
+                        val fileName = String(Base64.getUrlDecoder().decode(argument), Charsets.UTF_8)
+                        val library = GameClipLibrary(appContext)
+                        val clip = library.clips().firstOrNull { it.name == fileName }
+                            ?: throw IllegalArgumentException("Clip not found")
+                        if (!library.delete(clip)) throw IllegalStateException("Could not delete clip")
+                        "OK DELETED"
                     }
                     "STATUS" -> when {
                         recorder.isRecording -> "OK RECORDING"
