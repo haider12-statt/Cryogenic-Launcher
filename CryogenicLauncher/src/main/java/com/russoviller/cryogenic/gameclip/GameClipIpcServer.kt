@@ -30,6 +30,9 @@ class GameClipIpcServer(context: Context) : AutoCloseable {
     private val running = AtomicBoolean(false)
     private val clients: ExecutorService = Executors.newCachedThreadPool()
     private val server = ServerSocket()
+    private val frameDecoderLock = Any()
+    private var frameDecoder: MediaMetadataRetriever? = null
+    private var frameDecoderPath: String? = null
     private var acceptThread: Thread? = null
     private var tokenFile: File? = null
     private var token: String = ""
@@ -136,9 +139,23 @@ class GameClipIpcServer(context: Context) : AutoCloseable {
                         val library = GameClipLibrary(appContext)
                         val clip = library.clips().firstOrNull { it.name == fileName }
                             ?: throw IllegalArgumentException("Clip not found")
-                        val retriever = MediaMetadataRetriever()
-                        try {
-                            retriever.setDataSource(clip.file.absolutePath)
+                        synchronized(frameDecoderLock) {
+                            val canonicalPath = clip.file.canonicalPath
+                            if (frameDecoderPath != canonicalPath || frameDecoder == null) {
+                                runCatching { frameDecoder?.release() }
+                                frameDecoder = null
+                                frameDecoderPath = null
+                                val decoder = MediaMetadataRetriever()
+                                try {
+                                    decoder.setDataSource(canonicalPath)
+                                    frameDecoder = decoder
+                                    frameDecoderPath = canonicalPath
+                                } catch (failure: Throwable) {
+                                    runCatching { decoder.release() }
+                                    throw failure
+                                }
+                            }
+                            val retriever = frameDecoder ?: throw IllegalStateException("Video decoder unavailable")
                             val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
                                 ?.toLongOrNull() ?: 0L
                             val frameTimeUs = timeMs.coerceAtMost(durationMs.coerceAtLeast(1L)) * 1_000L
@@ -154,8 +171,6 @@ class GameClipIpcServer(context: Context) : AutoCloseable {
                             if (scaled !== frame) scaled.recycle()
                             frame.recycle()
                             "OK FRAME $durationMs " + Base64.getEncoder().encodeToString(output.toByteArray())
-                        } finally {
-                            retriever.release()
                         }
                     }
                     "DELETE" -> {
@@ -163,6 +178,13 @@ class GameClipIpcServer(context: Context) : AutoCloseable {
                         val library = GameClipLibrary(appContext)
                         val clip = library.clips().firstOrNull { it.name == fileName }
                             ?: throw IllegalArgumentException("Clip not found")
+                        synchronized(frameDecoderLock) {
+                            if (frameDecoderPath == clip.file.canonicalPath) {
+                                runCatching { frameDecoder?.release() }
+                                frameDecoder = null
+                                frameDecoderPath = null
+                            }
+                        }
                         if (!library.delete(clip)) throw IllegalStateException("Could not delete clip")
                         "OK DELETED"
                     }
@@ -215,6 +237,11 @@ class GameClipIpcServer(context: Context) : AutoCloseable {
         runCatching { acceptThread?.join(1_000L) }
         acceptThread = null
         clients.shutdownNow()
+        synchronized(frameDecoderLock) {
+            runCatching { frameDecoder?.release() }
+            frameDecoder = null
+            frameDecoderPath = null
+        }
         runCatching { recorder.stopCapture() }
         tokenFile?.let { runCatching { it.delete() } }
         tokenFile = null
