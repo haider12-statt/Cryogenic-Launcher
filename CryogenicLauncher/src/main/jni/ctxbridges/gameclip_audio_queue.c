@@ -17,9 +17,9 @@ typedef struct gameclip_audio_slot {
 static gameclip_audio_slot g_slots[QUEUE_SLOT_COUNT];
 static volatile uint32_t g_write_idx;
 static volatile uint32_t g_read_idx;
-static volatile uint64_t g_dropped;
-static volatile uint64_t g_written;
-static volatile uint64_t g_read;
+static volatile uint32_t g_dropped;
+static volatile uint32_t g_written;
+static volatile uint32_t g_read;
 
 static inline uint32_t load_acquire_u32(volatile uint32_t *value) {
     return __atomic_load_n(value, __ATOMIC_ACQUIRE);
@@ -82,13 +82,13 @@ int gameclip_audio_queue_read(int16_t *destination, size_t destination_bytes,
 }
 
 uint64_t gameclip_audio_queue_dropped_packets(void) {
-    return __atomic_load_n(&g_dropped, __ATOMIC_RELAXED);
+    return (uint64_t) __atomic_load_n(&g_dropped, __ATOMIC_RELAXED);
 }
 uint64_t gameclip_audio_queue_written_packets(void) {
-    return __atomic_load_n(&g_written, __ATOMIC_RELAXED);
+    return (uint64_t) __atomic_load_n(&g_written, __ATOMIC_RELAXED);
 }
 uint64_t gameclip_audio_queue_read_packets(void) {
-    return __atomic_load_n(&g_read, __ATOMIC_RELAXED);
+    return (uint64_t) __atomic_load_n(&g_read, __ATOMIC_RELAXED);
 }
 
 void gameclip_audio_queue_reset(void) {
