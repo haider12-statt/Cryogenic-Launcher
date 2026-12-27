@@ -107,7 +107,7 @@ internal class GameClipAudioCapture(
     }
 
     private fun captureLoop() {
-        Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
+        runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO) }
         val audio = recorder ?: return
         val codec = encoder ?: return
         val pcm = ShortArray(PCM_FRAMES * CHANNEL_COUNT)
