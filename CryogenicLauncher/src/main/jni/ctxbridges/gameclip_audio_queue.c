@@ -34,6 +34,7 @@ int gameclip_audio_queue_write(const int16_t *pcm, uint32_t frames,
                                uint64_t monotonic_ns) {
     if (!pcm || frames == 0u || sample_rate == 0u ||
         (channels != 1u && channels != 2u)) {
+        __atomic_add_fetch(&g_dropped, 1u, __ATOMIC_RELAXED);
         return 0;
     }
 
