@@ -1,4 +1,5 @@
 name: GameClip Krypton Debug APK
+# Build trigger refreshed for the GameClip Studio F10 crash fix.
 
 on:
   workflow_dispatch:
