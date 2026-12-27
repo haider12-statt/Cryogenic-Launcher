@@ -99,7 +99,7 @@ fun GameClipSettingsScreen(
                         Column(Modifier.weight(1f)) {
                             Text("Capture internal game audio")
                             Text(
-                                "Records game/device playback only. The microphone is not used.",
+                                "Android may request microphone permission for playback capture; GameClip captures internal playback only and never opens the mic.",
                                 style = MaterialTheme.typography.bodySmall
                             )
                         }
