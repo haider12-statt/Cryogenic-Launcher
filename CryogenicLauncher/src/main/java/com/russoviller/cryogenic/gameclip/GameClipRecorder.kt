@@ -40,6 +40,17 @@ class GameClipRecorder(context: Context) : AutoCloseable {
     val isCapturing: Boolean get() = capturingFlag.get()
     val isRecording: Boolean get() = synchronized(recordingLock) { manualSession != null }
 
+    fun diagnostics(): String = synchronized(ringLock) {
+        val samples = replayRing.toList()
+        val keyframes = samples.count { it.isKeyFrame }
+        val durationSeconds = if (samples.size > 1) {
+            ((samples.last().presentationTimeUs - samples.first().presentationTimeUs).coerceAtLeast(0L) / 1_000_000L)
+        } else 0L
+        val drainError = drainFailure?.let { it.javaClass.simpleName + ":" + (it.message ?: "no message") } ?: "none"
+        "capture=${capturingFlag.get()},format=${outputFormat != null},samples=${samples.size}," +
+            "keyframes=$keyframes,duration=${durationSeconds}s,bytes=$ringBytes,drainError=$drainError"
+    }
+
     @Throws(IOException::class)
     fun startCapture() {
         val profile = readSettings()
