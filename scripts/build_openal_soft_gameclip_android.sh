@@ -33,7 +33,7 @@ if [[ ! -f "$ROOT/build/openal-soft-backup/openal-soft-release.original.aar" ]];
   cp "$AAR" "$ROOT/build/openal-soft-backup/openal-soft-release.original.aar"
 fi
 for ABI in arm64-v8a armeabi-v7a; do
-  BUILD="$OUT/$ABI"
+  BUILD="$OUT/cmake-$ABI"
   cmake -S "$WORK" -B "$BUILD" \
     -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
     -DANDROID_ABI="$ABI" -DANDROID_PLATFORM=android-26 -DANDROID_STL=c++_shared \
@@ -60,4 +60,34 @@ for ABI in arm64-v8a armeabi-v7a; do
 done
 
 python3 "$ROOT/scripts/replace_openal_in_aar.py" "$AAR" "$OUT"
-echo "Patched OpenAL libraries packaged into $AAR"
+
+# Verify the actual AAR payload, not only the intermediate build outputs.
+VERIFY_DIR="$(mktemp -d)"
+trap 'rm -rf "$VERIFY_DIR"' EXIT
+python3 - "$AAR" "$VERIFY_DIR" <<'PY'
+from pathlib import Path
+import sys
+import zipfile
+
+aar = Path(sys.argv[1])
+out = Path(sys.argv[2])
+with zipfile.ZipFile(aar, "r") as archive:
+    for abi in ("arm64-v8a", "armeabi-v7a"):
+        entry = f"jni/{abi}/libopenal.so"
+        try:
+            payload = archive.read(entry)
+        except KeyError:
+            raise SystemExit(f"Patched OpenAL payload missing from AAR: {entry}")
+        target = out / abi / "libopenal.so"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(payload)
+PY
+
+for ABI in arm64-v8a armeabi-v7a; do
+  if ! "$NM" -D --defined-only "$VERIFY_DIR/$ABI/libopenal.so" | grep -q 'alcGameClipSetPcmTap'; then
+    echo "Packaged AAR is missing alcGameClipSetPcmTap for $ABI" >&2
+    exit 6
+  fi
+done
+
+echo "Patched OpenAL libraries packaged and verified inside $AAR"
