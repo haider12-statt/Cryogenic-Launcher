@@ -263,6 +263,7 @@ class GameClipIpcServer(context: Context) : AutoCloseable {
             val trackMap = HashMap<Int, Int>()
             val selectedTracks = ArrayList<Int>()
             var hasVideo = false
+            var orientationHint = 0
             for (trackIndex in 0 until extractor.trackCount) {
                 val format = extractor.getTrackFormat(trackIndex)
                 val mime = format.getString(android.media.MediaFormat.KEY_MIME) ?: continue
@@ -276,10 +277,16 @@ class GameClipIpcServer(context: Context) : AutoCloseable {
                     }).addTrack(format)
                     trackMap[trackIndex] = outputTrack
                     selectedTracks.add(trackIndex)
-                    if (mime.startsWith("video/")) hasVideo = true
+                    if (mime.startsWith("video/")) {
+                        hasVideo = true
+                        if (format.containsKey(android.media.MediaFormat.KEY_ROTATION)) {
+                            orientationHint = format.getInteger(android.media.MediaFormat.KEY_ROTATION)
+                        }
+                    }
                 }
             }
             require(hasVideo && selectedTracks.isNotEmpty()) { "Clip has no video track" }
+            if (orientationHint in setOf(90, 180, 270)) muxer?.setOrientationHint(orientationHint)
             selectedTracks.forEach(extractor::selectTrack)
             extractor.seekTo(startUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
             val buffer = java.nio.ByteBuffer.allocate(16 * 1024 * 1024)
@@ -305,6 +312,7 @@ class GameClipIpcServer(context: Context) : AutoCloseable {
                     if (include) {
                         buffer.clear()
                         val size = extractor.readSampleData(buffer, 0)
+                        if (size < 0) throw IllegalStateException("Could not read source media sample")
                         if (size > 0) {
                             info.set(0, size, (sampleTimeUs - startUs).coerceAtLeast(0L),
                                 extractor.sampleFlags)
