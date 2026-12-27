@@ -30,6 +30,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 class GameClipIpcServer(context: Context) : AutoCloseable {
     private val appContext = context.applicationContext
     private val recorder = GameClipRecorder(appContext)
+    @Volatile private var nativeAudioCapture: GameClipNativeAudioCapture? = null
     private val running = AtomicBoolean(false)
     private val clients: ExecutorService = Executors.newCachedThreadPool()
     private val server = ServerSocket()
@@ -63,8 +64,20 @@ class GameClipIpcServer(context: Context) : AutoCloseable {
             throw failure
         }
         GameClipAudioBridge.sink = recorder
-        runCatching { recorder.startCapture() }
-            .onFailure { Log.w(TAG, "GameClip capture backend could not start", it) }
+        val videoReady = runCatching {
+            recorder.startCapture()
+            true
+        }.getOrElse {
+            Log.w(TAG, "GameClip video capture backend could not start", it)
+            false
+        }
+        if (videoReady) {
+            nativeAudioCapture = GameClipNativeAudioCapture(
+                onFormat = recorder::onAudioFormat,
+                onSample = recorder::onAudioSample,
+                onFailure = recorder::onAudioFailure
+            ).also { it.start() }
+        }
         running.set(true)
         acceptThread = Thread({
             while (running.get()) {
@@ -99,7 +112,8 @@ class GameClipIpcServer(context: Context) : AutoCloseable {
             val argument = parts.getOrNull(1).orEmpty()
             try {
                 val response = when (command) {
-                    "DIAGNOSTICS" -> "OK " + recorder.diagnostics()
+                    "DIAGNOSTICS" -> "OK " + recorder.diagnostics() + "," +
+                        (nativeAudioCapture?.diagnostics() ?: "nativeAudio=stopped")
                     "LIST" -> {
                         val clips = GameClipLibrary(appContext).clips()
                         val payload = clips.joinToString(",") { clip ->
@@ -362,6 +376,8 @@ class GameClipIpcServer(context: Context) : AutoCloseable {
             frameDecoder = null
             frameDecoderPath = null
         }
+        runCatching { nativeAudioCapture?.close() }
+        nativeAudioCapture = null
         if (GameClipAudioBridge.sink === recorder) GameClipAudioBridge.sink = null
         runCatching { appContext.stopService(android.content.Intent(appContext, GameClipAudioService::class.java)) }
         runCatching { recorder.close() }
