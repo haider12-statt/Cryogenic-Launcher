@@ -36,6 +36,7 @@ internal class GameClipAudioCapture(
     @Volatile private var encoder: MediaCodec? = null
     private val projectionCallback = object : MediaProjection.Callback() {
         override fun onStop() {
+            if (running.get()) onFailure(IOException("Android stopped the GameClip playback capture session"))
             stop()
         }
     }
