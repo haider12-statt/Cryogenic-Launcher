@@ -177,18 +177,19 @@ class GameClipIpcServer(context: Context) : AutoCloseable {
                         }
                     }
                     "TRIM" -> {
-                        val fields = argument.split(":", limit = 3)
-                        require(fields.size == 3) { "TRIM requires filename, start and end" }
+                        val fields = argument.split(":", limit = 4)
+                        require(fields.size == 4) { "TRIM requires filename, start, end and audio mode" }
                         val fileName = String(Base64.getUrlDecoder().decode(fields[0]), Charsets.UTF_8)
                         val startMs = fields[1].toLongOrNull()?.coerceAtLeast(0L)
                             ?: throw IllegalArgumentException("Invalid trim start")
                         val endMs = fields[2].toLongOrNull()?.coerceAtLeast(0L)
                             ?: throw IllegalArgumentException("Invalid trim end")
+                        val keepAudio = fields[3] == "1"
                         require(endMs > startMs) { "Trim end must be after trim start" }
                         val library = GameClipLibrary(appContext)
                         val clip = library.clips().firstOrNull { it.name == fileName }
                             ?: throw IllegalArgumentException("Clip not found")
-                        val trimmed = trimClip(clip.file, startMs * 1_000L, endMs * 1_000L, library.directory())
+                        val trimmed = trimClip(clip.file, startMs * 1_000L, endMs * 1_000L, keepAudio, library.directory())
                         val resultName = Base64.getUrlEncoder().withoutPadding()
                             .encodeToString(trimmed.name.toByteArray(Charsets.UTF_8))
                         "OK TRIMMED $resultName"
@@ -251,7 +252,7 @@ class GameClipIpcServer(context: Context) : AutoCloseable {
         }
     }
 
-    private fun trimClip(source: File, startUs: Long, endUs: Long, outputDirectory: File): File {
+    private fun trimClip(source: File, startUs: Long, endUs: Long, keepAudio: Boolean, outputDirectory: File): File {
         val extractor = MediaExtractor()
         var muxer: MediaMuxer? = null
         var muxerStarted = false
@@ -265,7 +266,7 @@ class GameClipIpcServer(context: Context) : AutoCloseable {
             for (trackIndex in 0 until extractor.trackCount) {
                 val format = extractor.getTrackFormat(trackIndex)
                 val mime = format.getString(android.media.MediaFormat.KEY_MIME) ?: continue
-                if (mime.startsWith("video/") || mime.startsWith("audio/")) {
+                if (mime.startsWith("video/") || (keepAudio && mime.startsWith("audio/"))) {
                     val outputTrack = (muxer ?: run {
                         val baseName = source.nameWithoutExtension + "_trim_" + System.currentTimeMillis()
                         outputFile = File(outputDirectory, "$baseName.mp4")
