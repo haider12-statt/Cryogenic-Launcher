@@ -30,7 +30,7 @@ public final class GameClipClient implements ClientModInitializer {
                 GLFW.GLFW_KEY_F9, KeyBinding.Category.MISC));
         openStudioKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 "key.gameclip.open_studio", InputUtil.Type.KEYSYM,
-                GLFW.GLFW_KEY_F5, KeyBinding.Category.MISC));
+                GLFW.GLFW_KEY_F10, KeyBinding.Category.MISC));
 
         GameClipHud.register();
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
