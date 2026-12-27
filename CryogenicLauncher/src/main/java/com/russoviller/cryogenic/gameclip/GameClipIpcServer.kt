@@ -3,6 +3,9 @@ package com.russoviller.cryogenic.gameclip
 import android.content.Context
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
+import android.media.MediaCodec
+import android.media.MediaExtractor
+import android.media.MediaMuxer
 import android.util.Log
 import java.io.BufferedReader
 import java.io.ByteArrayOutputStream
@@ -173,6 +176,23 @@ class GameClipIpcServer(context: Context) : AutoCloseable {
                             "OK FRAME $durationMs " + Base64.getEncoder().encodeToString(output.toByteArray())
                         }
                     }
+                    "TRIM" -> {
+                        val fields = argument.split(":", limit = 3)
+                        require(fields.size == 3) { "TRIM requires filename, start and end" }
+                        val fileName = String(Base64.getUrlDecoder().decode(fields[0]), Charsets.UTF_8)
+                        val startMs = fields[1].toLongOrNull()?.coerceAtLeast(0L)
+                            ?: throw IllegalArgumentException("Invalid trim start")
+                        val endMs = fields[2].toLongOrNull()?.coerceAtLeast(0L)
+                            ?: throw IllegalArgumentException("Invalid trim end")
+                        require(endMs > startMs) { "Trim end must be after trim start" }
+                        val library = GameClipLibrary(appContext)
+                        val clip = library.clips().firstOrNull { it.name == fileName }
+                            ?: throw IllegalArgumentException("Clip not found")
+                        val trimmed = trimClip(clip.file, startMs * 1_000L, endMs * 1_000L, library.directory())
+                        val resultName = Base64.getUrlEncoder().withoutPadding()
+                            .encodeToString(trimmed.name.toByteArray(Charsets.UTF_8))
+                        "OK TRIMMED $resultName"
+                    }
                     "DELETE" -> {
                         val fileName = String(Base64.getUrlDecoder().decode(argument), Charsets.UTF_8)
                         val library = GameClipLibrary(appContext)
@@ -228,6 +248,94 @@ class GameClipIpcServer(context: Context) : AutoCloseable {
                 writer.println("ERR $message")
                 Log.w(TAG, "GameClip command failed: $command", failure)
             }
+        }
+    }
+
+    private fun trimClip(source: File, startUs: Long, endUs: Long, outputDirectory: File): File {
+        val extractor = MediaExtractor()
+        var muxer: MediaMuxer? = null
+        var muxerStarted = false
+        var outputFile: File? = null
+        var partialFile: File? = null
+        try {
+            extractor.setDataSource(source.absolutePath)
+            val trackMap = HashMap<Int, Int>()
+            val selectedTracks = ArrayList<Int>()
+            var hasVideo = false
+            for (trackIndex in 0 until extractor.trackCount) {
+                val format = extractor.getTrackFormat(trackIndex)
+                val mime = format.getString(android.media.MediaFormat.KEY_MIME) ?: continue
+                if (mime.startsWith("video/") || mime.startsWith("audio/")) {
+                    val outputTrack = (muxer ?: run {
+                        val baseName = source.nameWithoutExtension + "_trim_" + System.currentTimeMillis()
+                        outputFile = File(outputDirectory, "$baseName.mp4")
+                        partialFile = File(outputDirectory, "$baseName.mp4.part")
+                        MediaMuxer(partialFile!!.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+                            .also { muxer = it }
+                    }).addTrack(format)
+                    trackMap[trackIndex] = outputTrack
+                    selectedTracks.add(trackIndex)
+                    if (mime.startsWith("video/")) hasVideo = true
+                }
+            }
+            require(hasVideo && selectedTracks.isNotEmpty()) { "Clip has no video track" }
+            selectedTracks.forEach(extractor::selectTrack)
+            extractor.seekTo(startUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+            val buffer = java.nio.ByteBuffer.allocate(16 * 1024 * 1024)
+            val info = MediaCodec.BufferInfo()
+            var firstVideoPtsUs = -1L
+            var wroteSamples = 0
+            while (true) {
+                val sourceTrack = extractor.sampleTrackIndex
+                if (sourceTrack < 0) break
+                val sampleTimeUs = extractor.sampleTime
+                if (sampleTimeUs >= endUs) break
+                val outputTrack = trackMap[sourceTrack]
+                if (outputTrack != null) {
+                    val mime = extractor.getTrackFormat(sourceTrack).getString(android.media.MediaFormat.KEY_MIME) ?: ""
+                    val isVideo = mime.startsWith("video/")
+                    val include = if (isVideo) {
+                        if (firstVideoPtsUs < 0L) {
+                            firstVideoPtsUs = sampleTimeUs
+                            true
+                        } else sampleTimeUs >= startUs
+                    } else sampleTimeUs >= startUs
+                    if (include) {
+                        buffer.clear()
+                        val size = extractor.readSampleData(buffer, 0)
+                        if (size > 0) {
+                            info.set(0, size, (sampleTimeUs - firstVideoPtsUs.coerceAtLeast(0L)).coerceAtLeast(0L),
+                                extractor.sampleFlags)
+                            if (!muxerStarted) {
+                                muxer?.start()
+                                muxerStarted = true
+                            }
+                            buffer.position(0)
+                            buffer.limit(size)
+                            muxer?.writeSampleData(outputTrack, buffer, info)
+                            wroteSamples++
+                        }
+                    }
+                }
+                if (!extractor.advance()) break
+            }
+            require(wroteSamples > 0 && muxerStarted) { "No media samples found in selected range" }
+            muxer?.stop()
+            muxerStarted = false
+            muxer?.release()
+            muxer = null
+            val partial = partialFile ?: throw IllegalStateException("Trim output was not created")
+            val output = outputFile ?: throw IllegalStateException("Trim output was not created")
+            if (!partial.renameTo(output)) throw IllegalStateException("Could not finalize trimmed MP4")
+            return output
+        } catch (failure: Throwable) {
+            if (muxerStarted) runCatching { muxer?.stop() }
+            runCatching { muxer?.release() }
+            partialFile?.delete()
+            throw failure
+        } finally {
+            runCatching { extractor.release() }
+            if (muxer != null) runCatching { muxer?.release() }
         }
     }
 
