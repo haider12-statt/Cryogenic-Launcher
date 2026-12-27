@@ -165,7 +165,7 @@ internal class GameClipNativeAudioCapture(
         return if (values == null || values.size < 4) "nativeAudio=unavailable"
         else {
             val state = if (values[0] == 0L) "waiting_for_openal_tap" else "receiving_pcm"
-            "backend=OpenSL,nativeAudio=" + state + ",rate=" + activeRate +
+            "backend=OpenSL-target,nativeAudio=" + state + ",rate=" + activeRate +
                 ",channels=" + activeChannels + ",written=" + values[0] +
                 ",read=" + values[1] + ",dropped=" + values[2] +
                 ",queueHighWater=" + values[3]
