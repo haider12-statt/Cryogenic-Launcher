@@ -901,6 +901,24 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (!vmViewModel.keyHandle) return super.dispatchKeyEvent(event)
 
+        // GameClip F10: VMActivity consumes physical keys instead of letting SDLActivity
+        // dispatch them. Forward only this shortcut into SDL's native keyboard queue so
+        // Minecraft's Fabric keybinding can open GameClipStudioScreen.
+        if (event.keyCode == KeyEvent.KEYCODE_F10 &&
+            vmViewModel.textInputMode != TextInputMode.ENABLE
+        ) {
+            when (event.action) {
+                KeyEvent.ACTION_DOWN -> {
+                    if (event.repeatCount == 0) SDLActivity.onNativeKeyDown(event.keyCode)
+                    return true
+                }
+                KeyEvent.ACTION_UP -> {
+                    SDLActivity.onNativeKeyUp(event.keyCode)
+                    return true
+                }
+            }
+        }
+
         val isPressed = event.action == KeyEvent.ACTION_DOWN
 
         val code = AllSettings.physicalKeyImeCode.state
