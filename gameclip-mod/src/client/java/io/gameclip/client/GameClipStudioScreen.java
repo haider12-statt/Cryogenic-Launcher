@@ -85,7 +85,7 @@ public final class GameClipStudioScreen extends Screen {
             int left = (this.width - panelWidth) / 2;
             int listTop = 170;
             int rowHeight = 34;
-            int visible = Math.max(1, (this.height - 164) / rowHeight);
+            int visible = Math.max(1, (this.height - 54 - (12 + 82 + 54 + 22) - 8) / rowHeight);
             if (mouseX >= left + 10 && mouseX <= left + panelWidth - 10
                     && mouseY >= listTop && mouseY < listTop + visible * rowHeight) {
                 int index = scroll + (int) ((mouseY - listTop) / rowHeight);
@@ -97,7 +97,7 @@ public final class GameClipStudioScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
-        int visible = Math.max(1, (this.height - 164) / 34);
+        int visible = Math.max(1, (this.height - 54 - (12 + 82 + 54 + 22) - 8) / 34);
         scroll = Math.max(0, Math.min(Math.max(0, clips.size() - visible), scroll - (int) Math.signum(verticalAmount) * 2));
         return true;
     }
