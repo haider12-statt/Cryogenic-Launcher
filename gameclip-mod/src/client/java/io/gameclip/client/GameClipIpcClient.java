@@ -18,6 +18,16 @@ import java.util.Properties;
 import java.util.function.Consumer;
 
 final class GameClipIpcClient {
+    static final class ClipInfo {
+        final String fileName;
+        final String sizeMb;
+        ClipInfo(String fileName, String sizeMb) {
+            this.fileName = fileName;
+            this.sizeMb = sizeMb;
+        }
+        String displayName() { return fileName.replaceFirst("\\.[^.]+$", ""); }
+    }
+
     private GameClipIpcClient() {}
     static void sendAsync(MinecraftClient client, String command) { sendAsync(client, command, true); }
 
@@ -31,27 +41,31 @@ final class GameClipIpcClient {
         });
     }
 
-    static void listClips(MinecraftClient client, Consumer<List<String>> onSuccess, Consumer<String> onError) {
+    static void listClips(MinecraftClient client, Consumer<List<ClipInfo>> onSuccess, Consumer<String> onError) {
         requestAsync(client, "LIST", response -> {
             if (!response.startsWith("OK CLIPS ")) {
                 onError.accept(response.startsWith("ERR ") ? response.substring(4) : response);
                 return;
             }
             String payload = response.substring("OK CLIPS ".length());
-            List<String> names = new ArrayList<>();
+            List<ClipInfo> clips = new ArrayList<>();
             if (!payload.isBlank()) {
                 for (String item : payload.split(",")) {
                     String[] fields = item.split(":", 2);
                     if (fields.length == 2) {
                         try {
-                            names.add(new String(Base64.getUrlDecoder().decode(fields[0]), StandardCharsets.UTF_8)
-                                    + "  ·  " + fields[1] + " MB");
+                            clips.add(new ClipInfo(new String(Base64.getUrlDecoder().decode(fields[0]), StandardCharsets.UTF_8), fields[1]));
                         } catch (IllegalArgumentException ignored) { }
                     }
                 }
             }
-            onSuccess.accept(names);
+            onSuccess.accept(clips);
         });
+    }
+
+    static void deleteClip(MinecraftClient client, String fileName, Consumer<String> callback) {
+        String encoded = Base64.getUrlEncoder().withoutPadding().encodeToString(fileName.getBytes(StandardCharsets.UTF_8));
+        requestAsync(client, "DELETE " + encoded, callback);
     }
 
     private static void requestAsync(MinecraftClient client, String command, Consumer<String> callback) {
