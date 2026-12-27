@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Replace only the native OpenAL payloads in the existing AAR; retain all metadata/classes."""
+"""Replace/add OpenAL native payloads in the existing AAR, preserving its other contents."""
 from pathlib import Path
 import os
 import sys
@@ -19,16 +19,17 @@ os.close(fd)
 tmp = Path(tmp_name)
 try:
     with zipfile.ZipFile(aar, "r") as src, zipfile.ZipFile(tmp, "w") as dst:
-        names = set(src.namelist())
-        missing = set(replacements) - names
-        if missing:
-            raise SystemExit("AAR is missing expected native entries: " + ", ".join(sorted(missing)))
+        existing = set(src.namelist())
         for info in src.infolist():
             if info.filename in replacements:
-                data = replacements[info.filename].read_bytes()
-                dst.writestr(info, data)
+                dst.writestr(info, replacements[info.filename].read_bytes())
             else:
                 dst.writestr(info, src.read(info.filename))
+        for entry, source in replacements.items():
+            if entry not in existing:
+                info = zipfile.ZipInfo(entry)
+                info.compress_type = zipfile.ZIP_STORED
+                dst.writestr(info, source.read_bytes())
     os.replace(tmp, aar)
 except Exception:
     tmp.unlink(missing_ok=True)
