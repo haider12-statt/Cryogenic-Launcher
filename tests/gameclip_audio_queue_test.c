@@ -13,6 +13,7 @@ int main(void) {
         source[i] = (int16_t)((i * 37u) & 0x7fffu);
 
     gameclip_audio_queue_reset();
+    gameclip_audio_queue_set_enabled(1);
     assert(gameclip_audio_queue_write(source, 1024u, 48000u, 2u, 123456789u) == 1);
     assert(gameclip_audio_queue_read(output, sizeof(output), &info) == 1);
     assert(info.byte_count == 4096u);
@@ -21,6 +22,7 @@ int main(void) {
     assert(memcmp(source, output, info.byte_count) == 0);
 
     gameclip_audio_queue_reset();
+    gameclip_audio_queue_set_enabled(1);
     for (uint64_t i = 0; i < 63u; ++i)
         assert(gameclip_audio_queue_write(source, 1u, 48000u, 2u, i + 1u) == 1);
     assert(gameclip_audio_queue_write(source, 1u, 48000u, 2u, 99u) == 0);
@@ -35,9 +37,13 @@ int main(void) {
     assert(gameclip_audio_queue_read_packets() == 63u);
 
     gameclip_audio_queue_reset();
+    gameclip_audio_queue_set_enabled(1);
     assert(gameclip_audio_queue_write(source, 2048u, 48000u, 2u, 1u) == 1);
     assert(gameclip_audio_queue_write(source, 2049u, 48000u, 2u, 2u) == 0);
     assert(gameclip_audio_queue_write(source, 10u, 48000u, 3u, 3u) == 0);
+    assert(gameclip_audio_queue_dropped_packets() == 2u);
+    gameclip_audio_queue_set_enabled(0);
+    assert(gameclip_audio_queue_write(source, 1u, 48000u, 2u, 4u) == 0);
     assert(gameclip_audio_queue_dropped_packets() == 2u);
     puts("GameClip native audio queue tests passed");
     return 0;
