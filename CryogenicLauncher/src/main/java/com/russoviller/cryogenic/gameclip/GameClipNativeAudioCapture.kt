@@ -50,7 +50,7 @@ internal class GameClipNativeAudioCapture(
                 val size = GameClipNativeAudioQueue.nativePoll(packet, metadata)
                 if (size < 0) throw java.io.IOException("Native GameClip PCM queue read failed")
                 if (size == 0) {
-                    try { Thread.sleep(2L) } catch (_: InterruptedException) {
+                    try { Thread.sleep(5L) } catch (_: InterruptedException) {
                         if (!running.get()) break
                     }
                     continue
@@ -108,6 +108,8 @@ internal class GameClipNativeAudioCapture(
         ).apply {
             setInteger(android.media.MediaFormat.KEY_AAC_PROFILE,
                 android.media.MediaCodecInfo.CodecProfileLevel.AACObjectLC)
+            setInteger(android.media.MediaFormat.KEY_PCM_ENCODING,
+                android.media.AudioFormat.ENCODING_PCM_16BIT)
             setInteger(android.media.MediaFormat.KEY_BIT_RATE, 128_000)
             setInteger(android.media.MediaFormat.KEY_MAX_INPUT_SIZE, 16_384)
         }
