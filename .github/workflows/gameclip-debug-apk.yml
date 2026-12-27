@@ -3,7 +3,7 @@ name: GameClip Krypton Debug APK
 on:
   workflow_dispatch:
   push:
-    branches: [gameclip-krypton-capture, gameclip-studio-simple]
+    branches: [gameclip-krypton-capture]
 
 permissions:
   contents: read
