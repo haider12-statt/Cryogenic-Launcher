@@ -55,7 +55,7 @@ void alcGameClipSetPcmTap(GameClipPcmTap tap) noexcept
 
 edit("libopenal.version",
      'alcGetStringiSOFT;\n',
-     'alcGetStringiSOFT;\\nalcGameClipSetPcmTap;\\n')
+     'alcGetStringiSOFT;\nalcGameClipSetPcmTap;\n')
 
 edit("alc/backends/opensl.cpp",
      '#include <array>\n',
