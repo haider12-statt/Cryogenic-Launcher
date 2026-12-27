@@ -13,6 +13,9 @@ int main(void) {
         source[i] = (int16_t)((i * 37u) & 0x7fffu);
 
     gameclip_audio_queue_reset();
+    assert(gameclip_audio_queue_tap_registered() == 0u);
+    gameclip_audio_queue_mark_tap_registered();
+    assert(gameclip_audio_queue_tap_registered() == 1u);
     gameclip_audio_queue_set_enabled(1);
     assert(gameclip_audio_queue_write(source, 1024u, 48000u, 2u, 123456789u) == 1);
     assert(gameclip_audio_queue_read(output, sizeof(output), &info) == 1);

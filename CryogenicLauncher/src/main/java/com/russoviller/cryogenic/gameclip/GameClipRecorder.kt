@@ -32,7 +32,7 @@ class GameClipRecorder(context: Context) : AutoCloseable, GameClipAudioBridge.Si
     private val replayRing = ArrayDeque<EncodedSample>()
     private val audioReplayRing = ArrayDeque<EncodedSample>()
     @Volatile private var audioFormat: MediaFormat? = null
-    @Volatile private var audioCaptureEnabled = false
+    @Volatile private var audioCaptureActive = false
     @Volatile private var audioFailure: Throwable? = null
     private var audioRingBytes = 0L
 
@@ -61,12 +61,21 @@ class GameClipRecorder(context: Context) : AutoCloseable, GameClipAudioBridge.Si
         val audioSamples = audioReplayRing.size
         "capture=${capturingFlag.get()},format=${outputFormat != null},samples=${samples.size}," +
             "keyframes=$keyframes,duration=${durationSeconds}s,bytes=$ringBytes,drainError=$drainError," +
-            "audioCapture=$audioCaptureEnabled,audioFormat=${audioFormat != null},audioSamples=$audioSamples,audioError=$audioError"
+            "audioCapture=$audioCaptureActive,audioFormat=${audioFormat != null},audioSamples=$audioSamples,audioError=$audioError"
+    }
+
+    fun onAudioCaptureStarted() {
+        audioCaptureActive = true
+        audioFailure = null
+    }
+
+    fun onAudioCaptureStopped() {
+        audioCaptureActive = false
     }
 
     override fun onAudioFormat(format: MediaFormat) {
         audioFormat = format
-        audioCaptureEnabled = true
+        audioCaptureActive = true
         audioFailure = null
         runCatching {
             audioMuxExecutor.execute { synchronized(recordingLock) { manualSession?.setAudioFormat(format) } }
@@ -92,7 +101,7 @@ class GameClipRecorder(context: Context) : AutoCloseable, GameClipAudioBridge.Si
     }
 
     override fun onAudioFailure(failure: Throwable) {
-        audioCaptureEnabled = false
+        audioCaptureActive = false
         audioFormat = null
         runCatching {
             audioMuxExecutor.execute { synchronized(recordingLock) { manualSession?.disableAudio() } }
@@ -182,7 +191,7 @@ class GameClipRecorder(context: Context) : AutoCloseable, GameClipAudioBridge.Si
     @Throws(IOException::class)
     fun startManualRecording() {
         if (!capturingFlag.get()) throw IllegalStateException("GameClip capture is not active")
-        val output = createClipOutput(audioCaptureEnabled)
+        val output = createClipOutput(audioCaptureActive)
         audioFormat?.let(output::setAudioFormat)
         synchronized(recordingLock) {
             if (manualSession != null) {
@@ -411,6 +420,8 @@ class GameClipRecorder(context: Context) : AutoCloseable, GameClipAudioBridge.Si
         private val muxer: MediaMuxer,
         private var audioExpected: Boolean
     ) {
+        private val audioWaitDeadlineMs = if (audioExpected)
+            android.os.SystemClock.elapsedRealtime() + AUDIO_TRACK_START_TIMEOUT_MS else 0L
         private var muxerStarted = false
         private var videoTrack = -1
         private var audioTrack = -1
@@ -473,7 +484,13 @@ class GameClipRecorder(context: Context) : AutoCloseable, GameClipAudioBridge.Si
         }
 
         private fun startIfReady() {
-            if (closed || muxerStarted || videoFormat == null || (audioExpected && audioTrackFormat == null)) return
+            if (closed || muxerStarted || videoFormat == null) return
+            if (audioExpected && audioTrackFormat == null) {
+                if (android.os.SystemClock.elapsedRealtime() < audioWaitDeadlineMs) return
+                // Do not let a silent/unavailable OpenAL stream block video finalization.
+                audioExpected = false
+                pendingAudio.clear()
+            }
             try {
                 basePtsUs = pendingVideo.firstOrNull { it.isKeyFrame }?.presentationTimeUs ?: return
                 videoTrack = muxer.addTrack(videoFormat!!)
@@ -514,6 +531,13 @@ class GameClipRecorder(context: Context) : AutoCloseable, GameClipAudioBridge.Si
         @Synchronized
         fun finish(): String {
             if (closed) throw IOException("Clip output is already closed")
+            // A short recording may finish before the audio warm-up grace period expires.
+            // In that case finalize a valid video-only MP4 instead of failing the whole clip.
+            if (audioExpected && audioTrackFormat == null) {
+                audioExpected = false
+                pendingAudio.clear()
+            }
+            startIfReady()
             if (!muxerStarted || samplesWritten == 0L) {
                 abort()
                 throw IOException("No keyframe reached the MP4 muxer")
@@ -617,5 +641,6 @@ class GameClipRecorder(context: Context) : AutoCloseable, GameClipAudioBridge.Si
         private const val MAX_AUDIO_RING_BYTES = 32L * 1024L * 1024L
         private const val DRAIN_TIMEOUT_US = 10_000L
         private const val FINALIZE_TIMEOUT_MS = 15_000L
+        private const val AUDIO_TRACK_START_TIMEOUT_MS = 2_500L
     }
 }

@@ -22,12 +22,21 @@ static volatile uint32_t g_written;
 static volatile uint32_t g_read;
 static volatile uint32_t g_high_water;
 static volatile uint32_t g_enabled;
+static volatile uint32_t g_tap_registered;
 
 static inline uint32_t load_acquire_u32(volatile uint32_t *value) {
     return __atomic_load_n(value, __ATOMIC_ACQUIRE);
 }
 static inline void store_release_u32(volatile uint32_t *value, uint32_t next) {
     __atomic_store_n(value, next, __ATOMIC_RELEASE);
+}
+
+void gameclip_audio_queue_mark_tap_registered(void) {
+    __atomic_store_n(&g_tap_registered, 1u, __ATOMIC_RELEASE);
+}
+
+uint64_t gameclip_audio_queue_tap_registered(void) {
+    return (uint64_t)__atomic_load_n(&g_tap_registered, __ATOMIC_ACQUIRE);
 }
 
 void gameclip_audio_queue_set_enabled(int enabled) {

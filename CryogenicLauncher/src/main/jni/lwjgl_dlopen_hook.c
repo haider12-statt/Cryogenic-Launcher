@@ -57,6 +57,7 @@ static jlong ndlopen_bugfix(__attribute__((unused)) JNIEnv *env,
                 (GameClipPcmTapSetter) dlsym(handle, "alcGameClipSetPcmTap");
         if (set_pcm_tap != NULL) {
             set_pcm_tap(gameclip_audio_queue_write);
+            gameclip_audio_queue_mark_tap_registered();
             __android_log_print(ANDROID_LOG_INFO, "GameClipAudio",
                     "Registered native PCM tap with OpenAL: %s", filename);
         } else {

@@ -72,11 +72,14 @@ class GameClipIpcServer(context: Context) : AutoCloseable {
             false
         }
         if (videoReady) {
-            nativeAudioCapture = GameClipNativeAudioCapture(
+            val audioCapture = GameClipNativeAudioCapture(
                 onFormat = recorder::onAudioFormat,
                 onSample = recorder::onAudioSample,
                 onFailure = recorder::onAudioFailure
-            ).also { it.start() }
+            )
+            audioCapture.start()
+            nativeAudioCapture = audioCapture
+            if (audioCapture.isRunning) recorder.onAudioCaptureStarted()
         }
         running.set(true)
         acceptThread = Thread({
@@ -378,6 +381,7 @@ class GameClipIpcServer(context: Context) : AutoCloseable {
         }
         runCatching { nativeAudioCapture?.close() }
         nativeAudioCapture = null
+        recorder.onAudioCaptureStopped()
         if (GameClipAudioBridge.sink === recorder) GameClipAudioBridge.sink = null
         runCatching { appContext.stopService(android.content.Intent(appContext, GameClipAudioService::class.java)) }
         runCatching { recorder.close() }

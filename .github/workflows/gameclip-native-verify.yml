@@ -2,13 +2,15 @@ name: GameClip Native Verification
 
 on:
   push:
-    branches: [gameclip-krypton-capture]
+    branches: [gameclip-studio-simple]
+    paths-ignore:
+      - 'CryogenicLauncher/libs/openal-soft-release.aar'
   pull_request:
-    branches: [zl1-controls]
+    branches: [gameclip-studio-simple]
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   compile:
@@ -32,6 +34,12 @@ jobs:
           /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager "platforms;android-37.0" "build-tools;36.0.0" "ndk;25.2.9519653"
           echo "ANDROID_NDK_HOME=/usr/local/lib/android/sdk/ndk/25.2.9519653" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_ROOT=/usr/local/lib/android/sdk/ndk/25.2.9519653" >> "$GITHUB_ENV"
+
+      - name: Verify and build patched OpenAL Soft AAR
+        run: |
+          bash scripts/test_gameclip_audio_queue.sh
+          python3 tests/test_openal_patcher.py
+          bash scripts/build_openal_soft_gameclip_android.sh
 
       - name: Install Rust Android targets
         uses: dtolnay/rust-toolchain@stable
@@ -59,4 +67,15 @@ jobs:
             -Plauncher_version_code=108501 \
             -Plauncher_version_name=r1.8.5 \
             -Darch=arm64
+
+      - name: Commit reproducible patched OpenAL AAR
+        if: github.event_name == 'push'
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if ! git diff --quiet -- CryogenicLauncher/libs/openal-soft-release.aar; then
+            git add CryogenicLauncher/libs/openal-soft-release.aar
+            git commit -m 'Build patched GameClip OpenAL AAR [skip ci]'
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
 

@@ -21,6 +21,7 @@ internal class GameClipNativeAudioCapture(
     private val onFailure: (Throwable) -> Unit
 ) : AutoCloseable {
     private val running = java.util.concurrent.atomic.AtomicBoolean(false)
+    val isRunning: Boolean get() = running.get() && worker?.isAlive == true
     @Volatile private var worker: Thread? = null
     @Volatile private var encoder: android.media.MediaCodec? = null
     @Volatile private var activeRate = 0
@@ -90,12 +91,17 @@ internal class GameClipNativeAudioCapture(
                 drainEncoder(codec, info, false)
             }
             encoder?.let { codec ->
-                val inputIndex = codec.dequeueInputBuffer(10_000L)
-                if (inputIndex >= 0) {
-                    codec.queueInputBuffer(inputIndex, 0, 0, android.os.SystemClock.elapsedRealtimeNanos() / 1_000L,
-                        android.media.MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                val deadlineNs = System.nanoTime() + 1_000_000_000L
+                var inputIndex = -1
+                while (inputIndex < 0 && System.nanoTime() < deadlineNs) {
+                    inputIndex = codec.dequeueInputBuffer(10_000L)
+                    if (inputIndex < 0) drainEncoder(codec, info, false)
                 }
-                drainEncoder(codec, info, true)
+                if (inputIndex >= 0) {
+                    codec.queueInputBuffer(inputIndex, 0, 0, System.nanoTime() / 1_000L,
+                        android.media.MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                    drainEncoder(codec, info, true)
+                }
             }
         } catch (failure: Throwable) {
             if (running.get()) onFailure(failure)
@@ -171,13 +177,15 @@ internal class GameClipNativeAudioCapture(
 
     fun diagnostics(): String {
         val values = runCatching { GameClipNativeAudioQueue.nativeDiagnostics() }.getOrNull()
-        return if (values == null || values.size < 4) "nativeAudio=unavailable"
+        return if (values == null || values.size < 5) "nativeAudio=unavailable"
         else {
-            val state = if (values[0] == 0L) "waiting_for_openal_tap" else "receiving_pcm"
-            "backend=OpenSL-target,nativeAudio=" + state + ",rate=" + activeRate +
-                ",channels=" + activeChannels + ",written=" + values[0] +
-                ",read=" + values[1] + ",dropped=" + values[2] +
-                ",queueHighWater=" + values[3]
+            val tap = if (values[4] != 0L) "registered" else "not_registered"
+            val pcm = if (values[0] > 0L) "seen" else "not_seen"
+            val workerState = if (isRunning) "running" else "stopped"
+            "worker=" + workerState + ",tap=" + tap + ",pcm=" + pcm +
+                ",rate=" + activeRate + ",channels=" + activeChannels +
+                ",written=" + values[0] + ",read=" + values[1] +
+                ",dropped=" + values[2] + ",queueHighWater=" + values[3]
         }
     }
     @Synchronized

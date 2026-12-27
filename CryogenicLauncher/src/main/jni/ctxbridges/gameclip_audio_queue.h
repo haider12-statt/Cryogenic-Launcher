@@ -27,6 +27,8 @@ typedef struct gameclip_audio_packet_info {
 } gameclip_audio_packet_info;
 
 /* Returns 1 when queued, 0 when the bounded queue is full or input is invalid. */
+void gameclip_audio_queue_mark_tap_registered(void);
+uint64_t gameclip_audio_queue_tap_registered(void);
 void gameclip_audio_queue_set_enabled(int enabled);
 int gameclip_audio_queue_write(const int16_t *pcm, uint32_t frames,
                                uint32_t sample_rate, uint32_t channels,
