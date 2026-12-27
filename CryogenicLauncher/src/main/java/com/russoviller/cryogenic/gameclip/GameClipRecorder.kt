@@ -195,7 +195,7 @@ class GameClipRecorder(context: Context) : AutoCloseable, GameClipAudioBridge.Si
     @Throws(IOException::class)
     fun stopManualRecording() {
         try {
-            audioMuxExecutor.submit {}.get(2, TimeUnit.SECONDS)
+            audioMuxExecutor.submit(Runnable {}).get(2, TimeUnit.SECONDS)
         } catch (failure: Throwable) {
             drainFailure = failure
         }
