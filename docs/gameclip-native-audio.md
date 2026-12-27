@@ -43,9 +43,22 @@ If the device selects Oboe, implement the equivalent tap in `alc/backends/oboe.c
 - Test music, sound effects, pause/menu transitions, sample-rate changes, audio-device changes, and repeated start/stop.
 - Measure frame pacing and audio-thread time on the target POCO F6 Pro. Native capture avoids MediaProjection consent but is not automatically zero-cost.
 
-## Current status
+## Current implementation status
 
-This document records source investigation and the implementation boundary. No OpenAL binary has been replaced yet, no native PCM tap is wired into the app, and the existing MediaProjection capture path remains active. A successful build alone would not prove audio capture works; the device test must confirm audible AAC in exported clips and stable Minecraft playback.
+The launcher-side native PCM path is now present on branch `gameclip-studio-simple`:
+
+- `gameclip_audio_queue.c/.h`: fixed-capacity SPSC queue (63 usable packets, up to 8192 PCM bytes per packet), drop counters, written/read counters, and queue high-water diagnostics. The producer uses bounded copies and atomics only.
+- `gameclip_audio_jni.c`: JNI consumer that copies queued PCM to a worker-owned byte array; it does not call JNI from the OpenAL mixer callback.
+- `GameClipNativeAudioCapture.kt`: dedicated audio-priority worker drains PCM and encodes AAC-LC through `MediaCodec`, preserving the native monotonic timestamp for muxing.
+- `GameClipIpcServer.kt`: starts the native audio consumer alongside video capture and forwards AAC output to `GameClipRecorder`.
+- `lwjgl_dlopen_hook.c`: when LWJGL loads an OpenAL library, it resolves `alcGameClipSetPcmTap` on that exact handle and registers the queue producer. Unpatched OpenAL remains load-compatible.
+- `scripts/patch_openal_soft_gameclip.py`: patches the pinned OpenAL Soft 1.24.3 source at the OpenSL and Oboe mixer output points.
+- `scripts/build_openal_soft_gameclip_android.sh`: reproducibly checks out the pinned source, builds Android OpenSL libraries for arm64-v8a and armeabi-v7a, then replaces the corresponding native payloads in the existing AAR.
+- The automatic MediaProjection permission prompt has been removed from VMActivity. The old service/capture implementation remains in the tree as a dormant fallback, but it is no longer started automatically.
+
+**Critical remaining dependency:** the packaged `openal-soft-release.aar` has not yet been rebuilt/replaced with the patched library. Until the build script is run in an environment with Android NDK + CMake + Git, the current AAR will not export `alcGameClipSetPcmTap`; diagnostics will therefore remain at `waiting_for_openal_tap` and no native audio will enter the clips. The script has not been run here, no APK/Actions build was started, and no device test has been performed.
+
+A successful source build alone would not prove audio capture works; the device test must confirm nonzero PCM counters, audible AAC in exported clips, no queue overruns under normal play, and stable Minecraft playback on the POCO F6 Pro.
 
 ## Loader hook and reproducible source-build findings
 
