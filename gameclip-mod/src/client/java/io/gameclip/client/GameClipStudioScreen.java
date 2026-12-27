@@ -28,6 +28,7 @@ public final class GameClipStudioScreen extends Screen {
     private long playheadMs;
     private long durationMs;
     private long nextFrameAt;
+    private long lastPlaybackFrameAt;
     private ButtonWidget playbackButton;
 
     public GameClipStudioScreen() { super(Text.literal("GameClip Studio")); }
@@ -122,6 +123,7 @@ public final class GameClipStudioScreen extends Screen {
         if (playing) {
             if (durationMs > 0 && playheadMs >= durationMs) playheadMs = 0;
             nextFrameAt = 0L;
+            lastPlaybackFrameAt = System.currentTimeMillis();
             requestPlaybackFrame();
         }
     }
@@ -137,9 +139,11 @@ public final class GameClipStudioScreen extends Screen {
                     || !fileName.equals(clips.get(selected).fileName)) return;
             durationMs = frame.durationMs;
             applyPreviewFrame(frame.jpeg);
-            playheadMs += 125L;
+            long frameNow = System.currentTimeMillis();
+            playheadMs += Math.max(80L, frameNow - lastPlaybackFrameAt);
+            lastPlaybackFrameAt = frameNow;
             if (durationMs > 0 && playheadMs >= durationMs) playheadMs = 0L;
-            nextFrameAt = System.currentTimeMillis() + 15L;
+            nextFrameAt = frameNow + 15L;
         }, error -> {
             frameLoading = false;
             if (requestId == previewRequestId) {
@@ -178,6 +182,10 @@ public final class GameClipStudioScreen extends Screen {
 
     private void deleteSelected() {
         if (selected < 0 || selected >= clips.size() || busy) return;
+        playing = false;
+        frameLoading = false;
+        previewRequestId++;
+        if (playbackButton != null) playbackButton.setMessage(Text.literal("Play"));
         busy = true;
         GameClipIpcClient.deleteClip(client, clips.get(selected).fileName, response -> {
             busy = false;
@@ -216,6 +224,7 @@ public final class GameClipStudioScreen extends Screen {
                 if (playing) {
                     previewRequestId++;
                     nextFrameAt = 0L;
+                    lastPlaybackFrameAt = System.currentTimeMillis();
                     if (!frameLoading) requestPlaybackFrame();
                 } else {
                     final int seekRequestId = ++previewRequestId;
@@ -277,7 +286,9 @@ public final class GameClipStudioScreen extends Screen {
         context.drawTextWithShadow(textRenderer, Text.literal("GAMECLIP STUDIO"), left + 52, top + 12, 0xFFF2F8FF);
         context.drawTextWithShadow(textRenderer, Text.literal("YOUR GAME MOMENTS"), left + 52, top + 26, 0xFF7E9AAF);
         context.fill(left + panelWidth - 76, top + 16, left + panelWidth - 14, top + 34, 0xFF173C32);
-        context.drawCenteredTextWithShadow(textRenderer, Text.literal("READY"), left + panelWidth - 45, top + 21, 0xFF76E6B0);
+        String studioState = playing ? "PLAYING" : (selected >= 0 ? "READY" : "IDLE");
+        context.drawCenteredTextWithShadow(textRenderer, Text.literal(studioState), left + panelWidth - 45, top + 21,
+                playing ? 0xFF76E6B0 : 0xFF9BC2D8);
 
         context.fill(left + 10, top + 52, left + panelWidth - 10, top + 74, 0xFF172538);
         context.drawTextWithShadow(textRenderer, Text.literal(message), left + 18, top + 59, 0xFFC8D8E8);
