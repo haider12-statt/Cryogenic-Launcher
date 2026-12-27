@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+PIN="1e3764ed0622195b9fa1b67982daf93f5736420d"
+WORK="${TMPDIR:-/tmp}/cryogenic-openal-soft-${PIN}"
+NDK="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}"
+AAR="$ROOT/CryogenicLauncher/libs/openal-soft-release.aar"
+
+if [[ -z "$NDK" || ! -f "$NDK/build/cmake/android.toolchain.cmake" ]]; then
+  echo "Set ANDROID_NDK_HOME to the installed Android NDK." >&2
+  exit 2
+fi
+if [[ ! -f "$AAR" ]]; then
+  echo "Expected OpenAL AAR not found: $AAR" >&2
+  exit 2
+fi
+
+if [[ ! -d "$WORK/.git" ]]; then
+  git clone --no-checkout https://github.com/AngelAuraMC/openal-soft.git "$WORK"
+fi
+git -C "$WORK" fetch --depth 1 origin "$PIN"
+git -C "$WORK" checkout --detach "$PIN"
+python3 "$ROOT/scripts/patch_openal_soft_gameclip.py" "$WORK"
+
+OUT="$ROOT/build/openal-soft-gameclip"
+mkdir -p "$OUT"
+for ABI in arm64-v8a armeabi-v7a; do
+  BUILD="$OUT/$ABI"
+  cmake -S "$WORK" -B "$BUILD" \
+    -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+    -DANDROID_ABI="$ABI" -DANDROID_PLATFORM=android-21 -DANDROID_STL=c++_shared \
+    -DCMAKE_BUILD_TYPE=Release -DLIBTYPE=SHARED \
+    -DALSOFT_BACKEND_OPENSL=ON -DALSOFT_BACKEND_OBOE=OFF \
+    -DALSOFT_BACKEND_ALSA=OFF -DALSOFT_BACKEND_PULSEAUDIO=OFF \
+    -DALSOFT_BACKEND_PIPEWIRE=OFF -DALSOFT_BACKEND_JACK=OFF \
+    -DALSOFT_BACKEND_COREAUDIO=OFF -DALSOFT_BACKEND_WINMM=OFF \
+    -DALSOFT_UTILS=OFF -DALSOFT_EXAMPLES=OFF -DALSOFT_TESTS=OFF \
+    -DALSOFT_INSTALL=OFF -DALSOFT_INSTALL_CONFIG=OFF \
+    -DALSOFT_INSTALL_HRTF_DATA=OFF -DALSOFT_INSTALL_AMBDEC_PRESETS=OFF
+  cmake --build "$BUILD" --target OpenAL --parallel
+  LIB="$(find "$BUILD" -type f -name 'libopenal.so' -print -quit)"
+  [[ -n "$LIB" ]] || { echo "libopenal.so missing for $ABI" >&2; exit 3; }
+  mkdir -p "$OUT/$ABI"
+  cp "$LIB" "$OUT/$ABI/libopenal.so"
+done
+
+python3 "$ROOT/scripts/replace_openal_in_aar.py" "$AAR" "$OUT"
+echo "Patched OpenAL libraries packaged into $AAR"
