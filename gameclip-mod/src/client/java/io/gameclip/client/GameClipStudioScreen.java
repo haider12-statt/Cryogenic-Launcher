@@ -78,6 +78,7 @@ public final class GameClipStudioScreen extends Screen {
             try {
                 NativeImage image = NativeImage.read(bytes);
                 NativeImageBackedTexture texture = new NativeImageBackedTexture(() -> "gameclip-preview", image);
+                if (previewTexture != null) client.getTextureManager().destroyTexture(previewTexture);
                 previewTexture = client.getTextureManager().registerDynamicTexture("gameclip-preview", texture);
                 previewWidth = image.getWidth();
                 previewHeight = image.getHeight();
@@ -107,9 +108,9 @@ public final class GameClipStudioScreen extends Screen {
         if (button == 0) {
             int panelWidth = Math.min(440, this.width - 24);
             int left = (this.width - panelWidth) / 2;
-            int listTop = 170;
+            int listTop = 220;
             int rowHeight = 34;
-            int visible = Math.max(1, (this.height - 54 - (12 + 82 + 54 + 22) - 8) / rowHeight);
+            int visible = Math.max(1, (this.height - 54 - (12 + 82 + 104 + 22) - 8) / rowHeight);
             if (mouseX >= left + 10 && mouseX <= left + panelWidth - 10
                     && mouseY >= listTop && mouseY < listTop + visible * rowHeight) {
                 int index = scroll + (int) ((mouseY - listTop) / rowHeight);
