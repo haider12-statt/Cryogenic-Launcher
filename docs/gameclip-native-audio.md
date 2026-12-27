@@ -52,8 +52,9 @@ The launcher-side native PCM path is now present on branch `gameclip-studio-simp
 - `GameClipNativeAudioCapture.kt`: dedicated audio-priority worker drains PCM and encodes AAC-LC through `MediaCodec`, preserving the native monotonic timestamp for muxing.
 - `GameClipIpcServer.kt`: starts the native audio consumer alongside video capture and forwards AAC output to `GameClipRecorder`.
 - `lwjgl_dlopen_hook.c`: when LWJGL loads an OpenAL library, it resolves `alcGameClipSetPcmTap` on that exact handle and registers the queue producer. Unpatched OpenAL remains load-compatible.
-- `scripts/patch_openal_soft_gameclip.py`: patches the pinned OpenAL Soft 1.24.3 source at the OpenSL and Oboe mixer output points.
-- `scripts/build_openal_soft_gameclip_android.sh`: reproducibly checks out the pinned source, builds Android OpenSL libraries for arm64-v8a and armeabi-v7a, then replaces the corresponding native payloads in the existing AAR.
+- `scripts/patch_openal_soft_gameclip.py`: patches the pinned OpenAL Soft 1.24.3 source at the OpenSL and Oboe mixer output points, and adds `alcGameClipSetPcmTap` to `libopenal.version` so `dlsym()` can actually resolve the setter.
+- `scripts/build_openal_soft_gameclip_android.sh`: reproducibly checks out the pinned source, builds Android OpenSL libraries for arm64-v8a and armeabi-v7a, then replaces/adds the corresponding native payloads in the existing AAR.
+- `tests/gameclip_audio_queue_test.c` and `scripts/test_gameclip_audio_queue.sh`: host-side tests for PCM copy integrity, metadata, ring capacity, overflow, packet-size validation, and high-water diagnostics. Run with `bash scripts/test_gameclip_audio_queue.sh`.
 - The automatic MediaProjection permission prompt has been removed from VMActivity. The old service/capture implementation remains in the tree as a dormant fallback, but it is no longer started automatically.
 
 **Critical remaining dependency:** the packaged `openal-soft-release.aar` has not yet been rebuilt/replaced with the patched library. Until the build script is run in an environment with Android NDK + CMake + Git, the current AAR will not export `alcGameClipSetPcmTap`; diagnostics will therefore remain at `waiting_for_openal_tap` and no native audio will enter the clips. The script has not been run here, no APK/Actions build was started, and no device test has been performed.
