@@ -62,6 +62,7 @@ class GameClipIpcServer(context: Context) : AutoCloseable {
             runCatching { server.close() }
             throw failure
         }
+        GameClipAudioBridge.sink = recorder
         runCatching { recorder.startCapture() }
             .onFailure { Log.w(TAG, "GameClip capture backend could not start", it) }
         running.set(true)
@@ -361,6 +362,7 @@ class GameClipIpcServer(context: Context) : AutoCloseable {
             frameDecoder = null
             frameDecoderPath = null
         }
+        if (GameClipAudioBridge.sink === recorder) GameClipAudioBridge.sink = null
         runCatching { recorder.stopCapture() }
         tokenFile?.let { runCatching { it.delete() } }
         tokenFile = null
