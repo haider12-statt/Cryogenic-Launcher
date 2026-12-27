@@ -51,9 +51,9 @@ class GameClipRecorder(context: Context) : AutoCloseable, GameClipAudioBridge.Si
             ((samples.last().presentationTimeUs - samples.first().presentationTimeUs).coerceAtLeast(0L) / 1_000_000L)
         } else 0L
         val drainError = drainFailure?.let { it.javaClass.simpleName + ":" + (it.message ?: "no message") } ?: "none"
+        val audioSamples = audioReplayRing.size
         "capture=${capturingFlag.get()},format=${outputFormat != null},samples=${samples.size}," +
-            val audioSamples = synchronized(ringLock) { audioReplayRing.size }
-        "keyframes=$keyframes,duration=${durationSeconds}s,bytes=$ringBytes,drainError=$drainError," +
+            "keyframes=$keyframes,duration=${durationSeconds}s,bytes=$ringBytes,drainError=$drainError," +
             "audioCapture=$audioCaptureEnabled,audioFormat=${audioFormat != null},audioSamples=$audioSamples"
     }
 
