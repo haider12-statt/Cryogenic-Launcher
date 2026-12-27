@@ -1,8 +1,11 @@
 package com.russoviller.cryogenic.gameclip
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
 import android.util.Log
 import java.io.BufferedReader
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
@@ -99,6 +102,26 @@ class GameClipIpcServer(context: Context) : AutoCloseable {
                             "$name:$sizeMb"
                         }
                         "OK CLIPS $payload"
+                    }
+                    "THUMB" -> {
+                        val fileName = String(Base64.getUrlDecoder().decode(argument), Charsets.UTF_8)
+                        val library = GameClipLibrary(appContext)
+                        val clip = library.clips().firstOrNull { it.name == fileName }
+                            ?: throw IllegalArgumentException("Clip not found")
+                        val retriever = MediaMetadataRetriever()
+                        try {
+                            retriever.setDataSource(clip.file.absolutePath)
+                            val frame = retriever.getFrameAtTime(-1L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                                ?: throw IllegalStateException("Could not decode clip thumbnail")
+                            val scaled = Bitmap.createScaledBitmap(frame, 320, 180, true)
+                            val output = ByteArrayOutputStream()
+                            scaled.compress(Bitmap.CompressFormat.JPEG, 72, output)
+                            if (scaled !== frame) scaled.recycle()
+                            frame.recycle()
+                            "OK THUMB " + Base64.getEncoder().encodeToString(output.toByteArray())
+                        } finally {
+                            retriever.release()
+                        }
                     }
                     "DELETE" -> {
                         val fileName = String(Base64.getUrlDecoder().decode(argument), Charsets.UTF_8)
