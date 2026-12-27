@@ -15,6 +15,8 @@ import java.util.ArrayDeque
 import java.io.File
 import android.os.Environment
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /**
  * Launcher-process AVC capture owner. The native EGL bridge submits Minecraft-only frames
@@ -24,6 +26,9 @@ class GameClipRecorder(context: Context) : AutoCloseable, GameClipAudioBridge.Si
     private val appContext = context.applicationContext
     private val ringLock = Any()
     private val recordingLock = Any()
+    private val audioMuxExecutor = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "GameClip-AudioMux").apply { isDaemon = true }
+    }
     private val replayRing = ArrayDeque<EncodedSample>()
     private val audioReplayRing = ArrayDeque<EncodedSample>()
     @Volatile private var audioFormat: MediaFormat? = null
@@ -60,7 +65,9 @@ class GameClipRecorder(context: Context) : AutoCloseable, GameClipAudioBridge.Si
     override fun onAudioFormat(format: MediaFormat) {
         audioFormat = format
         audioCaptureEnabled = true
-        synchronized(recordingLock) { manualSession?.setAudioFormat(format) }
+        runCatching {
+            audioMuxExecutor.execute { synchronized(recordingLock) { manualSession?.setAudioFormat(format) } }
+        }.onFailure { drainFailure = it }
     }
 
     override fun onAudioSample(bytes: ByteArray, presentationTimeUs: Long, flags: Int) {
@@ -76,13 +83,17 @@ class GameClipRecorder(context: Context) : AutoCloseable, GameClipAudioBridge.Si
                 audioRingBytes -= audioReplayRing.removeFirst().bytes.size
             }
         }
-        synchronized(recordingLock) { manualSession?.writeManualAudioSample(sample, audioFormat) }
+        runCatching {
+            audioMuxExecutor.execute { writeManualAudioSample(sample) }
+        }.onFailure { drainFailure = it }
     }
 
     override fun onAudioFailure(failure: Throwable) {
         audioCaptureEnabled = false
         audioFormat = null
-        synchronized(recordingLock) { manualSession?.disableAudio() }
+        runCatching {
+            audioMuxExecutor.execute { synchronized(recordingLock) { manualSession?.disableAudio() } }
+        }
         drainFailure = failure
     }
 
@@ -188,7 +199,14 @@ class GameClipRecorder(context: Context) : AutoCloseable, GameClipAudioBridge.Si
             manualSession = null
             current
         } ?: return
-        output.finish()
+        try {
+            audioMuxExecutor.submit {}.get(2, TimeUnit.SECONDS)
+            output.finish()
+        } catch (failure: Throwable) {
+            output.abort()
+            if (failure is IOException) throw failure
+            throw IOException("Could not finalize GameClip recording", failure)
+        }
     }
 
     /**
@@ -330,6 +348,19 @@ class GameClipRecorder(context: Context) : AutoCloseable, GameClipAudioBridge.Si
             val session = manualSession ?: return
             try {
                 session.writeManualSample(sample, outputFormat)
+            } catch (failure: Throwable) {
+                manualSession = null
+                session.abort()
+                drainFailure = failure
+            }
+        }
+    }
+
+    private fun writeManualAudioSample(sample: EncodedSample) {
+        synchronized(recordingLock) {
+            val session = manualSession ?: return
+            try {
+                session.writeManualAudioSample(sample, audioFormat)
             } catch (failure: Throwable) {
                 manualSession = null
                 session.abort()
