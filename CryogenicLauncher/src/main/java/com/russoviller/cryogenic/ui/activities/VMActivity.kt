@@ -399,6 +399,7 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
                     androidx.core.content.ContextCompat.startForegroundService(this, serviceIntent)
                 }.onFailure {
                     android.util.Log.w("GameClip", "Could not start internal audio capture service", it)
+                    com.russoviller.cryogenic.gameclip.GameClipAudioBridge.sink?.onAudioFailure(it)
                 }
             } else {
                 android.util.Log.i("GameClip", "Internal audio capture permission was not granted")
