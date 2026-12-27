@@ -31,7 +31,14 @@ public final class GameClipStudioScreen extends Screen {
                 .dimensions(left + 198, bottom, 82, 20).build());
         addDrawableChild(ButtonWidget.builder(Text.literal("Close"), button -> close())
                 .dimensions(left + panelWidth - 78, bottom, 78, 20).build());
-        addDrawableChild(ButtonWidget.builder(Text.literal("Delete clip"), button -> deleteSelected())
+        addDrawableChild(ButtonWidget.builder(Text.literal("Delete clip"), button -> {
+                    if (selected >= 0 && selected < clips.size()) {
+                        message = "Tap Confirm delete to remove this clip";
+                        button.setMessage(Text.literal("Confirm delete"));
+                        button.active = true;
+                        button.setOnPress(ignored -> deleteSelected());
+                    }
+                })
                 .dimensions(left + panelWidth - 94, bottom - 25, 94, 20).build());
         refresh();
     }
@@ -70,7 +77,7 @@ public final class GameClipStudioScreen extends Screen {
         if (button == 0) {
             int panelWidth = Math.min(440, this.width - 24);
             int left = (this.width - panelWidth) / 2;
-            int listTop = 96;
+            int listTop = 170;
             int rowHeight = 34;
             int visible = Math.max(1, (this.height - 164) / rowHeight);
             if (mouseX >= left + 10 && mouseX <= left + panelWidth - 10
