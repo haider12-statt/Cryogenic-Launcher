@@ -109,6 +109,13 @@ final class GameClipIpcClient {
         });
     }
 
+    static void trimClip(MinecraftClient client, String fileName, long startMs, long endMs,
+                          Consumer<String> callback) {
+        String encoded = Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(fileName.getBytes(StandardCharsets.UTF_8));
+        requestAsync(client, "TRIM " + encoded + ":" + Math.max(0L, startMs) + ":" + Math.max(0L, endMs), callback);
+    }
+
     static void deleteClip(MinecraftClient client, String fileName, Consumer<String> callback) {
         String encoded = Base64.getUrlEncoder().withoutPadding().encodeToString(fileName.getBytes(StandardCharsets.UTF_8));
         requestAsync(client, "DELETE " + encoded, callback);
