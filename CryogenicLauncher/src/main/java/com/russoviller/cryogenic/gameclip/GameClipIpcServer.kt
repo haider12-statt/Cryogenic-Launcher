@@ -284,6 +284,7 @@ class GameClipIpcServer(context: Context) : AutoCloseable {
             val buffer = java.nio.ByteBuffer.allocate(16 * 1024 * 1024)
             val info = MediaCodec.BufferInfo()
             var wroteSamples = 0
+            var includedPreStartVideoKeyframe = false
             while (true) {
                 val sourceTrack = extractor.sampleTrackIndex
                 if (sourceTrack < 0) break
@@ -294,7 +295,11 @@ class GameClipIpcServer(context: Context) : AutoCloseable {
                     val mime = extractor.getTrackFormat(sourceTrack).getString(android.media.MediaFormat.KEY_MIME) ?: ""
                     val isVideo = mime.startsWith("video/")
                     val include = if (isVideo) {
-                        sampleTimeUs >= startUs || (sampleTimeUs < startUs && wroteSamples == 0)
+                        if (sampleTimeUs >= startUs) true
+                        else if (!includedPreStartVideoKeyframe) {
+                            includedPreStartVideoKeyframe = true
+                            true
+                        } else false
                     } else sampleTimeUs >= startUs
                     if (include) {
                         buffer.clear()
