@@ -20,6 +20,7 @@ internal class GameClipNativeAudioCapture(
     private val onFailure: (Throwable) -> Unit
 ) : AutoCloseable {
     private val running = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val encoderLock = Any()
     @Volatile private var worker: Thread? = null
     @Volatile private var encoder: android.media.MediaCodec? = null
     @Volatile private var activeRate = 0
@@ -183,10 +184,13 @@ internal class GameClipNativeAudioCapture(
     }
 
     private fun releaseEncoder() {
-        val codec = encoder
-        encoder = null
-        activeRate = 0
-        activeChannels = 0
+        val codec = synchronized(encoderLock) {
+            val current = encoder
+            encoder = null
+            activeRate = 0
+            activeChannels = 0
+            current
+        }
         if (codec != null) {
             runCatching { codec.stop() }
             runCatching { codec.release() }
