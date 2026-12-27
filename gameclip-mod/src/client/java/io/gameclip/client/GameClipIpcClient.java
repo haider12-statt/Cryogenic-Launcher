@@ -127,7 +127,7 @@ final class GameClipIpcClient {
                     throw new IllegalStateException("Invalid launcher IPC token");
                 try (Socket socket = new Socket()) {
                     socket.connect(new InetSocketAddress("127.0.0.1", port), 2000);
-                    socket.setSoTimeout(5000);
+                    socket.setSoTimeout(15000);
                     BufferedReader reader = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
                     PrintWriter writer = new PrintWriter(socket.getOutputStream(), true, StandardCharsets.UTF_8);
                     writer.println("AUTH " + token);
