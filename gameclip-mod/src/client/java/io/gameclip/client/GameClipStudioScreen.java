@@ -175,8 +175,18 @@ public final class GameClipStudioScreen extends Screen {
         context.fill(left + 12, previewTop, left + panelWidth - 12, previewBottom, 0xFF0A111D);
         context.fill(left + 12, previewTop, left + 14, previewBottom, 0xFF36C8EB);
         if (previewTexture != null) {
-            context.drawTexture(RenderPipelines.GUI_TEXTURED, previewTexture, left + 14, previewTop + 2,
-                    0.0F, 0.0F, 178, 100, previewWidth, previewHeight);
+            int drawWidth = 178;
+            int drawHeight = 100;
+            float imageAspect = (float) previewWidth / (float) previewHeight;
+            if (imageAspect > 178.0F / 100.0F) {
+                drawHeight = Math.max(1, Math.round(178.0F / imageAspect));
+            } else {
+                drawWidth = Math.max(1, Math.round(100.0F * imageAspect));
+            }
+            int drawX = left + 14 + (178 - drawWidth) / 2;
+            int drawY = previewTop + 2 + (100 - drawHeight) / 2;
+            context.drawTexture(RenderPipelines.GUI_TEXTURED, previewTexture, drawX, drawY,
+                    0.0F, 0.0F, drawWidth, drawHeight, previewWidth, previewHeight);
             context.drawTextWithShadow(textRenderer, Text.literal("SELECTED CLIP"), left + 204, previewTop + 20, 0xFF8CEAFF);
             if (selected >= 0 && selected < clips.size()) {
                 String previewName = clips.get(selected).displayName();
