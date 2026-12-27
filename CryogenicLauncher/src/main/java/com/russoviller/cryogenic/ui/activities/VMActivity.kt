@@ -440,8 +440,7 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
     }
 
     private fun launchGameClipProjectionConsent() {
-        val manager = getSystemService(android.content.Context.MEDIA_PROJECTION_SERVICE)
-            as android.media.projection.MediaProjectionManager
+        val manager = getSystemService(android.content.Context.MEDIA_PROJECTION_SERVICE) as android.media.projection.MediaProjectionManager
         gameClipAudioPermissionLauncher.launch(manager.createScreenCaptureIntent())
     }
 
