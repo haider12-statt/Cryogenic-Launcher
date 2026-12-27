@@ -28,6 +28,37 @@ final class GameClipIpcClient {
         String displayName() { return fileName.replaceFirst("\\.[^.]+$", ""); }
     }
 
+    static final class VideoFrame {
+        final long durationMs;
+        final byte[] jpeg;
+        VideoFrame(long durationMs, byte[] jpeg) {
+            this.durationMs = durationMs;
+            this.jpeg = jpeg;
+        }
+    }
+
+    static void loadFrame(MinecraftClient client, String fileName, long timestampMs,
+                          Consumer<VideoFrame> onSuccess, Consumer<String> onError) {
+        String encoded = Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(fileName.getBytes(StandardCharsets.UTF_8));
+        requestAsync(client, "FRAME " + encoded + ":" + Math.max(0L, timestampMs), response -> {
+            if (!response.startsWith("OK FRAME ")) {
+                onError.accept(response.startsWith("ERR ") ? response.substring(4) : response);
+                return;
+            }
+            try {
+                String payload = response.substring("OK FRAME ".length());
+                int separator = payload.indexOf(' ');
+                if (separator <= 0) throw new IllegalArgumentException("Invalid frame response");
+                long duration = Long.parseLong(payload.substring(0, separator));
+                byte[] jpeg = Base64.getDecoder().decode(payload.substring(separator + 1));
+                onSuccess.accept(new VideoFrame(duration, jpeg));
+            } catch (IllegalArgumentException failure) {
+                onError.accept("Invalid video frame data");
+            }
+        });
+    }
+
     private GameClipIpcClient() {}
     static void sendAsync(MinecraftClient client, String command) { sendAsync(client, command, true); }
 
