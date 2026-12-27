@@ -41,12 +41,13 @@ JNIEXPORT jlongArray JNICALL
 Java_com_russoviller_cryogenic_gameclip_GameClipNativeAudioQueue_nativeDiagnostics(
         JNIEnv *env, jclass clazz) {
     (void) clazz;
-    jlong values[3] = {
+    jlong values[4] = {
         (jlong) gameclip_audio_queue_written_packets(),
         (jlong) gameclip_audio_queue_read_packets(),
-        (jlong) gameclip_audio_queue_dropped_packets()
+        (jlong) gameclip_audio_queue_dropped_packets(),
+        (jlong) gameclip_audio_queue_high_water_packets()
     };
-    jlongArray result = (*env)->NewLongArray(env, 3);
-    if (result != NULL) (*env)->SetLongArrayRegion(env, result, 0, 3, values);
+    jlongArray result = (*env)->NewLongArray(env, 4);
+    if (result != NULL) (*env)->SetLongArrayRegion(env, result, 0, 4, values);
     return result;
 }
