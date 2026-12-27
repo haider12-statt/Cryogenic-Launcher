@@ -11,13 +11,50 @@ import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.List;
 import java.util.Properties;
+import java.util.function.Consumer;
 
 final class GameClipIpcClient {
     private GameClipIpcClient() {}
     static void sendAsync(MinecraftClient client, String command) { sendAsync(client, command, true); }
 
     static void sendAsync(MinecraftClient client, String command, boolean notify) {
+        requestAsync(client, command, response -> {
+            boolean success = response.startsWith("OK ");
+            GameClipHud.setStatus(success ? response.substring(3) : response);
+            if (!notify || client.player == null) return;
+            client.player.sendMessage(Text.literal(success ? "GameClip: " + response.substring(3)
+                    : "GameClip: " + response.substring(4)), true);
+        });
+    }
+
+    static void listClips(MinecraftClient client, Consumer<List<String>> onSuccess, Consumer<String> onError) {
+        requestAsync(client, "LIST", response -> {
+            if (!response.startsWith("OK CLIPS ")) {
+                onError.accept(response.startsWith("ERR ") ? response.substring(4) : response);
+                return;
+            }
+            String payload = response.substring("OK CLIPS ".length());
+            List<String> names = new ArrayList<>();
+            if (!payload.isBlank()) {
+                for (String item : payload.split(",")) {
+                    String[] fields = item.split(":", 2);
+                    if (fields.length == 2) {
+                        try {
+                            names.add(new String(Base64.getUrlDecoder().decode(fields[0]), StandardCharsets.UTF_8)
+                                    + "  ·  " + fields[1] + " MB");
+                        } catch (IllegalArgumentException ignored) { }
+                    }
+                }
+            }
+            onSuccess.accept(names);
+        });
+    }
+
+    private static void requestAsync(MinecraftClient client, String command, Consumer<String> callback) {
         Thread worker = new Thread(() -> {
             String response;
             try {
@@ -43,13 +80,7 @@ final class GameClipIpcClient {
                 response = "ERR " + (failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage());
             }
             final String result = response;
-            client.execute(() -> {
-                boolean success = result.startsWith("OK ");
-                GameClipHud.setStatus(success ? result.substring(3) : result);
-                if (!notify || client.player == null) return;
-                client.player.sendMessage(Text.literal(success ? "GameClip: " + result.substring(3)
-                        : "GameClip: " + result.substring(4)), true);
-            });
+            client.execute(() -> callback.accept(result));
         }, "GameClip-IPC-Command");
         worker.setDaemon(true);
         worker.start();
