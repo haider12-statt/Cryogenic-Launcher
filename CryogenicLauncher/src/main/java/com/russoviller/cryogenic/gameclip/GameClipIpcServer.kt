@@ -184,6 +184,7 @@ class GameClipIpcServer(context: Context) : AutoCloseable {
                             ?: throw IllegalArgumentException("Invalid trim start")
                         val endMs = fields[2].toLongOrNull()?.coerceAtLeast(0L)
                             ?: throw IllegalArgumentException("Invalid trim end")
+                        require(fields[3] == "0" || fields[3] == "1") { "Invalid audio mode" }
                         val keepAudio = fields[3] == "1"
                         require(endMs > startMs) { "Trim end must be after trim start" }
                         val library = GameClipLibrary(appContext)
