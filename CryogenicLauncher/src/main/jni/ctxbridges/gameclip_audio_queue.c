@@ -46,7 +46,8 @@ int gameclip_audio_queue_write(const int16_t *pcm, uint32_t frames,
 
     const uint32_t write_idx = load_acquire_u32(&g_write_idx);
     const uint32_t next_idx = (write_idx + 1u) & QUEUE_SLOT_MASK;
-    if (next_idx == load_acquire_u32(&g_read_idx)) {
+    const uint32_t read_idx = load_acquire_u32(&g_read_idx);
+    if (next_idx == read_idx) {
         __atomic_add_fetch(&g_dropped, 1u, __ATOMIC_RELAXED);
         return 0;
     }
@@ -61,7 +62,7 @@ int gameclip_audio_queue_write(const int16_t *pcm, uint32_t frames,
 
     /* Publish only after the packet data and metadata are complete. */
     store_release_u32(&g_write_idx, next_idx);
-    const uint32_t depth = (next_idx - load_acquire_u32(&g_read_idx)) & QUEUE_SLOT_MASK;
+    const uint32_t depth = (next_idx - read_idx) & QUEUE_SLOT_MASK;
     uint32_t observed = __atomic_load_n(&g_high_water, __ATOMIC_RELAXED);
     while (depth > observed &&
            !__atomic_compare_exchange_n(&g_high_water, &observed, depth, 1,
