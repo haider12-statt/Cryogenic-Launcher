@@ -232,7 +232,6 @@ public final class GameClipStudioScreen extends Screen {
                 }
                 return true;
             }
-            int left = (this.width - panelWidth) / 2;
             int listTop = 220;
             int rowHeight = 34;
             int visible = Math.max(1, (this.height - 54 - (12 + 82 + 104 + 22) - 8) / rowHeight);
