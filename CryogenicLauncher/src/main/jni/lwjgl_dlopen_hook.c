@@ -12,6 +12,12 @@
 #include <string.h>
 #include <stdlib.h>
 
+#include "ctxbridges/gameclip_audio_queue.h"
+
+/* Exported by the patched OpenAL Soft build. */
+typedef void (*GameClipPcmTapSetter)(
+        int (*tap)(const int16_t *, uint32_t, uint32_t, uint32_t, uint64_t));
+
 extern void* maybe_load_vulkan();
 
 /**
@@ -39,7 +45,27 @@ static jlong ndlopen_bugfix(__attribute__((unused)) JNIEnv *env,
     // This method fixes the issue by being in libpojavexec, and thus being in the classloader namespace
 
     int mode = (int)jmode;
-    return (jlong) dlopen(filename, mode);
+    void *handle = dlopen(filename, mode);
+
+    /*
+     * OpenAL is loaded by LWJGL in the :game process. Register the bounded,
+     * lock-free PCM queue only when the library exports the optional tap API.
+     * Older/unpatched OpenAL builds remain fully compatible.
+     */
+    if (handle != NULL && strstr(filename, "openal") != NULL) {
+        GameClipPcmTapSetter set_pcm_tap =
+                (GameClipPcmTapSetter) dlsym(handle, "alcGameClipSetPcmTap");
+        if (set_pcm_tap != NULL) {
+            set_pcm_tap(gameclip_audio_queue_write);
+            __android_log_print(ANDROID_LOG_INFO, "GameClipAudio",
+                    "Registered native PCM tap with OpenAL: %s", filename);
+        } else {
+            __android_log_print(ANDROID_LOG_DEBUG, "GameClipAudio",
+                    "OpenAL loaded without GameClip PCM tap: %s", filename);
+        }
+    }
+
+    return (jlong) handle;
 }
 
 /**
