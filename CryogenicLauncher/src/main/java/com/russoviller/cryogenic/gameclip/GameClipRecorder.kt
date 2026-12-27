@@ -444,9 +444,9 @@ class GameClipRecorder(context: Context) : AutoCloseable, GameClipAudioBridge.Si
         private fun startIfReady() {
             if (closed || muxerStarted || videoFormat == null || (audioExpected && audioTrackFormat == null)) return
             try {
+                basePtsUs = pendingVideo.firstOrNull { it.isKeyFrame }?.presentationTimeUs ?: return
                 videoTrack = muxer.addTrack(videoFormat!!)
                 if (audioExpected) audioTrack = muxer.addTrack(audioTrackFormat!!)
-                basePtsUs = pendingVideo.firstOrNull { it.isKeyFrame }?.presentationTimeUs ?: return
                 muxer.start()
                 muxerStarted = true
                 flushPending()
