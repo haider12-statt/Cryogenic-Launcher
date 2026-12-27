@@ -4,13 +4,6 @@
 
 #include "gameclip_audio_queue.h"
 
-JNIEXPORT void JNICALL
-Java_com_russoviller_cryogenic_gameclip_GameClipNativeAudioQueue_nativeReset(
-        JNIEnv *env, jclass clazz) {
-    (void) env; (void) clazz;
-    gameclip_audio_queue_reset();
-}
-
 JNIEXPORT jint JNICALL
 Java_com_russoviller_cryogenic_gameclip_GameClipNativeAudioQueue_nativePoll(
         JNIEnv *env, jclass clazz, jbyteArray output, jlongArray metadata) {
