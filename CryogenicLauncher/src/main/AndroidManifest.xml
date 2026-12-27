@@ -186,6 +186,12 @@
             android:foregroundServiceType="mediaProjection|microphone" />
 
         <service
+            android:name=".gameclip.GameClipAudioService"
+            android:process=":game"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
+
+        <service
             android:name=".keepalive.TaskKeepAliveService"
             android:enabled="true"
             android:exported="false"
