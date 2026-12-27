@@ -12,6 +12,7 @@ import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.util.UUID
+import java.util.Base64
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -86,6 +87,16 @@ class GameClipIpcServer(context: Context) : AutoCloseable {
             try {
                 val response = when (command) {
                     "DIAGNOSTICS" -> "OK " + recorder.diagnostics()
+                    "LIST" -> {
+                        val clips = GameClipLibrary(appContext).clips()
+                        val payload = clips.joinToString(",") { clip ->
+                            val name = Base64.getUrlEncoder().withoutPadding()
+                                .encodeToString(clip.name.toByteArray(Charsets.UTF_8))
+                            val sizeMb = String.format(java.util.Locale.US, "%.1f", clip.sizeBytes / 1048576.0)
+                            "$name:$sizeMb"
+                        }
+                        "OK CLIPS $payload"
+                    }
                     "STATUS" -> when {
                         recorder.isRecording -> "OK RECORDING"
                         recorder.isCapturing -> "OK CAPTURING"
