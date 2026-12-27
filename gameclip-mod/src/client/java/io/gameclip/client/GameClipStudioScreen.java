@@ -4,75 +4,147 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.text.Text;
-
 import java.util.ArrayList;
 import java.util.List;
 
 public final class GameClipStudioScreen extends Screen {
-    private final List<String> clips = new ArrayList<>();
-    private String message = "Loading your clips...";
-    private int scroll = 0;
+    private final List<GameClipIpcClient.ClipInfo> clips = new ArrayList<>();
+    private String message = "Connecting to your clip library...";
+    private int selected = -1;
+    private int scroll;
+    private boolean busy;
 
-    public GameClipStudioScreen() {
-        super(Text.literal("GameClip Studio"));
-    }
+    public GameClipStudioScreen() { super(Text.literal("GameClip Studio")); }
 
     @Override
     protected void init() {
-        int buttonWidth = Math.min(150, (this.width - 36) / 2);
-        int left = (this.width - buttonWidth * 2 - 8) / 2;
-        int top = this.height - 52;
+        int panelWidth = Math.min(440, this.width - 24);
+        int left = (this.width - panelWidth) / 2;
+        int bottom = this.height - 28;
         addDrawableChild(ButtonWidget.builder(Text.literal("Refresh"), button -> refresh())
-                .dimensions(left, top, buttonWidth, 20).build());
-        addDrawableChild(ButtonWidget.builder(Text.literal("Close"), button -> close())
-                .dimensions(left + buttonWidth + 8, top, buttonWidth, 20).build());
-        addDrawableChild(ButtonWidget.builder(Text.literal("Replay 60s"), button ->
+                .dimensions(left, bottom, 82, 20).build());
+        addDrawableChild(ButtonWidget.builder(Text.literal("Save Replay"), button ->
                 GameClipIpcClient.sendAsync(client, "SAVE_LAST_60"))
-                .dimensions(left, top - 26, buttonWidth, 20).build());
+                .dimensions(left + 88, bottom, 104, 20).build());
         addDrawableChild(ButtonWidget.builder(Text.literal("Record"), button ->
                 GameClipIpcClient.sendAsync(client, "TOGGLE"))
-                .dimensions(left + buttonWidth + 8, top - 26, buttonWidth, 20).build());
+                .dimensions(left + 198, bottom, 82, 20).build());
+        addDrawableChild(ButtonWidget.builder(Text.literal("Close"), button -> close())
+                .dimensions(left + panelWidth - 78, bottom, 78, 20).build());
+        addDrawableChild(ButtonWidget.builder(Text.literal("Delete clip"), button -> deleteSelected())
+                .dimensions(left + panelWidth - 94, bottom - 25, 94, 20).build());
         refresh();
     }
 
     private void refresh() {
-        message = "Refreshing clip library...";
+        if (busy) return;
+        busy = true;
+        message = "Refreshing library...";
         GameClipIpcClient.listClips(client, result -> {
             clips.clear();
             clips.addAll(result);
-            message = clips.isEmpty() ? "No clips yet. Save a Replay with F6." : clips.size() + " clips";
-            scroll = 0;
-        }, error -> message = error);
+            selected = clips.isEmpty() ? -1 : Math.min(Math.max(selected, 0), clips.size() - 1);
+            scroll = Math.min(scroll, Math.max(0, clips.size() - 1));
+            message = clips.isEmpty() ? "No clips yet — save a Replay to get started." : clips.size() + " videos in your library";
+            busy = false;
+        }, error -> { message = error; busy = false; });
     }
 
-    private void close() {
-        if (client != null) client.setScreen(null);
+    private void deleteSelected() {
+        if (selected < 0 || selected >= clips.size() || busy) return;
+        busy = true;
+        GameClipIpcClient.deleteClip(client, clips.get(selected).fileName, response -> {
+            busy = false;
+            if (response.startsWith("OK ")) {
+                message = "Clip deleted";
+                selected = -1;
+                refresh();
+            } else message = response.startsWith("ERR ") ? response.substring(4) : response;
+        });
+    }
+
+    private void close() { if (client != null) client.setScreen(null); }
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (button == 0) {
+            int panelWidth = Math.min(440, this.width - 24);
+            int left = (this.width - panelWidth) / 2;
+            int listTop = 96;
+            int rowHeight = 34;
+            int visible = Math.max(1, (this.height - 164) / rowHeight);
+            if (mouseX >= left + 10 && mouseX <= left + panelWidth - 10
+                    && mouseY >= listTop && mouseY < listTop + visible * rowHeight) {
+                int index = scroll + (int) ((mouseY - listTop) / rowHeight);
+                if (index < clips.size()) selected = index;
+            }
+        }
+        return super.mouseClicked(mouseX, mouseY, button);
     }
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
-        scroll = Math.max(0, Math.min(Math.max(0, clips.size() - 1), scroll - (int) Math.signum(verticalAmount) * 2));
+        int visible = Math.max(1, (this.height - 164) / 34);
+        scroll = Math.max(0, Math.min(Math.max(0, clips.size() - visible), scroll - (int) Math.signum(verticalAmount) * 2));
         return true;
     }
 
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
         renderBackground(context, mouseX, mouseY, delta);
-        int panelWidth = Math.min(360, this.width - 24);
+        int panelWidth = Math.min(440, this.width - 24);
         int left = (this.width - panelWidth) / 2;
-        int top = 18;
-        context.fill(left, top, left + panelWidth, this.height - 62, 0xE6101726);
-        context.fill(left, top, left + panelWidth, top + 2, 0xFF23C9F4);
-        context.drawCenteredTextWithShadow(textRenderer, Text.literal("GAMECLIP STUDIO"), this.width / 2, top + 12, 0xFF70DFFF);
-        context.drawCenteredTextWithShadow(textRenderer, Text.literal("Simple video workspace"), this.width / 2, top + 27, 0xFFB8C7D9);
-        context.drawTextWithShadow(textRenderer, Text.literal(message), left + 12, top + 48, 0xFFFFFFFF);
-        int y = top + 66;
-        int visibleRows = Math.max(1, (this.height - y - 78) / 31);
-        for (int i = scroll; i < Math.min(clips.size(), scroll + visibleRows); i++) {
-            String name = clips.get(i);
-            context.fill(left + 8, y - 4, left + panelWidth - 8, y + 23, 0xA927354A);
-            context.drawTextWithShadow(textRenderer, Text.literal(name), left + 16, y + 3, 0xFFFFFFFF);
-            y += 31;
+        int top = 12;
+        int panelBottom = this.height - 54;
+
+        context.fill(0, 0, width, height, 0x88060B14);
+        context.fill(left, top, left + panelWidth, panelBottom, 0xEF101A29);
+        context.fill(left + 1, top + 1, left + panelWidth - 1, top + 2, 0xFF42D7F5);
+        context.fill(left + 12, top + 12, left + 42, top + 42, 0xFF18384B);
+        context.drawCenteredTextWithShadow(textRenderer, Text.literal("GC"), left + 27, top + 23, 0xFF65E4FF);
+        context.drawTextWithShadow(textRenderer, Text.literal("GAMECLIP STUDIO"), left + 52, top + 12, 0xFFF2F8FF);
+        context.drawTextWithShadow(textRenderer, Text.literal("YOUR GAME MOMENTS"), left + 52, top + 26, 0xFF7E9AAF);
+        context.fill(left + panelWidth - 76, top + 16, left + panelWidth - 14, top + 34, 0xFF173C32);
+        context.drawCenteredTextWithShadow(textRenderer, Text.literal("READY"), left + panelWidth - 45, top + 21, 0xFF76E6B0);
+
+        context.fill(left + 10, top + 52, left + panelWidth - 10, top + 74, 0xFF172538);
+        context.drawTextWithShadow(textRenderer, Text.literal(message), left + 18, top + 59, 0xFFC8D8E8);
+
+        int previewTop = top + 82;
+        int previewBottom = previewTop + 54;
+        context.fill(left + 12, previewTop, left + panelWidth - 12, previewBottom, 0xFF0A111D);
+        context.fill(left + 12, previewTop, left + 14, previewBottom, 0xFF36C8EB);
+        if (selected >= 0 && selected < clips.size()) {
+            GameClipIpcClient.ClipInfo clip = clips.get(selected);
+            context.drawCenteredTextWithShadow(textRenderer, Text.literal("VIDEO PREVIEW"), this.width / 2, previewTop + 10, 0xFF8CEAFF);
+            context.drawCenteredTextWithShadow(textRenderer, Text.literal(clip.displayName()), this.width / 2, previewTop + 25, 0xFFEAF6FF);
+            context.drawCenteredTextWithShadow(textRenderer, Text.literal(clip.sizeMb + " MB  ·  MP4"), this.width / 2, previewTop + 39, 0xFF91A8BC);
+        } else {
+            context.drawCenteredTextWithShadow(textRenderer, Text.literal("SELECT A CLIP TO VIEW DETAILS"), this.width / 2, previewTop + 21, 0xFF829AAF);
+            context.drawCenteredTextWithShadow(textRenderer, Text.literal("In-game video playback is the next Studio layer"), this.width / 2, previewTop + 35, 0xFF637D94);
+        }
+
+        context.drawTextWithShadow(textRenderer, Text.literal("MY CLIPS"), left + 14, previewBottom + 8, 0xFFB8D0E3);
+        int listTop = previewBottom + 22;
+        int rowHeight = 34;
+        int visibleRows = Math.max(1, (panelBottom - listTop - 8) / rowHeight);
+        if (clips.isEmpty()) {
+            context.fill(left + 12, listTop + 8, left + panelWidth - 12, listTop + 54, 0xAA172538);
+            context.drawCenteredTextWithShadow(textRenderer, Text.literal("No clips yet"), this.width / 2, listTop + 19, 0xFFE4F2FF);
+            context.drawCenteredTextWithShadow(textRenderer, Text.literal("Press F6 in-game to save your last Replay"), this.width / 2, listTop + 34, 0xFF8FA8BC);
+        } else {
+            for (int i = scroll; i < Math.min(clips.size(), scroll + visibleRows); i++) {
+                int y = listTop + (i - scroll) * rowHeight;
+                boolean active = i == selected;
+                context.fill(left + 12, y, left + panelWidth - 12, y + 29, active ? 0xFF21445A : 0xFF172538);
+                context.fill(left + 17, y + 5, left + 51, y + 24, active ? 0xFF236783 : 0xFF26394C);
+                context.drawCenteredTextWithShadow(textRenderer, Text.literal("▶"), left + 34, y + 11, 0xFF8BE8FF);
+                String name = clips.get(i).displayName();
+                if (name.length() > 30) name = name.substring(0, 29) + "…";
+                context.drawTextWithShadow(textRenderer, Text.literal(name), left + 60, y + 5, 0xFFF0F6FC);
+                context.drawTextWithShadow(textRenderer, Text.literal(clips.get(i).sizeMb + " MB  ·  MP4"), left + 60, y + 17, 0xFF8FA8BC);
+                context.drawTextWithShadow(textRenderer, Text.literal(active ? "●" : "›"), left + panelWidth - 30, y + 9, active ? 0xFF66DFFF : 0xFF6D879C);
+            }
         }
         super.render(context, mouseX, mouseY, delta);
     }
