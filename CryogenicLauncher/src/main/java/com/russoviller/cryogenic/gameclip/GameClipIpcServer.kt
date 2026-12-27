@@ -363,6 +363,7 @@ class GameClipIpcServer(context: Context) : AutoCloseable {
             frameDecoderPath = null
         }
         if (GameClipAudioBridge.sink === recorder) GameClipAudioBridge.sink = null
+        runCatching { appContext.stopService(android.content.Intent(appContext, GameClipAudioService::class.java)) }
         runCatching { recorder.stopCapture() }
         tokenFile?.let { runCatching { it.delete() } }
         tokenFile = null
