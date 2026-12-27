@@ -68,6 +68,10 @@ public final class GameClipStudioScreen extends Screen {
 
     private void refresh() {
         if (busy) return;
+        playing = false;
+        frameLoading = false;
+        previewRequestId++;
+        if (playbackButton != null) playbackButton.setMessage(Text.literal("Play"));
         busy = true;
         message = "Refreshing library...";
         GameClipIpcClient.listClips(client, result -> {
