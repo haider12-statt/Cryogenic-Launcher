@@ -218,7 +218,8 @@ public final class GameClipStudioScreen extends Screen {
             NativeImageBackedTexture texture = new NativeImageBackedTexture(() -> "gameclip-preview", image);
             image = null;
             if (previewTexture != null) client.getTextureManager().destroyTexture(previewTexture);
-            previewTexture = client.getTextureManager().registerDynamicTexture("gameclip-preview", texture);
+            previewTexture = Identifier.of("gameclip", "preview");
+            client.getTextureManager().registerTexture(previewTexture, texture);
             previewWidth = imageWidth;
             previewHeight = imageHeight;
         } catch (IOException | RuntimeException failure) {
@@ -267,8 +268,10 @@ public final class GameClipStudioScreen extends Screen {
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (button == 0) {
+    public boolean mouseClicked(net.minecraft.client.gui.Click click, boolean doubled) {
+        double mouseX = click.x();
+        double mouseY = click.y();
+        if (click.button() == 0) {
             int panelWidth = Math.min(440, this.width - 24);
             int left = (this.width - panelWidth) / 2;
             int timelineY = 12 + 82 + 104 - 7;
@@ -317,7 +320,7 @@ public final class GameClipStudioScreen extends Screen {
                 }
             }
         }
-        return super.mouseClicked(mouseX, mouseY, button);
+        return super.mouseClicked(click, doubled);
     }
 
     @Override
