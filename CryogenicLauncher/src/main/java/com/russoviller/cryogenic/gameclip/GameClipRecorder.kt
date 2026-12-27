@@ -19,8 +19,8 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /**
- * Launcher-process AVC capture owner. The native EGL bridge submits Minecraft-only frames
- * to the MediaCodec input Surface; encoded samples feed both manual recording and replay.
+ * Game-process recorder. The native EGL bridge submits Minecraft frames to the AVC encoder;
+ * its video and the AAC playback stream feed both manual recording and the replay buffer.
  */
 class GameClipRecorder(context: Context) : AutoCloseable, GameClipAudioBridge.Sink {
     private val appContext = context.applicationContext
