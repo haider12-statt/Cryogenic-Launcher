@@ -196,7 +196,7 @@ internal class GameClipAudioCapture(
 
     @Synchronized
     fun stop() {
-        if (!running.getAndSet(false) && worker == null) return
+        running.set(false)
         runCatching { recorder?.stop() }
         runCatching { worker?.join(STOP_TIMEOUT_MS) }
         worker = null
