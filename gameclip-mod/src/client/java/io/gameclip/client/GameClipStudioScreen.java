@@ -32,6 +32,8 @@ public final class GameClipStudioScreen extends Screen {
     private long nextFrameAt;
     private long lastPlaybackFrameAt;
     private ButtonWidget playbackButton;
+    private ButtonWidget audioButton;
+    private boolean keepAudio = true;
 
     public GameClipStudioScreen() { super(Text.literal("GameClip Studio")); }
 
@@ -56,8 +58,12 @@ public final class GameClipStudioScreen extends Screen {
                 .dimensions(left + 12, bottom - 50, 62, 20).build());
         addDrawableChild(ButtonWidget.builder(Text.literal("Set Out"), button -> setTrimOut())
                 .dimensions(left + 80, bottom - 50, 68, 20).build());
+        audioButton = addDrawableChild(ButtonWidget.builder(Text.literal("Audio ON"), button -> {
+                    keepAudio = !keepAudio;
+                    button.setMessage(Text.literal(keepAudio ? "Audio ON" : "Audio OFF"));
+                }).dimensions(left + 154, bottom - 50, 80, 20).build());
         addDrawableChild(ButtonWidget.builder(Text.literal("Export Trim"), button -> exportTrim())
-                .dimensions(left + 154, bottom - 50, 88, 20).build());
+                .dimensions(left + 242, bottom - 50, 90, 20).build());
         addDrawableChild(ButtonWidget.builder(Text.literal("Delete clip"), button -> {
                     if (selected >= 0 && selected < clips.size()) {
                         if (confirmDelete) {
@@ -141,8 +147,8 @@ public final class GameClipStudioScreen extends Screen {
         previewRequestId++;
         if (playbackButton != null) playbackButton.setMessage(Text.literal("Play"));
         busy = true;
-        message = "Exporting MP4 · keeping original audio...";
-        GameClipIpcClient.trimClip(client, clips.get(selected).fileName, trimInMs, trimOutMs, response -> {
+        message = keepAudio ? "Exporting MP4 · preserving audio..." : "Exporting MP4 · removing audio...";
+        GameClipIpcClient.trimClip(client, clips.get(selected).fileName, trimInMs, trimOutMs, keepAudio, response -> {
             busy = false;
             if (response.startsWith("OK TRIMMED ")) {
                 String encoded = response.substring("OK TRIMMED ".length());
