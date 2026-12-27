@@ -184,6 +184,8 @@ internal class GameClipAudioCapture(
                         codec.releaseOutputBuffer(index, false)
                     }
                     idleCount = 0
+                } else {
+                    idleCount++
                 }
             }
         }
