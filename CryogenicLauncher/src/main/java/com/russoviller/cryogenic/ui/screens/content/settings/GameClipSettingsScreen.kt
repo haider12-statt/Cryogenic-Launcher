@@ -14,6 +14,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -43,6 +44,10 @@ fun GameClipSettingsScreen(
     val library = remember(context) { GameClipLibrary(context) }
     var settings by remember { mutableStateOf(library.settings()) }
     var clips by remember { mutableStateOf(library.clips()) }
+    var audioCaptureEnabled by remember {
+        mutableStateOf(context.getSharedPreferences("gameclip_settings", android.content.Context.MODE_PRIVATE)
+            .getBoolean("audio_capture_enabled", true))
+    }
     fun refresh() { clips = library.clips() }
 
     BaseScreen(
@@ -87,6 +92,26 @@ fun GameClipSettingsScreen(
                         }
                     }
                     Text(stringResource(R.string.cryo_gameclip_capture_note), style = MaterialTheme.typography.bodySmall)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Capture internal game audio")
+                            Text(
+                                "Records game/device playback only. The microphone is not used.",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        Switch(
+                            checked = audioCaptureEnabled,
+                            onCheckedChange = { enabled ->
+                                audioCaptureEnabled = enabled
+                                context.getSharedPreferences("gameclip_settings", android.content.Context.MODE_PRIVATE)
+                                    .edit().putBoolean("audio_capture_enabled", enabled).apply()
+                            }
+                        )
+                    }
                     Text(stringResource(R.string.cryo_gameclip_controls), style = MaterialTheme.typography.bodyMedium)
                 }
             }
