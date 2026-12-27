@@ -387,6 +387,34 @@ class VMViewModel : ViewModel() {
 class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
     override fun isIgnoreNotch(): Boolean = AllSettings.gameFullScreen.getValue()
 
+    private val gameClipAudioPermissionLauncher =
+        registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { result ->
+            val data = result.data
+            if (result.resultCode == RESULT_OK && data != null) {
+                val serviceIntent = Intent(this, com.russoviller.cryogenic.gameclip.GameClipAudioService::class.java).apply {
+                    putExtra(com.russoviller.cryogenic.gameclip.GameClipAudioService.EXTRA_RESULT_CODE, result.resultCode)
+                    putExtra(com.russoviller.cryogenic.gameclip.GameClipAudioService.EXTRA_RESULT_DATA, data)
+                }
+                runCatching {
+                    androidx.core.content.ContextCompat.startForegroundService(this, serviceIntent)
+                }.onFailure {
+                    android.util.Log.w("GameClip", "Could not start internal audio capture service", it)
+                }
+            } else {
+                android.util.Log.i("GameClip", "Internal audio capture permission was not granted")
+            }
+        }
+
+    private fun requestGameClipAudioPermission() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        val enabled = getSharedPreferences("gameclip_settings", MODE_PRIVATE)
+            .getBoolean("audio_capture_enabled", true)
+        if (!enabled) return
+        val manager = getSystemService(android.content.Context.MEDIA_PROJECTION_SERVICE)
+            as android.media.projection.MediaProjectionManager
+        gameClipAudioPermissionLauncher.launch(manager.createScreenCaptureIntent())
+    }
+
     private val errorViewModel: ErrorViewModel by viewModels()
 
     private val eventViewModel: EventViewModel by viewModels()
@@ -501,7 +529,12 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
                 }
                 val server = com.russoviller.cryogenic.gameclip.GameClipIpcServer(this)
                 runCatching { server.start(gameDirectory) }
-                    .onSuccess { gameClipIpcServer = server }
+                    .onSuccess {
+                        gameClipIpcServer = server
+                        android.os.Handler(mainLooper).postDelayed({
+                            if (!isFinishing && !isDestroyed) requestGameClipAudioPermission()
+                        }, 1_200L)
+                    }
                     .onFailure {
                         android.util.Log.w("GameClip", "Could not start mod control IPC", it)
                         runCatching { server.close() }
