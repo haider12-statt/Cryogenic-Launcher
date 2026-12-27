@@ -161,7 +161,8 @@ internal class GameClipAudioCapture(
 
     private fun drainEncoder(codec: MediaCodec, info: MediaCodec.BufferInfo, endOfStream: Boolean) {
         var idleCount = 0
-        while (idleCount < if (endOfStream) 20 else 1) {
+        val maxIdleLoops = if (endOfStream) 20 else 1
+        while (idleCount < maxIdleLoops) {
             when (val index = codec.dequeueOutputBuffer(info, if (endOfStream) INPUT_TIMEOUT_US else 0L)) {
                 MediaCodec.INFO_TRY_AGAIN_LATER -> idleCount++
                 MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
