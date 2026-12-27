@@ -1,12 +1,14 @@
 package com.russoviller.cryogenic.gameclip
 
+import androidx.annotation.Keep
+
 /** JNI consumer for the real-time OpenAL PCM queue. All polling/encoding happens off the mixer thread. */
+@Keep
 object GameClipNativeAudioQueue {
     init {
         // libpojavexec is loaded by the game runtime before GameClip IPC starts.
     }
 
-    @JvmStatic external fun nativeReset()
     @JvmStatic external fun nativePoll(output: ByteArray, metadata: LongArray): Int
     @JvmStatic external fun nativeDiagnostics(): LongArray
 }
