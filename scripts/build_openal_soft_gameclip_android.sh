@@ -39,7 +39,7 @@ for ABI in arm64-v8a armeabi-v7a; do
     -DALSOFT_INSTALL=OFF -DALSOFT_INSTALL_CONFIG=OFF \
     -DALSOFT_INSTALL_HRTF_DATA=OFF -DALSOFT_INSTALL_AMBDEC_PRESETS=OFF
   cmake --build "$BUILD" --target OpenAL --parallel
-  LIB="$(find "$BUILD" -type f -name 'libopenal.so' -print -quit)"
+  LIB="$(find -L "$BUILD" -name 'libopenal.so' -print -quit)"
   [[ -n "$LIB" ]] || { echo "libopenal.so missing for $ABI" >&2; exit 3; }
   mkdir -p "$OUT/$ABI"
   cp "$LIB" "$OUT/$ABI/libopenal.so"
