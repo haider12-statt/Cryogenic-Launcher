@@ -1,7 +1,7 @@
 package com.russoviller.cryogenic.gameclip
 
 /** JNI consumer for the real-time OpenAL PCM queue. All polling/encoding happens off the mixer thread. */
-internal object GameClipNativeAudioQueue {
+object GameClipNativeAudioQueue {
     init {
         // libpojavexec is loaded by the game runtime before GameClip IPC starts.
     }
