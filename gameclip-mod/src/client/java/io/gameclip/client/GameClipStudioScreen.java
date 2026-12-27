@@ -23,6 +23,11 @@ public final class GameClipStudioScreen extends Screen {
     private int previewWidth = 320;
     private int previewHeight = 180;
     private int previewRequestId;
+    private boolean playing;
+    private boolean frameLoading;
+    private long playheadMs;
+    private long durationMs;
+    private long nextFrameAt;
 
     public GameClipStudioScreen() { super(Text.literal("GameClip Studio")); }
 
@@ -39,6 +44,8 @@ public final class GameClipStudioScreen extends Screen {
         addDrawableChild(ButtonWidget.builder(Text.literal("Record"), button ->
                 GameClipIpcClient.sendAsync(client, "TOGGLE"))
                 .dimensions(left + 198, bottom, 82, 20).build());
+        addDrawableChild(ButtonWidget.builder(Text.literal("Play"), button -> togglePlayback(button))
+                .dimensions(left + panelWidth - 158, bottom, 70, 20).build());
         addDrawableChild(ButtonWidget.builder(Text.literal("Close"), button -> closeStudio())
                 .dimensions(left + panelWidth - 78, bottom, 78, 20).build());
         addDrawableChild(ButtonWidget.builder(Text.literal("Delete clip"), button -> {
@@ -100,6 +107,68 @@ public final class GameClipStudioScreen extends Screen {
         });
     }
 
+    private void togglePlayback(ButtonWidget button) {
+        if (selected < 0 || selected >= clips.size()) {
+            message = "Select a clip before playback";
+            return;
+        }
+        playing = !playing;
+        button.setMessage(Text.literal(playing ? "Pause" : "Play"));
+        if (playing) {
+            if (durationMs > 0 && playheadMs >= durationMs) playheadMs = 0;
+            nextFrameAt = 0L;
+            requestPlaybackFrame();
+        }
+    }
+
+    private void requestPlaybackFrame() {
+        if (!playing || frameLoading || selected < 0 || selected >= clips.size() || client == null) return;
+        frameLoading = true;
+        final int requestId = ++previewRequestId;
+        final String fileName = clips.get(selected).fileName;
+        GameClipIpcClient.loadFrame(client, fileName, playheadMs, frame -> {
+            frameLoading = false;
+            if (!playing || requestId != previewRequestId || selected < 0 || selected >= clips.size()
+                    || !fileName.equals(clips.get(selected).fileName)) return;
+            durationMs = frame.durationMs;
+            applyPreviewFrame(frame.jpeg);
+            playheadMs += 125L;
+            if (durationMs > 0 && playheadMs >= durationMs) playheadMs = 0L;
+            nextFrameAt = System.currentTimeMillis() + 15L;
+        }, error -> {
+            frameLoading = false;
+            if (requestId == previewRequestId) {
+                playing = false;
+                message = "Playback stopped: " + error;
+            }
+        });
+    }
+
+    private void applyPreviewFrame(byte[] bytes) {
+        NativeImage image = null;
+        try {
+            image = NativeImage.read(bytes);
+            int imageWidth = image.getWidth();
+            int imageHeight = image.getHeight();
+            NativeImageBackedTexture texture = new NativeImageBackedTexture(() -> "gameclip-preview", image);
+            image = null;
+            if (previewTexture != null) client.getTextureManager().destroyTexture(previewTexture);
+            previewTexture = client.getTextureManager().registerDynamicTexture("gameclip-preview", texture);
+            previewWidth = imageWidth;
+            previewHeight = imageHeight;
+        } catch (IOException | RuntimeException failure) {
+            if (image != null) image.close();
+            playing = false;
+            message = "Could not decode playback frame";
+        }
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        if (playing && !frameLoading && System.currentTimeMillis() >= nextFrameAt) requestPlaybackFrame();
+    }
+
     private void deleteSelected() {
         if (selected < 0 || selected >= clips.size() || busy) return;
         busy = true;
@@ -117,6 +186,8 @@ public final class GameClipStudioScreen extends Screen {
 
     @Override
     public void removed() {
+        playing = false;
+        frameLoading = false;
         previewRequestId++;
         if (previewTexture != null && client != null) {
             client.getTextureManager().destroyTexture(previewTexture);
@@ -136,7 +207,7 @@ public final class GameClipStudioScreen extends Screen {
             if (mouseX >= left + 10 && mouseX <= left + panelWidth - 10
                     && mouseY >= listTop && mouseY < listTop + visible * rowHeight) {
                 int index = scroll + (int) ((mouseY - listTop) / rowHeight);
-                if (index < clips.size()) { selected = index; confirmDelete = false; loadPreview(index); }
+                if (index < clips.size()) { selected = index; confirmDelete = false; playing = false; frameLoading = false; playheadMs = 0L; durationMs = 0L; previewRequestId++; loadPreview(index); }
             }
         }
         return super.mouseClicked(mouseX, mouseY, button);
@@ -193,7 +264,9 @@ public final class GameClipStudioScreen extends Screen {
                 if (previewName.length() > 25) previewName = previewName.substring(0, 24) + "…";
                 context.drawTextWithShadow(textRenderer, Text.literal(previewName), left + 204, previewTop + 38, 0xFFF0F6FC);
                 context.drawTextWithShadow(textRenderer, Text.literal(clips.get(selected).sizeMb + " MB · MP4"), left + 204, previewTop + 55, 0xFF91A8BC);
-                context.drawTextWithShadow(textRenderer, Text.literal("Thumbnail preview"), left + 204, previewTop + 73, 0xFF7D98AE);
+                String previewStatus = playing ? "PLAYING · " + (playheadMs / 1000L) + "s" : "VIDEO PREVIEW";
+            context.drawTextWithShadow(textRenderer, Text.literal(previewStatus), left + 204, previewTop + 73,
+                    playing ? 0xFF76E6B0 : 0xFF7D98AE);
             }
         } else if (selected >= 0 && selected < clips.size()) {
             context.drawCenteredTextWithShadow(textRenderer, Text.literal("LOADING PREVIEW FRAME…"), this.width / 2, previewTop + 44, 0xFF8CEAFF);
