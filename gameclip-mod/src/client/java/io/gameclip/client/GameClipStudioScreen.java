@@ -30,7 +30,7 @@ public final class GameClipStudioScreen extends Screen {
         addDrawableChild(ButtonWidget.builder(Text.literal("Record"), button ->
                 GameClipIpcClient.sendAsync(client, "TOGGLE"))
                 .dimensions(left + 198, bottom, 82, 20).build());
-        addDrawableChild(ButtonWidget.builder(Text.literal("Close"), button -> close())
+        addDrawableChild(ButtonWidget.builder(Text.literal("Close"), button -> closeStudio())
                 .dimensions(left + panelWidth - 78, bottom, 78, 20).build());
         addDrawableChild(ButtonWidget.builder(Text.literal("Delete clip"), button -> {
                     if (selected >= 0 && selected < clips.size()) {
@@ -76,7 +76,7 @@ public final class GameClipStudioScreen extends Screen {
         });
     }
 
-    private void close() { if (client != null) client.setScreen(null); }
+    private void closeStudio() { if (client != null) client.setScreen(null); }
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
