@@ -562,9 +562,7 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
                 runCatching { server.start(gameDirectory) }
                     .onSuccess {
                         gameClipIpcServer = server
-                        android.os.Handler(mainLooper).postDelayed({
-                            if (!isFinishing && !isDestroyed) requestGameClipAudioPermission()
-                        }, 1_200L)
+                        android.util.Log.i("GameClip", "Native OpenAL audio capture initialized without MediaProjection consent")
                     }
                     .onFailure {
                         android.util.Log.w("GameClip", "Could not start mod control IPC", it)
