@@ -27,7 +27,6 @@ internal class GameClipNativeAudioCapture(
     fun start() {
         if (!running.compareAndSet(false, true)) return
         try {
-            GameClipNativeAudioQueue.nativeReset()
             worker = Thread(::captureLoop, "GameClip-NativeAudio").apply {
                 isDaemon = true
                 start()
@@ -43,6 +42,7 @@ internal class GameClipNativeAudioCapture(
         val packet = ByteArray(8192)
         val metadata = LongArray(3)
         val info = android.media.MediaCodec.BufferInfo()
+        val captureStartNs = System.nanoTime()
         try {
             while (running.get()) {
                 val size = GameClipNativeAudioQueue.nativePoll(packet, metadata)
@@ -55,7 +55,9 @@ internal class GameClipNativeAudioCapture(
                 }
                 val rate = metadata[0].toInt()
                 val channels = metadata[1].toInt()
-                val ptsUs = metadata[2] / 1_000L
+                val packetTimeNs = metadata[2]
+                if (packetTimeNs < captureStartNs) continue
+                val ptsUs = packetTimeNs / 1_000L
                 if (rate !in 8_000..192_000 || channels !in 1..2 ||
                     size > packet.size || size % (channels * 2) != 0) {
                     throw java.io.IOException("Invalid native PCM packet: bytes=$size rate=$rate channels=$channels")
