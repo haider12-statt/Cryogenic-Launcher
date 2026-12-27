@@ -33,6 +33,7 @@ class GameClipRecorder(context: Context) : AutoCloseable, GameClipAudioBridge.Si
     private val audioReplayRing = ArrayDeque<EncodedSample>()
     @Volatile private var audioFormat: MediaFormat? = null
     @Volatile private var audioCaptureEnabled = false
+    @Volatile private var audioFailure: Throwable? = null
     private var audioRingBytes = 0L
 
     @Volatile private var codec: MediaCodec? = null
@@ -56,18 +57,20 @@ class GameClipRecorder(context: Context) : AutoCloseable, GameClipAudioBridge.Si
             ((samples.last().presentationTimeUs - samples.first().presentationTimeUs).coerceAtLeast(0L) / 1_000_000L)
         } else 0L
         val drainError = drainFailure?.let { it.javaClass.simpleName + ":" + (it.message ?: "no message") } ?: "none"
+        val audioError = audioFailure?.let { it.javaClass.simpleName + ":" + (it.message ?: "no message") } ?: "none"
         val audioSamples = audioReplayRing.size
         "capture=${capturingFlag.get()},format=${outputFormat != null},samples=${samples.size}," +
             "keyframes=$keyframes,duration=${durationSeconds}s,bytes=$ringBytes,drainError=$drainError," +
-            "audioCapture=$audioCaptureEnabled,audioFormat=${audioFormat != null},audioSamples=$audioSamples"
+            "audioCapture=$audioCaptureEnabled,audioFormat=${audioFormat != null},audioSamples=$audioSamples,audioError=$audioError"
     }
 
     override fun onAudioFormat(format: MediaFormat) {
         audioFormat = format
         audioCaptureEnabled = true
+        audioFailure = null
         runCatching {
             audioMuxExecutor.execute { synchronized(recordingLock) { manualSession?.setAudioFormat(format) } }
-        }.onFailure { drainFailure = it }
+        }.onFailure { audioFailure = it }
     }
 
     override fun onAudioSample(bytes: ByteArray, presentationTimeUs: Long, flags: Int) {
@@ -85,7 +88,7 @@ class GameClipRecorder(context: Context) : AutoCloseable, GameClipAudioBridge.Si
         }
         runCatching {
             audioMuxExecutor.execute { writeManualAudioSample(sample) }
-        }.onFailure { drainFailure = it }
+        }.onFailure { audioFailure = it }
     }
 
     override fun onAudioFailure(failure: Throwable) {
@@ -94,7 +97,7 @@ class GameClipRecorder(context: Context) : AutoCloseable, GameClipAudioBridge.Si
         runCatching {
             audioMuxExecutor.execute { synchronized(recordingLock) { manualSession?.disableAudio() } }
         }
-        drainFailure = failure
+        audioFailure = failure
     }
 
     @Throws(IOException::class)
