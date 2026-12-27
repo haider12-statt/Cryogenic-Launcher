@@ -3204,4 +3204,15 @@
     <string name="cryo_game_killed_ram">Android ran out of RAM and closed the game. Lower the RAM given to the game, use a lighter shader or fewer mods, and close other apps before playing.</string>
     <string name="cryo_game_killed_native">The game crashed in native code (graphics driver, renderer or a native library). Try another renderer, turn off the shader or remove recently added mods.</string>
     <string name="cryo_game_killed_other">Android ended the game process (%1$s).</string>
+    <string name="cryo_gameclip_title">GameClip</string>
+    <string name="cryo_gameclip_quality">Capture quality</string>
+    <string name="cryo_gameclip_resolution">Resolution</string>
+    <string name="cryo_gameclip_fps">Frames per second</string>
+    <string name="cryo_gameclip_replay">Instant Replay duration</string>
+    <string name="cryo_gameclip_library">Saved clips</string>
+    <string name="cryo_gameclip_empty">No clips saved yet. Press F6 in Minecraft to save the recent gameplay.</string>
+    <string name="cryo_gameclip_controls">In-game controls: F6 save replay · F7 toggle overlay · F8 start/stop recording</string>
+    <string name="cryo_gameclip_delete">Delete</string>
+    <string name="cryo_gameclip_open">Open</string>
+    <string name="cryo_gameclip_capture_note">Replay capture starts automatically when the game session starts. Actual recording depends on device encoder support.</string>
 </resources>

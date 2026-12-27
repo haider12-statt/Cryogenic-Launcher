@@ -13,7 +13,7 @@ LOCAL_PATH := $(HERE_PATH)
 
 
 include $(CLEAR_VARS)
-LOCAL_LDLIBS := -ldl -llog -landroid
+LOCAL_LDLIBS := -ldl -llog -landroid -lEGL -lGLESv2
 LOCAL_MODULE := pojavexec
 LOCAL_SHARED_LIBRARIES := driver_helper
 LOCAL_CFLAGS += -rdynamic
@@ -23,6 +23,7 @@ LOCAL_SRC_FILES := \
     egl_bridge.c \
     ctxbridges/br_loader.c \
     ctxbridges/gl_bridge.c \
+    ctxbridges/gameclip_capture.c \
     ctxbridges/gpu_timer.c \
     ctxbridges/osm_bridge.c \
     ctxbridges/egl_loader.c \
@@ -40,7 +41,6 @@ LOCAL_SRC_FILES := \
 
 ifeq ($(TARGET_ARCH_ABI),arm64-v8a)
 LOCAL_CFLAGS += -DADRENO_POSSIBLE
-LOCAL_LDLIBS += -lEGL -lGLESv2
 endif
 include $(BUILD_SHARED_LIBRARY)
 

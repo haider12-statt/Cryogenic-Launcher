@@ -71,6 +71,7 @@ public final class ZLBridge {
     @Keep public static native void releaseBridgeWindow();
     /** Supplies the encoder input Surface to the launcher-native renderer bridge. */
     @Keep public static native void setGameClipInputSurface(android.view.Surface surface);
+    @Keep public static native void setGameClipTargetFps(int fps);
     @Keep public static native void moveWindow(int xOffset, int yOffset);
     @Keep public static native int[] renderAWTScreenFrame();
 
