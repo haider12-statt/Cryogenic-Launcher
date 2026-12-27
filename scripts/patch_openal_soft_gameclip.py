@@ -19,7 +19,7 @@ header = """#pragma once
 #include <cstdint>
 #include <time.h>
 
-using GameClipPcmTap = int (*)(const int16_t *, uint32_t, uint32_t, uint32_t, uint64_t);
+extern "C" {\ntypedef int (*GameClipPcmTap)(const int16_t *, uint32_t, uint32_t, uint32_t, uint64_t);\n}
 inline std::atomic<GameClipPcmTap> gGameClipPcmTap{nullptr};
 
 inline uint64_t gameclipMonotonicNs() noexcept {
