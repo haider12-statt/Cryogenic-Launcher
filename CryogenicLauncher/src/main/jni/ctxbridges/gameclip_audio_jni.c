@@ -4,6 +4,13 @@
 
 #include "gameclip_audio_queue.h"
 
+JNIEXPORT void JNICALL
+Java_com_russoviller_cryogenic_gameclip_GameClipNativeAudioQueue_nativeSetEnabled(
+        JNIEnv *env, jclass clazz, jboolean enabled) {
+    (void) env; (void) clazz;
+    gameclip_audio_queue_set_enabled(enabled == JNI_TRUE ? 1 : 0);
+}
+
 JNIEXPORT jint JNICALL
 Java_com_russoviller_cryogenic_gameclip_GameClipNativeAudioQueue_nativePoll(
         JNIEnv *env, jclass clazz, jbyteArray output, jlongArray metadata) {
