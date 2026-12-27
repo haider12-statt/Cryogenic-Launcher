@@ -283,7 +283,6 @@ class GameClipIpcServer(context: Context) : AutoCloseable {
             extractor.seekTo(startUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
             val buffer = java.nio.ByteBuffer.allocate(16 * 1024 * 1024)
             val info = MediaCodec.BufferInfo()
-            var firstVideoPtsUs = -1L
             var wroteSamples = 0
             while (true) {
                 val sourceTrack = extractor.sampleTrackIndex
@@ -295,16 +294,13 @@ class GameClipIpcServer(context: Context) : AutoCloseable {
                     val mime = extractor.getTrackFormat(sourceTrack).getString(android.media.MediaFormat.KEY_MIME) ?: ""
                     val isVideo = mime.startsWith("video/")
                     val include = if (isVideo) {
-                        if (firstVideoPtsUs < 0L) {
-                            firstVideoPtsUs = sampleTimeUs
-                            true
-                        } else sampleTimeUs >= startUs
+                        sampleTimeUs >= startUs || (sampleTimeUs < startUs && wroteSamples == 0)
                     } else sampleTimeUs >= startUs
                     if (include) {
                         buffer.clear()
                         val size = extractor.readSampleData(buffer, 0)
                         if (size > 0) {
-                            info.set(0, size, (sampleTimeUs - firstVideoPtsUs.coerceAtLeast(0L)).coerceAtLeast(0L),
+                            info.set(0, size, (sampleTimeUs - startUs).coerceAtLeast(0L),
                                 extractor.sampleFlags)
                             if (!muxerStarted) {
                                 muxer?.start()
