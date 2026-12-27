@@ -27,6 +27,8 @@ public final class GameClipStudioScreen extends Screen {
     private boolean frameLoading;
     private long playheadMs;
     private long durationMs;
+    private long trimInMs;
+    private long trimOutMs;
     private long nextFrameAt;
     private long lastPlaybackFrameAt;
     private ButtonWidget playbackButton;
@@ -50,6 +52,12 @@ public final class GameClipStudioScreen extends Screen {
                 .dimensions(left + panelWidth - 158, bottom, 70, 20).build());
         addDrawableChild(ButtonWidget.builder(Text.literal("Close"), button -> closeStudio())
                 .dimensions(left + panelWidth - 78, bottom, 78, 20).build());
+        addDrawableChild(ButtonWidget.builder(Text.literal("Set In"), button -> setTrimIn())
+                .dimensions(left + 12, bottom - 50, 62, 20).build());
+        addDrawableChild(ButtonWidget.builder(Text.literal("Set Out"), button -> setTrimOut())
+                .dimensions(left + 80, bottom - 50, 68, 20).build());
+        addDrawableChild(ButtonWidget.builder(Text.literal("Export Trim"), button -> exportTrim())
+                .dimensions(left + 154, bottom - 50, 88, 20).build());
         addDrawableChild(ButtonWidget.builder(Text.literal("Delete clip"), button -> {
                     if (selected >= 0 && selected < clips.size()) {
                         if (confirmDelete) {
@@ -90,26 +98,67 @@ public final class GameClipStudioScreen extends Screen {
         if (index < 0 || index >= clips.size() || client == null) return;
         final int requestId = ++previewRequestId;
         final String requestedFile = clips.get(index).fileName;
-        GameClipIpcClient.loadThumbnail(client, requestedFile, bytes -> {
+        message = "Loading video preview...";
+        GameClipIpcClient.loadFrame(client, requestedFile, 0L, frame -> {
             if (requestId != previewRequestId || selected < 0 || selected >= clips.size()
                     || !requestedFile.equals(clips.get(selected).fileName)) return;
-            NativeImage image = null;
-            try {
-                image = NativeImage.read(bytes);
-                int imageWidth = image.getWidth();
-                int imageHeight = image.getHeight();
-                NativeImageBackedTexture texture = new NativeImageBackedTexture(() -> "gameclip-preview", image);
-                image = null;
-                if (previewTexture != null) client.getTextureManager().destroyTexture(previewTexture);
-                previewTexture = client.getTextureManager().registerDynamicTexture("gameclip-preview", texture);
-                previewWidth = imageWidth;
-                previewHeight = imageHeight;
-            } catch (IOException | RuntimeException failure) {
-                if (image != null) image.close();
-                message = "Could not decode preview frame";
-            }
+            durationMs = frame.durationMs;
+            trimInMs = 0L;
+            trimOutMs = durationMs;
+            playheadMs = 0L;
+            applyPreviewFrame(frame.jpeg);
+            message = "Ready · " + String.format(java.util.Locale.US, "%.1f", durationMs / 1000.0) + "s";
         }, error -> {
             if (requestId == previewRequestId) message = "Preview unavailable: " + error;
+        });
+    }
+
+    private void setTrimIn() {
+        if (durationMs <= 0 || selected < 0) {
+            message = "Select a clip first";
+            return;
+        }
+        trimInMs = Math.min(playheadMs, Math.max(0L, trimOutMs - 100L));
+        message = "Trim start: " + (trimInMs / 1000.0) + "s";
+    }
+
+    private void setTrimOut() {
+        if (durationMs <= 0 || selected < 0) {
+            message = "Select a clip first";
+            return;
+        }
+        trimOutMs = Math.max(playheadMs, Math.min(durationMs, trimInMs + 100L));
+        message = "Trim end: " + (trimOutMs / 1000.0) + "s";
+    }
+
+    private void exportTrim() {
+        if (busy || selected < 0 || durationMs <= 0 || trimOutMs <= trimInMs) {
+            message = "Choose a valid trim range first";
+            return;
+        }
+        playing = false;
+        frameLoading = false;
+        previewRequestId++;
+        if (playbackButton != null) playbackButton.setMessage(Text.literal("Play"));
+        busy = true;
+        message = "Exporting MP4 · keeping original audio...";
+        GameClipIpcClient.trimClip(client, clips.get(selected).fileName, trimInMs, trimOutMs, response -> {
+            busy = false;
+            if (response.startsWith("OK TRIMMED ")) {
+                String encoded = response.substring("OK TRIMMED ".length());
+                String outputName;
+                try {
+                    outputName = new String(java.util.Base64.getUrlDecoder().decode(encoded),
+                            java.nio.charset.StandardCharsets.UTF_8);
+                } catch (IllegalArgumentException invalid) {
+                    outputName = "new MP4";
+                }
+                message = "Export complete · " + outputName;
+                selected = 0;
+                refresh();
+            } else {
+                message = response.startsWith("ERR ") ? response.substring(4) : response;
+            }
         });
     }
 
@@ -254,6 +303,8 @@ public final class GameClipStudioScreen extends Screen {
                     frameLoading = false;
                     playheadMs = 0L;
                     durationMs = 0L;
+                    trimInMs = 0L;
+                    trimOutMs = 0L;
                     previewRequestId++;
                     if (playbackButton != null) playbackButton.setMessage(Text.literal("Play"));
                     loadPreview(index);
@@ -331,11 +382,18 @@ public final class GameClipStudioScreen extends Screen {
         int timelineY = previewBottom - 7;
         context.fill(timelineLeft, timelineY, timelineRight, timelineY + 2, 0xFF405368);
         if (durationMs > 0 && selected >= 0) {
-            int progressRight = timelineLeft + (int) (174.0 * Math.min(1.0, playheadMs / (double) durationMs));
-            context.fill(timelineLeft, timelineY, Math.max(timelineLeft + 1, progressRight), timelineY + 2, 0xFF42D7F5);
-            context.fill(Math.max(timelineLeft, progressRight - 1), timelineY - 2, Math.min(timelineRight, progressRight + 1), timelineY + 4, 0xFFB9F4FF);
+            int trimStartX = timelineLeft + (int) (174.0 * Math.min(1.0, trimInMs / (double) durationMs));
+            int trimEndX = timelineLeft + (int) (174.0 * Math.min(1.0, trimOutMs / (double) durationMs));
+            context.fill(trimStartX, timelineY - 2, Math.max(trimStartX + 1, trimEndX), timelineY + 4, 0xFF24647A);
+            int progressX = timelineLeft + (int) (174.0 * Math.min(1.0, playheadMs / (double) durationMs));
+            context.fill(Math.max(timelineLeft, progressX - 1), timelineY - 3, Math.min(timelineRight, progressX + 1), timelineY + 5, 0xFFB9F4FF);
+            context.drawTextWithShadow(textRenderer,
+                    Text.literal("IN " + String.format(java.util.Locale.US, "%.1f", trimInMs / 1000.0)
+                            + "s  OUT " + String.format(java.util.Locale.US, "%.1f", trimOutMs / 1000.0) + "s"),
+                    left + 204, previewTop + 89, 0xFF7D98AE);
+        } else {
+            context.drawTextWithShadow(textRenderer, Text.literal("Tap timeline to seek"), left + 204, previewTop + 89, 0xFF7D98AE);
         }
-        context.drawTextWithShadow(textRenderer, Text.literal("Tap timeline to seek"), left + 204, previewTop + 89, 0xFF7D98AE);
         context.drawTextWithShadow(textRenderer, Text.literal("MY CLIPS"), left + 14, previewBottom + 8, 0xFFB8D0E3);
         int listTop = previewBottom + 22;
         int rowHeight = 34;
