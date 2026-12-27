@@ -64,7 +64,7 @@ edit("alc/backends/opensl.cpp",
          * OpenSL ring storage is published/reused. The callback never calls JNI. */
         const auto tapStartNs = gameclipMonotonicNs();
         auto tapVector = [&](const auto &segment, uint64_t baseFrame) {
-            const auto *pcm = static_cast<const int16_t*>(segment.buf);
+            const auto *pcm = reinterpret_cast<const int16_t*>(segment.buf);
             const uint64_t totalFrames = static_cast<uint64_t>(segment.len) *
                 mDevice->mUpdateSize;
             for(uint64_t offset = 0; offset < totalFrames;) {
