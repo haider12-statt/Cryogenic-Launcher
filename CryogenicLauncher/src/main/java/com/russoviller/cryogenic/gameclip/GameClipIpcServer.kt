@@ -85,6 +85,7 @@ class GameClipIpcServer(context: Context) : AutoCloseable {
             val command = reader.readLine()?.trim()?.uppercase() ?: return
             try {
                 val response = when (command) {
+                    "DIAGNOSTICS" -> "OK " + recorder.diagnostics()
                     "STATUS" -> when {
                         recorder.isRecording -> "OK RECORDING"
                         recorder.isCapturing -> "OK CAPTURING"
@@ -115,8 +116,13 @@ class GameClipIpcServer(context: Context) : AutoCloseable {
                 }
                 writer.println(response)
             } catch (failure: Throwable) {
-                val message = failure.message?.replace('\n', ' ')?.replace('\r', ' ')
-                    ?.take(180) ?: failure.javaClass.simpleName
+                val message = generateSequence(failure as Throwable?) { it.cause }
+                    .map { cause -> cause.javaClass.simpleName + ":" + (cause.message ?: "no message") }
+                    .distinct()
+                    .joinToString(" <- ")
+                    .replace('\n', ' ')
+                    .replace('\r', ' ')
+                    .take(500)
                 writer.println("ERR $message")
                 Log.w(TAG, "GameClip command failed: $command", failure)
             }
