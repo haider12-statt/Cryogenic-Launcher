@@ -54,6 +54,8 @@ internal class GameClipAudioCapture(
             )
             if (minBuffer <= 0) throw IOException("Internal audio capture is unsupported")
             val playbackConfig = AudioPlaybackCaptureConfiguration.Builder(projection)
+                // The game is embedded in this app process; exclude audio from every other app.
+                .addMatchingUid(Process.myUid())
                 .addMatchingUsage(AudioAttributes.USAGE_GAME)
                 .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
                 .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
