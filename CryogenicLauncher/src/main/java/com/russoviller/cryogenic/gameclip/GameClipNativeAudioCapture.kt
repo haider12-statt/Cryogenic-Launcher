@@ -159,10 +159,15 @@ internal class GameClipNativeAudioCapture(
 
     fun diagnostics(): String {
         val values = runCatching { GameClipNativeAudioQueue.nativeDiagnostics() }.getOrNull()
-        return if (values == null || values.size < 3) "nativeAudio=unavailable"
-        else "nativeAudio=active,rate=$activeRate,channels=$activeChannels,written=${values[0]},read=${values[1]},dropped=${values[2]}"
+        return if (values == null || values.size < 4) "nativeAudio=unavailable"
+        else {
+            val state = if (values[0] == 0L) "waiting_for_openal_tap" else "receiving_pcm"
+            "backend=OpenSL,nativeAudio=" + state + ",rate=" + activeRate +
+                ",channels=" + activeChannels + ",written=" + values[0] +
+                ",read=" + values[1] + ",dropped=" + values[2] +
+                ",queueHighWater=" + values[3]
+        }
     }
-
     @Synchronized
     fun stop() {
         if (!running.getAndSet(false)) {
