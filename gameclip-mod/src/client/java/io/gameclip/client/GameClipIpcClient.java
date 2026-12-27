@@ -63,6 +63,21 @@ final class GameClipIpcClient {
         });
     }
 
+    static void loadThumbnail(MinecraftClient client, String fileName, Consumer<byte[]> onSuccess, Consumer<String> onError) {
+        String encoded = Base64.getUrlEncoder().withoutPadding().encodeToString(fileName.getBytes(StandardCharsets.UTF_8));
+        requestAsync(client, "THUMB " + encoded, response -> {
+            if (!response.startsWith("OK THUMB ")) {
+                onError.accept(response.startsWith("ERR ") ? response.substring(4) : response);
+                return;
+            }
+            try {
+                onSuccess.accept(Base64.getDecoder().decode(response.substring("OK THUMB ".length())));
+            } catch (IllegalArgumentException failure) {
+                onError.accept("Invalid thumbnail data");
+            }
+        });
+    }
+
     static void deleteClip(MinecraftClient client, String fileName, Consumer<String> callback) {
         String encoded = Base64.getUrlEncoder().withoutPadding().encodeToString(fileName.getBytes(StandardCharsets.UTF_8));
         requestAsync(client, "DELETE " + encoded, callback);
