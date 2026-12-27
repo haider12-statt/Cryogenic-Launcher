@@ -21,6 +21,7 @@ static volatile uint32_t g_dropped;
 static volatile uint32_t g_written;
 static volatile uint32_t g_read;
 static volatile uint32_t g_high_water;
+static volatile uint32_t g_enabled;
 
 static inline uint32_t load_acquire_u32(volatile uint32_t *value) {
     return __atomic_load_n(value, __ATOMIC_ACQUIRE);
@@ -29,9 +30,14 @@ static inline void store_release_u32(volatile uint32_t *value, uint32_t next) {
     __atomic_store_n(value, next, __ATOMIC_RELEASE);
 }
 
+void gameclip_audio_queue_set_enabled(int enabled) {
+    __atomic_store_n(&g_enabled, enabled ? 1u : 0u, __ATOMIC_RELEASE);
+}
+
 int gameclip_audio_queue_write(const int16_t *pcm, uint32_t frames,
                                uint32_t sample_rate, uint32_t channels,
                                uint64_t monotonic_ns) {
+    if (!__atomic_load_n(&g_enabled, __ATOMIC_RELAXED)) return 0;
     if (!pcm || frames == 0u || sample_rate == 0u ||
         (channels != 1u && channels != 2u)) {
         __atomic_add_fetch(&g_dropped, 1u, __ATOMIC_RELAXED);
@@ -111,4 +117,5 @@ void gameclip_audio_queue_reset(void) {
     __atomic_store_n(&g_written, 0u, __ATOMIC_RELAXED);
     __atomic_store_n(&g_read, 0u, __ATOMIC_RELAXED);
     __atomic_store_n(&g_high_water, 0u, __ATOMIC_RELAXED);
+    __atomic_store_n(&g_enabled, 0u, __ATOMIC_RELEASE);
 }
