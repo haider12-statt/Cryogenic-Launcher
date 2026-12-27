@@ -111,6 +111,8 @@ internal class GameClipAudioCapture(
         val pcm = ShortArray(PCM_FRAMES * CHANNEL_COUNT)
         val info = MediaCodec.BufferInfo()
         var framesSubmitted = 0L
+        // Native EGL stamps video frames with CLOCK_MONOTONIC; use the same clock domain.
+        val timelineBaseUs = System.nanoTime() / 1_000L
         try {
             while (running.get()) {
                 drainEncoder(codec, info, false)
@@ -134,7 +136,7 @@ internal class GameClipAudioCapture(
                     input.put(value.toByte())
                     input.put((value shr 8).toByte())
                 }
-                val ptsUs = framesSubmitted * 1_000_000L / SAMPLE_RATE
+                val ptsUs = timelineBaseUs + framesSubmitted * 1_000_000L / SAMPLE_RATE
                 codec.queueInputBuffer(inputIndex, 0, byteCount, ptsUs, 0)
                 framesSubmitted += read / CHANNEL_COUNT
                 drainEncoder(codec, info, false)
@@ -143,7 +145,7 @@ internal class GameClipAudioCapture(
             if (inputIndex >= 0) {
                 codec.queueInputBuffer(
                     inputIndex, 0, 0,
-                    framesSubmitted * 1_000_000L / SAMPLE_RATE,
+                    timelineBaseUs + framesSubmitted * 1_000_000L / SAMPLE_RATE,
                     MediaCodec.BUFFER_FLAG_END_OF_STREAM
                 )
             }
