@@ -65,6 +65,7 @@ class GameClipAudioService : Service() {
             session.start()
         } catch (failure: Throwable) {
             Log.e(TAG, "Could not start internal audio capture", failure)
+            GameClipAudioBridge.sink?.onAudioFailure(failure)
             stopSelf(startId)
         }
         return START_NOT_STICKY
