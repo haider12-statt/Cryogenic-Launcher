@@ -194,13 +194,17 @@ class GameClipRecorder(context: Context) : AutoCloseable, GameClipAudioBridge.Si
     @Synchronized
     @Throws(IOException::class)
     fun stopManualRecording() {
+        try {
+            audioMuxExecutor.submit {}.get(2, TimeUnit.SECONDS)
+        } catch (failure: Throwable) {
+            drainFailure = failure
+        }
         val output = synchronized(recordingLock) {
             val current = manualSession
             manualSession = null
             current
         } ?: return
         try {
-            audioMuxExecutor.submit {}.get(2, TimeUnit.SECONDS)
             output.finish()
         } catch (failure: Throwable) {
             output.abort()
@@ -594,6 +598,7 @@ class GameClipRecorder(context: Context) : AutoCloseable, GameClipAudioBridge.Si
 
     override fun close() {
         if (isCapturing) runCatching { stopCapture() }
+        audioMuxExecutor.shutdown()
     }
 
     private data class EncodedSample(
