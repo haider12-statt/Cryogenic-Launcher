@@ -21,7 +21,6 @@ internal class GameClipNativeAudioCapture(
     private val onFailure: (Throwable) -> Unit
 ) : AutoCloseable {
     private val running = java.util.concurrent.atomic.AtomicBoolean(false)
-    private val encoderLock = Any()
     @Volatile private var worker: Thread? = null
     @Volatile private var encoder: android.media.MediaCodec? = null
     @Volatile private var activeRate = 0
@@ -30,6 +29,12 @@ internal class GameClipNativeAudioCapture(
     @Synchronized
     fun start() {
         if (!running.compareAndSet(false, true)) return
+        if (worker?.isAlive == true) {
+            running.set(false)
+            onFailure(java.io.IOException("Previous native audio worker is still stopping"))
+            return
+        }
+        worker = null
         try {
             GameClipNativeAudioQueue.nativeSetEnabled(true)
             worker = Thread(::captureLoop, "GameClip-NativeAudio").apply {
@@ -177,26 +182,27 @@ internal class GameClipNativeAudioCapture(
     }
     @Synchronized
     fun stop() {
-        if (!running.getAndSet(false)) {
-            runCatching { GameClipNativeAudioQueue.nativeSetEnabled(false) }
-            releaseEncoder()
-            return
-        }
+        running.set(false)
         runCatching { GameClipNativeAudioQueue.nativeSetEnabled(false) }
-        worker?.interrupt()
-        runCatching { worker?.join(2_000L) }
+        val activeWorker = worker
+        activeWorker?.interrupt()
+        if (activeWorker != null && activeWorker !== Thread.currentThread()) {
+            runCatching { activeWorker.join(5_000L) }
+            if (activeWorker.isAlive) {
+                // The worker owns MediaCodec. Never release it concurrently from this thread.
+                onFailure(java.io.IOException("Native audio worker did not stop within 5 seconds"))
+                return
+            }
+        }
         worker = null
-        releaseEncoder()
+        // captureLoop() releases MediaCodec in its finally block.
     }
 
     private fun releaseEncoder() {
-        val codec = synchronized(encoderLock) {
-            val current = encoder
-            encoder = null
-            activeRate = 0
-            activeChannels = 0
-            current
-        }
+        val codec = encoder
+        encoder = null
+        activeRate = 0
+        activeChannels = 0
         if (codec != null) {
             runCatching { codec.stop() }
             runCatching { codec.release() }
