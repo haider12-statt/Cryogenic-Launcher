@@ -23,8 +23,15 @@ git -C "$WORK" fetch --depth 1 origin "$PIN"
 git -C "$WORK" checkout --detach "$PIN"
 python3 "$ROOT/scripts/patch_openal_soft_gameclip.py" "$WORK"
 
+# Verify the shared queue before rebuilding the third-party audio library.
+bash "$ROOT/scripts/test_gameclip_audio_queue.sh"
+
 OUT="$ROOT/build/openal-soft-gameclip"
 mkdir -p "$OUT"
+mkdir -p "$ROOT/build/openal-soft-backup"
+if [[ ! -f "$ROOT/build/openal-soft-backup/openal-soft-release.original.aar" ]]; then
+  cp "$AAR" "$ROOT/build/openal-soft-backup/openal-soft-release.original.aar"
+fi
 for ABI in arm64-v8a armeabi-v7a; do
   BUILD="$OUT/$ABI"
   cmake -S "$WORK" -B "$BUILD" \
