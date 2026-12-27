@@ -39,6 +39,7 @@ int gameclip_audio_queue_read(int16_t *destination, size_t destination_bytes,
 uint64_t gameclip_audio_queue_dropped_packets(void);
 uint64_t gameclip_audio_queue_written_packets(void);
 uint64_t gameclip_audio_queue_read_packets(void);
+uint64_t gameclip_audio_queue_high_water_packets(void);
 void gameclip_audio_queue_reset(void);
 
 #endif
