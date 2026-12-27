@@ -48,6 +48,13 @@ for ABI in arm64-v8a armeabi-v7a; do
   cmake --build "$BUILD" --target OpenAL --parallel
   LIB="$(find -L "$BUILD" -name 'libopenal.so' -print -quit)"
   [[ -n "$LIB" ]] || { echo "libopenal.so missing for $ABI" >&2; exit 3; }
+  NM="$(find "$NDK/toolchains/llvm/prebuilt" -type f -name llvm-nm -print -quit)"
+  if [[ -z "$NM" ]]; then NM="$(command -v llvm-nm || command -v nm || true)"; fi
+  [[ -n "$NM" ]] || { echo "llvm-nm/nm is required to verify the patched export" >&2; exit 4; }
+  if ! "$NM" -D --defined-only "$LIB" | grep -q 'alcGameClipSetPcmTap'; then
+    echo "Patched OpenAL export alcGameClipSetPcmTap is missing for $ABI" >&2
+    exit 5
+  fi
   mkdir -p "$OUT/$ABI"
   cp "$LIB" "$OUT/$ABI/libopenal.so"
 done
