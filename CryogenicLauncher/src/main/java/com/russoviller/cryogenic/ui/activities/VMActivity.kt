@@ -399,7 +399,9 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
     private val gameClipAudioPermissionLauncher =
         registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { result ->
             val data = result.data
-            if (result.resultCode == android.app.Activity.RESULT_OK && data != null) {
+            if (result.resultCode == android.app.Activity.RESULT_OK && data != null &&
+                gameClipIpcServer != null && !isFinishing && !isDestroyed
+            ) {
                 val serviceIntent = Intent(this, com.russoviller.cryogenic.gameclip.GameClipAudioService::class.java).apply {
                     putExtra(com.russoviller.cryogenic.gameclip.GameClipAudioService.EXTRA_RESULT_CODE, result.resultCode)
                     putExtra(com.russoviller.cryogenic.gameclip.GameClipAudioService.EXTRA_RESULT_DATA, data)
