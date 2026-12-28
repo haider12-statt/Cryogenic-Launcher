@@ -2,11 +2,11 @@ name: GameClip Native Verification
 
 on:
   push:
-    branches: [gameclip-r2.1.1-port]
+    branches: [gameclip-r2.1.1-updated]
     paths-ignore:
       - 'CryogenicLauncher/libs/openal-soft-release.aar'
   pull_request:
-    branches: [gameclip-r2.1.1-port]
+    branches: [gameclip-r2.1.1-updated]
   workflow_dispatch:
 
 permissions:
