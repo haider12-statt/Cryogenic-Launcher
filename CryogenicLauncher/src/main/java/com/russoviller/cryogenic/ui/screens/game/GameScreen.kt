@@ -77,6 +77,10 @@ import com.russoviller.cryogenic.bridge.CURSOR_DISABLED
 import com.russoviller.cryogenic.bridge.ZLBridgeStates
 import com.russoviller.cryogenic.bridge.ZLNativeInvoker
 import com.russoviller.cryogenic.game.input.LWJGLCharSender
+import com.russoviller.cryogenic.game.control.zl.ZlControlLayout
+import com.russoviller.cryogenic.game.control.zl.ZlControlRuntime
+import com.russoviller.cryogenic.game.control.zl.ZlControlStore
+import com.russoviller.cryogenic.path.PathManager
 import com.russoviller.cryogenic.game.keycodes.mapToKeycode
 import com.russoviller.cryogenic.game.launch.handler.GameHandler
 import com.russoviller.cryogenic.game.sdl.SdlBridge
@@ -120,7 +124,9 @@ import com.russoviller.cryogenic.ui.screens.game.elements.ReplacementControlOper
 import com.russoviller.cryogenic.ui.screens.game.elements.ReplacementControlState
 import com.russoviller.cryogenic.ui.screens.game.elements.SendKeycodeOperation
 import com.russoviller.cryogenic.ui.screens.game.elements.SendKeycodeState
+import com.russoviller.cryogenic.ui.screens.game.elements.ZlControlOverlay
 import com.russoviller.cryogenic.ui.screens.main.control_editor.ControlEditor
+import com.russoviller.cryogenic.ui.screens.main.control_editor.ZlControlEditor
 import com.russoviller.cryogenic.utils.currentGameDisplayLayout
 import com.russoviller.cryogenic.utils.logging.Logger
 import com.russoviller.cryogenic.viewmodel.EditorViewModel
@@ -760,6 +766,24 @@ fun GameScreen(
         cursorMode == CURSOR_DISABLED
     }
 
+    val zlControlRuntime = remember(viewModel) {
+        ZlControlRuntime { event, pressed -> viewModel.onKeyEvent(event, pressed) }
+    }
+    var zlControlLayout by remember(viewModel) { mutableStateOf(ZlControlLayout.survival()) }
+    LaunchedEffect(viewModel.hudScheme) {
+        if (viewModel.hudScheme == HudScheme.CRYOGENIC) {
+            val profile = File(PathManager.DIR_CONTROL_LAYOUTS, "zl1-controls/primary.json")
+            val loaded = withContext(Dispatchers.IO) { ZlControlStore.loadOrCreate(profile) }
+            zlControlLayout = loaded
+            zlControlRuntime.setLayout(loaded)
+        } else {
+            zlControlRuntime.releaseAll()
+        }
+    }
+    DisposableEffect(zlControlRuntime) {
+        onDispose { zlControlRuntime.releaseAll() }
+    }
+
     //CryoMod pediu para abrir o menu Cryo-Mode (API 4: openMenu)
     LaunchedEffect(com.russoviller.cryogenic.cmod.CmodMenuOverride.openRequest) {
         if (com.russoviller.cryogenic.cmod.CmodMenuOverride.openRequest != null && !viewModel.isEditingAny) {
@@ -908,19 +932,13 @@ fun GameScreen(
             }
 
             if (viewModel.hudScheme == HudScheme.CRYOGENIC) {
-                //控制布局层
-                ControlBoxLayout(
+                ZlControlOverlay(
                     modifier = Modifier.fillMaxSize(),
-                    observedLayout = viewModel.observableLayout,
-                    eventHandler = viewModel.eventHandler,
-                    checkOccupiedPointers = { viewModel.occupiedPointers.contains(it) },
-                    opacity = { (AllSettings.controlsOpacity.state.toFloat() / 100f).coerceIn(0f, 1f) },
-                    markPointerAsMoveOnly = { viewModel.moveOnlyPointers.add(it) },
-                    onOccupiedPointer = { viewModel.occupiedPointers.add(it) },
-                    onReleasePointer = { viewModel.occupiedPointers.remove(it) },
-                    isCursorGrabbing = isGrabbing,
-                    hideLayerWhen = viewModel.controlLayerHideState,
-                    isDark = isLauncherInDarkTheme()
+                    layout = zlControlLayout,
+                    runtime = zlControlRuntime,
+                    opacity = (AllSettings.controlsOpacity.state.toFloat() / 100f).coerceIn(0f, 1f),
+                    enabled = viewModel.controlLayerHideState == HideLayerWhen.None &&
+                        viewModel.gameMenuState != MenuState.SHOW && !viewModel.isEditingAny
                 ) {
                     mouseLayer()
                 }
@@ -1016,15 +1034,16 @@ fun GameScreen(
             },
             onEditLayout = {
                 viewModel.gameMenuState = MenuState.HIDE
-                viewModel.startHudEditor(
-                    //se o HUD não abrir no editor novo, usa o clássico
-                    onFail = { viewModel.startControlEditor(editorVM = editorViewModel) }
-                )
+                if (viewModel.hudScheme == HudScheme.CRYOGENIC) {
+                    viewModel.startControlEditor(editorViewModel)
+                } else {
+                    viewModel.startHudEditor()
+                }
             },
             onShowToast = { text, duration ->
                 eventViewModel.sendToast(text, duration)
             },
-            controlLayout = viewModel.observableLayout.takeIf { viewModel.hudScheme == HudScheme.CRYOGENIC },
+            controlLayout = null,
             version = version,
             enableTerracotta = AllSettings.enableTerracotta.state,
             onOpenTerracottaMenu = {
@@ -1062,22 +1081,39 @@ fun GameScreen(
                 )
             }
         } else if (viewModel.isEditingLayout) {
-            viewModel.currentControlFile?.let {
-                ControlEditor(
-                    viewModel = editorViewModel,
-                    targetFile = it,
-                    exit = {
-                        viewModel.exitControlEditor()
+            if (viewModel.hudScheme == HudScheme.CRYOGENIC) {
+                ZlControlEditor(
+                    layout = zlControlLayout,
+                    onLayoutChange = { zlControlLayout = it },
+                    screenWidthPx = screenSize.width,
+                    screenHeightPx = screenSize.height,
+                    onSave = {
+                        val profile = File(PathManager.DIR_CONTROL_LAYOUTS, "zl1-controls/primary.json")
+                        runCatching {
+                            ZlControlStore.save(profile, zlControlLayout)
+                            zlControlRuntime.setLayout(zlControlLayout)
+                        }.onFailure { error ->
+                            Logger.warning(TAG, "Failed to save ZL controls", error)
+                        }.onSuccess {
+                            viewModel.exitControlEditor()
+                        }
                     },
-                    menuExit = {
-                        editorViewModel.showExitEditorDialog(
-                            context = context,
-                            onExit = {
-                                viewModel.exitControlEditor()
-                            }
-                        )
-                    }
+                    onExit = { viewModel.exitControlEditor() }
                 )
+            } else {
+                viewModel.currentControlFile?.let {
+                    ControlEditor(
+                        viewModel = editorViewModel,
+                        targetFile = it,
+                        exit = { viewModel.exitControlEditor() },
+                        menuExit = {
+                            editorViewModel.showExitEditorDialog(
+                                context = context,
+                                onExit = { viewModel.exitControlEditor() }
+                            )
+                        }
+                    )
+                }
             }
         } else {
             if (AllSettings.showMenuBall.state) {
@@ -1126,13 +1162,14 @@ fun GameScreen(
                         if (viewModel.isEditingHud) {
                             viewModel.hudBackSignal++
                         } else if (viewModel.isEditingLayout) {
-                            //处于控制布局编辑模式
-                            editorViewModel.onBackPressed(
-                                context = context,
-                                onExit = {
-                                    viewModel.exitControlEditor()
-                                }
-                            )
+                            if (viewModel.hudScheme == HudScheme.CRYOGENIC) {
+                                viewModel.exitControlEditor()
+                            } else {
+                                editorViewModel.onBackPressed(
+                                    context = context,
+                                    onExit = { viewModel.exitControlEditor() }
+                                )
+                            }
                         } else if (!AllSettings.showMenuBall.getValue()) {
                             viewModel.switchMenu()
                         } else {
@@ -1147,6 +1184,7 @@ fun GameScreen(
                         }
                     }
                     is EventViewModel.Event.Game.OnResume -> {
+                        zlControlRuntime.releaseAll()
                         viewModel.clearState()
                     }
                     else -> { /*忽略*/ }
