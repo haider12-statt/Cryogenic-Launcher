@@ -1,5 +1,5 @@
 name: GameClip Krypton Debug APK
-# Build trigger refreshed for Android-safe Movies/Clips export and Studio removal.
+# Build trigger refreshed for Android-safe Movies/Clips export, Studio removal and legacy migration.
 
 on:
   workflow_dispatch:
