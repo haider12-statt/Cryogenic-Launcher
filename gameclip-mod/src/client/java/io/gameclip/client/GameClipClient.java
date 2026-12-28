@@ -12,7 +12,6 @@ public final class GameClipClient implements ClientModInitializer {
     private static KeyBinding toggleRecordingKey;
     private static KeyBinding saveReplayKey;
     private static KeyBinding diagnosticsKey;
-    private static KeyBinding openStudioKey;
 
     @Override
     public void onInitializeClient() {
@@ -28,9 +27,6 @@ public final class GameClipClient implements ClientModInitializer {
         diagnosticsKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 "key.gameclip.diagnostics", InputUtil.Type.KEYSYM,
                 GLFW.GLFW_KEY_F9, KeyBinding.Category.MISC));
-        openStudioKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-                "key.gameclip.open_studio", InputUtil.Type.KEYSYM,
-                GLFW.GLFW_KEY_F10, KeyBinding.Category.MISC));
 
         GameClipHud.register();
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
@@ -42,9 +38,6 @@ public final class GameClipClient implements ClientModInitializer {
             while (toggleRecordingKey.wasPressed()) GameClipIpcClient.sendAsync(client, "TOGGLE");
             while (saveReplayKey.wasPressed()) GameClipIpcClient.sendAsync(client, "SAVE_LAST_CONFIGURED");
             while (diagnosticsKey.wasPressed()) GameClipIpcClient.sendAsync(client, "DIAGNOSTICS");
-            while (openStudioKey.wasPressed()) {
-                if (client.player != null) client.setScreen(new GameClipStudioScreen());
-            }
         });
     }
 
