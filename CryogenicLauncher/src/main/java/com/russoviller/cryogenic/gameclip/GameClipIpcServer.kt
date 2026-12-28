@@ -82,6 +82,13 @@ class GameClipIpcServer(context: Context) : AutoCloseable {
             if (audioCapture.isRunning) recorder.onAudioCaptureStarted()
         }
         running.set(true)
+        Thread({
+            runCatching { GameClipLibrary(appContext).migrateLegacyClips() }
+                .onFailure { Log.w(TAG, "Could not migrate existing GameClip videos to Movies/Clips", it) }
+        }, "GameClip-LibraryMigration").apply {
+            isDaemon = true
+            start()
+        }
         acceptThread = Thread({
             while (running.get()) {
                 try {
