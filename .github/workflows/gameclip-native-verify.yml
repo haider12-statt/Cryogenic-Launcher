@@ -2,11 +2,11 @@ name: GameClip Native Verification
 
 on:
   push:
-    branches: [gameclip-studio-simple]
+    branches: [gameclip-r2.1.1-port]
     paths-ignore:
       - 'CryogenicLauncher/libs/openal-soft-release.aar'
   pull_request:
-    branches: [gameclip-studio-simple]
+    branches: [gameclip-r2.1.1-port]
   workflow_dispatch:
 
 permissions:
@@ -31,7 +31,7 @@ jobs:
           echo "ANDROID_SDK_ROOT=/usr/local/lib/android/sdk" >> "$GITHUB_ENV"
           echo "/usr/local/lib/android/sdk/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
           yes | /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager --licenses
-          /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager "platforms;android-37.0" "build-tools;36.0.0" "ndk;25.2.9519653"
+          /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager "platforms;android-37.2" "build-tools;37.0.0" "ndk;25.2.9519653"
           echo "ANDROID_NDK_HOME=/usr/local/lib/android/sdk/ndk/25.2.9519653" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_ROOT=/usr/local/lib/android/sdk/ndk/25.2.9519653" >> "$GITHUB_ENV"
 
@@ -54,8 +54,9 @@ jobs:
 
       - name: Compile launcher Kotlin and native EGL bridge
         run: |
-          # Compile against API 37.0; do not mutate project build files in CI.
+          # Compile against the upstream r2.1.1 Android toolchain.
           ./gradlew --no-daemon \
+            :CryogenicLauncher:testDebugUnitTest \
             :CryogenicLauncher:compileDebugKotlin \
             :CryogenicLauncher:externalNativeBuildDebug \
             -Pdefault_store_password=ci-placeholder \
@@ -64,8 +65,8 @@ jobs:
             -Plauncher_name=Cryogenic \
             -Plauncher_short_name=Cryo \
             -Purl_home=https://github.com/haider12-statt/Cryogenic-Launcher \
-            -Plauncher_version_code=108501 \
-            -Plauncher_version_name=r1.8.5 \
+            -Plauncher_version_code=201101 \
+            -Plauncher_version_name=r2.1.1 \
             -Darch=arm64
 
       - name: Commit reproducible patched OpenAL AAR

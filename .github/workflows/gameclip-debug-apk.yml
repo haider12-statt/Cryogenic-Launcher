@@ -4,7 +4,7 @@ name: GameClip Krypton Debug APK
 on:
   workflow_dispatch:
   push:
-    branches: [gameclip-studio-simple]
+    branches: [gameclip-r2.1.1-port]
 
 permissions:
   contents: read
@@ -33,7 +33,7 @@ jobs:
           echo "ANDROID_SDK_ROOT=/usr/local/lib/android/sdk" >> "$GITHUB_ENV"
           echo "/usr/local/lib/android/sdk/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
           yes | /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager --licenses
-          /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager "platforms;android-37.0" "build-tools;36.0.0" "ndk;25.2.9519653"
+          /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager "platforms;android-37.2" "build-tools;37.0.0" "ndk;25.2.9519653"
           echo "ANDROID_NDK_HOME=/usr/local/lib/android/sdk/ndk/25.2.9519653" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_ROOT=/usr/local/lib/android/sdk/ndk/25.2.9519653" >> "$GITHUB_ENV"
 
@@ -73,8 +73,8 @@ jobs:
             -Plauncher_name=Cryogenic \
             -Plauncher_short_name=Cryo \
             -Purl_home=https://github.com/haider12-statt/Cryogenic-Launcher \
-            -Plauncher_version_code=108501 \
-            -Plauncher_version_name=r1.8.5
+            -Plauncher_version_code=201101 \
+            -Plauncher_version_name=r2.1.1
 
       - name: Verify package, version and signature
         shell: bash
@@ -82,10 +82,10 @@ jobs:
           set -euo pipefail
           APK="$(find CryogenicLauncher/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)"
           test -n "$APK"
-          AAPT="$ANDROID_HOME/build-tools/36.0.0/aapt"
+          AAPT="$ANDROID_HOME/build-tools/37.0.0/aapt"
           APKSIGNER="$ANDROID_HOME/build-tools/36.0.0/apksigner"
           BADGING="$("$AAPT" dump badging "$APK")"
-          echo "$BADGING" | grep -F "package: name='com.russoviller.cryogenic.debug' versionCode='108501' versionName='r1.8.5-debug'"
+          echo "$BADGING" | grep -F "package: name='com.russoviller.cryogenic.debug' versionCode='201101' versionName='r2.1.1-debug'"
           "$APKSIGNER" verify --verbose --print-certs "$APK" | tee signing.txt
           grep -Eqi 'Signer #1 certificate SHA-256 digest:.*(ed753b17|ED:75:3B:17)' signing.txt
           mkdir -p verified
