@@ -19,6 +19,7 @@
 package com.russoviller.cryogenic.ui.activities
 
 import android.annotation.SuppressLint
+import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
@@ -497,25 +498,12 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
         ZLNativeInvoker.staticLauncher = vmViewModel.session.launcher
 
         if (bundle.getBoolean(INTENT_RUN_GAME)) {
-            val gameDirectory = bundle.getParcelableSafely(
+            val launchVersion = bundle.getParcelableSafely(
                 INTENT_GAME_CONFIG, LaunchConfig::class.java
-            )?.version?.let { runCatching { it.getGameDir() }.getOrNull() }
-            if (gameDirectory != null) {
-                runCatching {
-                    com.russoviller.cryogenic.gameclip.GameClipModInstaller.install(this, gameDirectory)
-                }.onFailure {
-                    android.util.Log.w("GameClip", "Could not install bundled Fabric mod", it)
-                }
-                val server = com.russoviller.cryogenic.gameclip.GameClipIpcServer(this)
-                runCatching { server.start(gameDirectory) }
-                    .onSuccess {
-                        gameClipIpcServer = server
-                        android.util.Log.i("GameClip", "Native OpenAL audio capture initialized without MediaProjection consent")
-                    }
-                    .onFailure {
-                        android.util.Log.w("GameClip", "Could not start mod control IPC", it)
-                        runCatching { server.close() }
-                    }
+            )?.version
+            val gameDirectory = launchVersion?.let { runCatching { it.getGameDir() }.getOrNull() }
+            if (launchVersion != null && gameDirectory != null) {
+                prepareGameClipForVersion(launchVersion, gameDirectory)
             }
         }
 
@@ -968,6 +956,85 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
     /** 游戏渲染用的 native Surface，保留引用供系统降档后重新发起刷新率请求 */
     private var gameClipIpcServer: com.russoviller.cryogenic.gameclip.GameClipIpcServer? = null
 
+    /** Pause game-surface startup until the player answers the GameClip install prompt. */
+    private var gameClipPromptPending = false
+    private var pendingGameSurfaceSize: Pair<Int, Int>? = null
+
+    private fun prepareGameClipForVersion(
+        version: Version,
+        gameDirectory: File
+    ) {
+        val info = version.getVersionInfo() ?: return
+        val isFabric = info.hasLoader(com.russoviller.cryogenic.game.addons.modloader.ModLoader.FABRIC)
+        if (!isFabric) return
+
+        val minecraftVersion = info.minecraftVersion
+        if (!com.russoviller.cryogenic.gameclip.GameClipModInstaller.isSupportedMinecraftVersion(minecraftVersion)) {
+            android.widget.Toast.makeText(
+                this,
+                getString(R.string.cryo_gameclip_unsupported_version),
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+
+        if (com.russoviller.cryogenic.gameclip.GameClipModInstaller.isInstalled(gameDirectory)) {
+            startGameClipServer(gameDirectory)
+            return
+        }
+
+        gameClipPromptPending = true
+        AlertDialog.Builder(this)
+            .setTitle(R.string.cryo_gameclip_install_title)
+            .setMessage(getString(R.string.cryo_gameclip_install_message, minecraftVersion))
+            .setPositiveButton(R.string.cryo_gameclip_install) { _, _ ->
+                runCatching {
+                    com.russoviller.cryogenic.gameclip.GameClipModInstaller.install(this, gameDirectory)
+                }.onSuccess {
+                    startGameClipServer(gameDirectory)
+                    android.widget.Toast.makeText(
+                        this, R.string.cryo_gameclip_install_success, Toast.LENGTH_SHORT
+                    ).show()
+                }.onFailure { failure ->
+                    android.util.Log.e("GameClip", "Could not install GameClip mod", failure)
+                    android.widget.Toast.makeText(
+                        this, R.string.cryo_gameclip_install_failed, Toast.LENGTH_LONG
+                    ).show()
+                }
+                finishGameClipPrompt()
+            }
+            .setNegativeButton(R.string.cryo_gameclip_later) { _, _ ->
+                finishGameClipPrompt()
+            }
+            .setOnCancelListener {
+                finishGameClipPrompt()
+            }
+            .show()
+    }
+
+    private fun startGameClipServer(gameDirectory: File) {
+        val server = com.russoviller.cryogenic.gameclip.GameClipIpcServer(this)
+        runCatching { server.start(gameDirectory) }
+            .onSuccess {
+                gameClipIpcServer = server
+                android.util.Log.i(
+                    "GameClip",
+                    "Native OpenAL audio capture initialized without MediaProjection consent"
+                )
+            }
+            .onFailure {
+                android.util.Log.w("GameClip", "Could not start mod control IPC", it)
+                runCatching { server.close() }
+            }
+    }
+
+    private fun finishGameClipPrompt() {
+        gameClipPromptPending = false
+        val size = pendingGameSurfaceSize
+        pendingGameSurfaceSize = null
+        if (size != null) onGameSurfaceSizeChanged(size.first, size.second)
+    }
+
     private var gameSurface: Surface? = null
 
     /** 已请求的目标刷新率，0 表示未请求；DisplayListener 据此判断系统是否中途降档 */
@@ -1187,6 +1254,10 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
     }
 
     private fun onGameSurfaceSizeChanged(width: Int, height: Int) {
+        if (gameClipPromptPending) {
+            pendingGameSurfaceSize = width to height
+            return
+        }
         if (withHandler { mIsSurfaceDestroyed }) return
         requestRefreshWindowSize(screenSize = referenceScreenSize(fallback = IntSize(width, height)))
     }
