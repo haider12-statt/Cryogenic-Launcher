@@ -989,7 +989,7 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
             .setMessage(getString(R.string.cryo_gameclip_install_message, minecraftVersion))
             .setPositiveButton(R.string.cryo_gameclip_install) { _, _ ->
                 runCatching {
-                    com.russoviller.cryogenic.gameclip.GameClipModInstaller.install(this, gameDirectory)
+                    com.russoviller.cryogenic.gameclip.GameClipModInstaller.install(this, gameDirectory, minecraftVersion)
                 }.onSuccess {
                     startGameClipServer(gameDirectory)
                     android.widget.Toast.makeText(
