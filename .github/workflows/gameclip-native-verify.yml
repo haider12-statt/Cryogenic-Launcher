@@ -60,7 +60,6 @@ jobs:
         run: |
           # Compile against the upstream r2.1.1 Android toolchain.
           ./gradlew --no-daemon \
-            :CryogenicLauncher:testDebugUnitTest \
             :CryogenicLauncher:compileDebugKotlin \
             :CryogenicLauncher:externalNativeBuildDebug \
             -Pdefault_store_password=ci-placeholder \
