@@ -36,9 +36,9 @@ object GameClipModInstaller {
     }
 
     @Throws(IOException::class)
-    fun install(context: Context, gameDirectory: File): File {
-        if (!isSupportedMinecraftVersion(SUPPORTED_MINECRAFT_VERSION)) {
-            throw IOException("No compatible GameClip build is available for this Minecraft version")
+    fun install(context: Context, gameDirectory: File, minecraftVersion: String): File {
+        if (!isSupportedMinecraftVersion(minecraftVersion)) {
+            throw IOException("No compatible GameClip build is available for Minecraft $minecraftVersion")
         }
         val modsDirectory = File(gameDirectory, "mods")
         if (!modsDirectory.exists() && !modsDirectory.mkdirs()) {
