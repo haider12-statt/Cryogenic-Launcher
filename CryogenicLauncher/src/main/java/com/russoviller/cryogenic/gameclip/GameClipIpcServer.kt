@@ -208,7 +208,13 @@ class GameClipIpcServer(context: Context) : AutoCloseable {
                         val library = GameClipLibrary(appContext)
                         val clip = library.clips().firstOrNull { it.name == fileName }
                             ?: throw IllegalArgumentException("Clip not found")
-                        val trimmed = trimClip(clip.file, startMs * 1_000L, endMs * 1_000L, keepAudio, library.directory())
+                        val trimmedStaged = trimClip(clip.file, startMs * 1_000L, endMs * 1_000L, keepAudio, library.directory())
+                        val trimmed = try {
+                            library.publish(trimmedStaged)
+                        } catch (failure: Throwable) {
+                            trimmedStaged.delete()
+                            throw failure
+                        }
                         val resultName = Base64.getUrlEncoder().withoutPadding()
                             .encodeToString(trimmed.name.toByteArray(Charsets.UTF_8))
                         "OK TRIMMED $resultName"
