@@ -555,14 +555,19 @@ class GameClipRecorder(context: Context) : AutoCloseable, GameClipAudioBridge.Si
                 pendingFile.delete()
                 throw failure
             }
-            val finalFile = File(pendingFile.parentFile, pendingFile.name.removeSuffix(".part") + ".mp4")
-            if (!pendingFile.isFile || pendingFile.length() == 0L || finalFile.exists() ||
-                !pendingFile.renameTo(finalFile)
+            val stagedFile = File(pendingFile.parentFile, pendingFile.name.removeSuffix(".part") + ".mp4")
+            if (!pendingFile.isFile || pendingFile.length() == 0L || stagedFile.exists() ||
+                !pendingFile.renameTo(stagedFile)
             ) {
                 pendingFile.delete()
-                throw IOException("Could not add MP4 to the GameClip library")
+                throw IOException("Could not finalize GameClip MP4")
             }
-            return finalFile.name
+            return try {
+                GameClipLibrary(appContext).publish(stagedFile).name
+            } catch (failure: Throwable) {
+                stagedFile.delete()
+                throw if (failure is IOException) failure else IOException("Could not save MP4 to public Clips folder", failure)
+            }
         }
 
         @Synchronized
