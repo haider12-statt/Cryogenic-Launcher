@@ -965,10 +965,10 @@ fun ZlControlEditor(
                                 selectedKeys = emptyList(),
                                 onKeyAdd = { key ->
                                     draftEvents = draftEvents + ZlEvent(key = key)
+                                    showEventKeyboard = false
                                 },
                                 onKeyRemove = {},
-                                onDismissRequest = { showEventKeyboard = false },
-                                dismissOnSelection = true
+                                onDismissRequest = { showEventKeyboard = false }
                             )
                         }
 
