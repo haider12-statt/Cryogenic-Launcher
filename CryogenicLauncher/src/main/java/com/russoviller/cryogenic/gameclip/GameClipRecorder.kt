@@ -559,7 +559,7 @@ class GameClipRecorder(context: Context) : AutoCloseable, GameClipAudioBridge.Si
             return try {
                 GameClipLibrary(appContext).publish(stagedFile).name
             } catch (failure: Throwable) {
-                stagedFile.delete()
+                // Keep the finalized staging MP4 intact so a failed public export can be retried.
                 throw if (failure is IOException) failure else IOException("Could not save MP4 to public Clips folder", failure)
             }
         }
