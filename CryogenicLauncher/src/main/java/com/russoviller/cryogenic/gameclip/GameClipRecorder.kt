@@ -384,13 +384,7 @@ class GameClipRecorder(context: Context) : AutoCloseable, GameClipAudioBridge.Si
         }
     }
 
-    private fun clipsDirectory(): File {
-        val movies = appContext.getExternalFilesDir(Environment.DIRECTORY_MOVIES)
-            ?: File(appContext.filesDir, "movies")
-        return File(movies, "GameClip").apply {
-            if (!exists() && !mkdirs()) throw IOException("Could not create GameClip library")
-        }
-    }
+    private fun clipsDirectory(): File = GameClipLibrary(appContext).directory()
 
     private data class ReplaySnapshot(
         val videoFormat: MediaFormat,
