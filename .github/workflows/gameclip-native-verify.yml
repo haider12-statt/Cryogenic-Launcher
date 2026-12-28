@@ -2,7 +2,7 @@ name: GameClip Native Verification
 
 on:
   push:
-    branches: [gameclip-r2.1.1-port]
+    branches: [gameclip-r2.1.1-port, main]
     paths-ignore:
       - 'CryogenicLauncher/libs/openal-soft-release.aar'
   pull_request:
@@ -11,6 +11,10 @@ on:
 
 permissions:
   contents: write
+
+concurrency:
+  group: gameclip-native-verify-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   compile:
@@ -76,7 +80,7 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           if ! git diff --quiet -- CryogenicLauncher/libs/openal-soft-release.aar; then
             git add CryogenicLauncher/libs/openal-soft-release.aar
-            git commit -m 'Build patched GameClip OpenAL AAR [skip ci]'
+            git commit -m 'Build patched GameClip OpenAL AAR'
             git push origin "HEAD:${GITHUB_REF_NAME}"
           fi
 

@@ -4,7 +4,7 @@ name: GameClip Krypton Debug APK
 on:
   workflow_dispatch:
   push:
-    branches: [gameclip-r2.1.1-port]
+    branches: [gameclip-r2.1.1-port, main]
 
 permissions:
   contents: read
@@ -52,7 +52,7 @@ jobs:
         run: |
           ./gradlew --no-daemon -p gameclip-mod build
           mkdir -p CryogenicLauncher/src/main/assets/gameclip
-          MOD_JAR="$(find gameclip-mod/build/libs -maxdepth 1 -name 'gameclip-*.jar' ! -name '*sources*' -print -quit)"
+          MOD_JAR="$(find gameclip-mod/build/libs -maxdepth 1 -name 'gameclip-*.jar' ! -name '*sources*' ! -name '*-dev.jar' -print -quit)"
           test -n "$MOD_JAR"
           cp "$MOD_JAR" CryogenicLauncher/src/main/assets/gameclip/gameclip-mod.jar
           test -s CryogenicLauncher/src/main/assets/gameclip/gameclip-mod.jar

@@ -71,7 +71,10 @@ class GameClipIpcServer(context: Context) : AutoCloseable {
             Log.w(TAG, "GameClip video capture backend could not start", it)
             false
         }
-        if (videoReady) {
+        val audioCaptureEnabled = appContext
+            .getSharedPreferences("gameclip_settings", Context.MODE_PRIVATE)
+            .getBoolean("audio_capture_enabled", true)
+        if (videoReady && audioCaptureEnabled) {
             val audioCapture = GameClipNativeAudioCapture(
                 onFormat = recorder::onAudioFormat,
                 onSample = recorder::onAudioSample,
@@ -80,6 +83,8 @@ class GameClipIpcServer(context: Context) : AutoCloseable {
             audioCapture.start()
             nativeAudioCapture = audioCapture
             if (audioCapture.isRunning) recorder.onAudioCaptureStarted()
+        } else if (videoReady) {
+            Log.i(TAG, "GameClip internal audio capture disabled in settings")
         }
         running.set(true)
         Thread({

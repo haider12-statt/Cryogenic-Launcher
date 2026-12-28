@@ -3,7 +3,10 @@ package com.russoviller.cryogenic.hud
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
+@RunWith(RobolectricTestRunner::class)
 class Zl1ControlImporterTest {
     @Test fun importsButtonsDrawerJoystickAndLegacyMouseKeys() {
         val source = """

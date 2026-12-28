@@ -97,7 +97,7 @@ fun GameClipSettingsScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text("Capture internal game audio")
+                            Text(stringResource(R.string.cryo_gameclip_audio_toggle))
                             Text(
                                 stringResource(R.string.cryo_gameclip_audio_note),
                                 style = MaterialTheme.typography.bodySmall
@@ -116,6 +116,7 @@ fun GameClipSettingsScreen(
                 }
             }
             Text(stringResource(R.string.cryo_gameclip_library), style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(R.string.cryo_gameclip_save_path), style = MaterialTheme.typography.bodySmall)
             if (clips.isEmpty()) {
                 Card(Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.cryo_gameclip_empty), Modifier.padding(16.dp))
