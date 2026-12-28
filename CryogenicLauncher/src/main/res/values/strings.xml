@@ -3463,4 +3463,11 @@ On Fish Audio there is already a custom %1$s voice ready to use: it works as soo
     <string name="cryo_gameclip_open">Open</string>
     <string name="cryo_gameclip_capture_note">Replay capture starts automatically when the game session starts. Actual recording depends on device encoder support.</string>
     <string name="cryo_gameclip_audio_note">GameClip captures internal Minecraft audio directly from OpenAL. It does not use the microphone or MediaProjection.</string>
+    <string name="cryo_gameclip_install_title">Install GameClip?</string>
+    <string name="cryo_gameclip_install_message">GameClip is not installed in this Fabric instance (Minecraft %1$s). Install it into this instance's mods folder? Other Minecraft versions will not be changed.</string>
+    <string name="cryo_gameclip_install">Install</string>
+    <string name="cryo_gameclip_later">Not now</string>
+    <string name="cryo_gameclip_install_success">GameClip installed for this instance.</string>
+    <string name="cryo_gameclip_install_failed">GameClip could not be installed. Check the launcher log.</string>
+    <string name="cryo_gameclip_unsupported_version">The bundled GameClip build currently supports Fabric on Minecraft 1.21.11 only. This version will launch without GameClip.</string>
 </resources>
