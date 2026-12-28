@@ -66,7 +66,7 @@ class GameClipLibrary(context: Context) {
                 throw IOException("Could not publish MP4 to the Clips folder")
             }
             source.delete()
-            val file = File(Environment.getExternalStorageDirectory(), "Clips/${source.name}")
+            val file = File(Environment.getExternalStorageDirectory(), "Movies/Clips/${source.name}")
             return Clip(file = file, name = source.name, sizeBytes = sourceSize,
                 modifiedAt = System.currentTimeMillis(), contentUri = uri)
         } catch (failure: Throwable) {
