@@ -3462,4 +3462,5 @@ On Fish Audio there is already a custom %1$s voice ready to use: it works as soo
     <string name="cryo_gameclip_delete">Delete</string>
     <string name="cryo_gameclip_open">Open</string>
     <string name="cryo_gameclip_capture_note">Replay capture starts automatically when the game session starts. Actual recording depends on device encoder support.</string>
+    <string name="cryo_gameclip_audio_note">GameClip captures internal Minecraft audio directly from OpenAL. It does not use the microphone or MediaProjection.</string>
 </resources>

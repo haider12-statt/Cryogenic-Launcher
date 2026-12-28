@@ -83,7 +83,7 @@ jobs:
           APK="$(find CryogenicLauncher/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)"
           test -n "$APK"
           AAPT="$ANDROID_HOME/build-tools/37.0.0/aapt"
-          APKSIGNER="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          APKSIGNER="$ANDROID_HOME/build-tools/37.0.0/apksigner"
           BADGING="$("$AAPT" dump badging "$APK")"
           echo "$BADGING" | grep -F "package: name='com.russoviller.cryogenic.debug' versionCode='201101' versionName='r2.1.1-debug'"
           "$APKSIGNER" verify --verbose --print-certs "$APK" | tee signing.txt

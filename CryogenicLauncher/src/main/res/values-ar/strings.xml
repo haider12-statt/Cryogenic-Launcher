@@ -3320,4 +3320,5 @@
     <string name="cryo_gameclip_delete">حذف</string>
     <string name="cryo_gameclip_open">فتح</string>
     <string name="cryo_gameclip_capture_note">يبدأ التقاط الإعادة تلقائياً عند تشغيل جلسة اللعبة. نجاح التسجيل يعتمد على دعم مشفّر الفيديو في الجهاز.</string>
+    <string name="cryo_gameclip_audio_note">يلتقط GameClip صوت ماينكرافت الداخلي مباشرةً من OpenAL، ولا يستخدم المايك أو MediaProjection.</string>
 </resources>
