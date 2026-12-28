@@ -497,6 +497,29 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
         ZLNativeInvoker.staticLauncher = vmViewModel.session.launcher
 
         if (bundle.getBoolean(INTENT_RUN_GAME)) {
+            val gameDirectory = bundle.getParcelableSafely(
+                INTENT_GAME_CONFIG, LaunchConfig::class.java
+            )?.version?.let { runCatching { it.getGameDir() }.getOrNull() }
+            if (gameDirectory != null) {
+                runCatching {
+                    com.russoviller.cryogenic.gameclip.GameClipModInstaller.install(this, gameDirectory)
+                }.onFailure {
+                    android.util.Log.w("GameClip", "Could not install bundled Fabric mod", it)
+                }
+                val server = com.russoviller.cryogenic.gameclip.GameClipIpcServer(this)
+                runCatching { server.start(gameDirectory) }
+                    .onSuccess {
+                        gameClipIpcServer = server
+                        android.util.Log.i("GameClip", "Native OpenAL audio capture initialized without MediaProjection consent")
+                    }
+                    .onFailure {
+                        android.util.Log.w("GameClip", "Could not start mod control IPC", it)
+                        runCatching { server.close() }
+                    }
+            }
+        }
+
+        if (bundle.getBoolean(INTENT_RUN_GAME)) {
             bundle.getParcelableSafely(INTENT_GAME_CONFIG, LaunchConfig::class.java)?.also { config ->
                 //Versão Secundária: usa a mesma conta do jogo principal
                 com.russoviller.cryogenic.game.secondary.SecondaryGame.mainAccount = config.account
@@ -824,6 +847,8 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
     }
 
     override fun onDestroy() {
+        runCatching { gameClipIpcServer?.close() }
+        gameClipIpcServer = null
         //Versão Secundária: fecha junto com o jogo principal
         com.russoviller.cryogenic.game.secondary.SecondaryGame.stop()
         com.russoviller.cryogenic.game.input.GameFileDialog.detach(this)
@@ -941,6 +966,8 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
     }
 
     /** 游戏渲染用的 native Surface，保留引用供系统降档后重新发起刷新率请求 */
+    private var gameClipIpcServer: com.russoviller.cryogenic.gameclip.GameClipIpcServer? = null
+
     private var gameSurface: Surface? = null
 
     /** 已请求的目标刷新率，0 表示未请求；DisplayListener 据此判断系统是否中途降档 */

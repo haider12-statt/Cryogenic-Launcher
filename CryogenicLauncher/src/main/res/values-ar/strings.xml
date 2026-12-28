@@ -3309,4 +3309,15 @@
     <string name="cryo_auth_tls_failed">تعذّر فتح اتصال آمن. تحقق من تاريخ ووقت الهاتف أو جرّب شبكة أخرى.</string>
     <string name="cryo_perf_show_temperature">إظهار درجة حرارة الجهاز (°C)</string>
     <string name="cryo_perf_temperature_note">درجة الحرارة: تُقرأ لحظيًا من مستشعر البطارية، وهو الوحيد الذي يتيحه أندرويد للتطبيقات.</string>
+    <string name="cryo_gameclip_title">GameClip</string>
+    <string name="cryo_gameclip_quality">جودة التسجيل</string>
+    <string name="cryo_gameclip_resolution">الدقة</string>
+    <string name="cryo_gameclip_fps">الإطارات بالثانية</string>
+    <string name="cryo_gameclip_replay">مدة الإعادة الفورية</string>
+    <string name="cryo_gameclip_library">المقاطع المحفوظة</string>
+    <string name="cryo_gameclip_empty">ماكو مقاطع محفوظة بعد. اضغط F6 داخل ماينكرافت لحفظ آخر لعبك.</string>
+    <string name="cryo_gameclip_controls">أزرار اللعبة: F6 حفظ الإعادة · F7 إظهار الواجهة · F8 بدء/إيقاف التسجيل</string>
+    <string name="cryo_gameclip_delete">حذف</string>
+    <string name="cryo_gameclip_open">فتح</string>
+    <string name="cryo_gameclip_capture_note">يبدأ التقاط الإعادة تلقائياً عند تشغيل جلسة اللعبة. نجاح التسجيل يعتمد على دعم مشفّر الفيديو في الجهاز.</string>
 </resources>

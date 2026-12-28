@@ -3451,4 +3451,15 @@ On Fish Audio there is already a custom %1$s voice ready to use: it works as soo
     <string name="cryo_saved_wallpapers_no_space">Not enough free space to save the new wallpaper</string>
     <string name="cryo_saved_wallpapers_gif">GIF</string>
     <string name="cryo_background_pick">Tap to pick an image, GIF or video from the gallery</string>
+    <string name="cryo_gameclip_title">GameClip</string>
+    <string name="cryo_gameclip_quality">Capture quality</string>
+    <string name="cryo_gameclip_resolution">Resolution</string>
+    <string name="cryo_gameclip_fps">Frames per second</string>
+    <string name="cryo_gameclip_replay">Instant Replay duration</string>
+    <string name="cryo_gameclip_library">Saved clips</string>
+    <string name="cryo_gameclip_empty">No clips saved yet. Press F6 in Minecraft to save the recent gameplay.</string>
+    <string name="cryo_gameclip_controls">In-game controls: F6 save replay · F7 toggle overlay · F8 start/stop recording</string>
+    <string name="cryo_gameclip_delete">Delete</string>
+    <string name="cryo_gameclip_open">Open</string>
+    <string name="cryo_gameclip_capture_note">Replay capture starts automatically when the game session starts. Actual recording depends on device encoder support.</string>
 </resources>
