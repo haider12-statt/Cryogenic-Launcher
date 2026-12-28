@@ -3321,4 +3321,11 @@
     <string name="cryo_gameclip_open">فتح</string>
     <string name="cryo_gameclip_capture_note">يبدأ التقاط الإعادة تلقائياً عند تشغيل جلسة اللعبة. نجاح التسجيل يعتمد على دعم مشفّر الفيديو في الجهاز.</string>
     <string name="cryo_gameclip_audio_note">يلتقط GameClip صوت ماينكرافت الداخلي مباشرةً من OpenAL، ولا يستخدم المايك أو MediaProjection.</string>
+    <string name="cryo_gameclip_install_title">تثبيت GameClip؟</string>
+    <string name="cryo_gameclip_install_message">GameClip مو مثبت بهذي النسخة من Fabric (Minecraft %1$s). تريد تثبّته بمجلد mods الخاص بهذي النسخة؟ بقية نسخ ماينكرافت ما راح تتغير.</string>
+    <string name="cryo_gameclip_install">تثبيت</string>
+    <string name="cryo_gameclip_later">مو هسه</string>
+    <string name="cryo_gameclip_install_success">تم تثبيت GameClip لهذه النسخة.</string>
+    <string name="cryo_gameclip_install_failed">تعذر تثبيت GameClip. تحقق من سجل اللانشر.</string>
+    <string name="cryo_gameclip_unsupported_version">نسخة GameClip المرفقة تدعم حالياً Fabric مع Minecraft 1.21.11 فقط. راح تشتغل هذه النسخة بدون GameClip.</string>
 </resources>
