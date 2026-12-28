@@ -28,6 +28,7 @@ Its visual identity combines dark panels, translucent surfaces, glowing outlines
 - **Liquid Glass 2.0:** smoked glass that stays readable over any wallpaper, with a 3D opening animation.
 - **Skins:** save your skins in the Wardrobe and install new skins and capes from skin sites right inside the launcher.
 - **Download center:** mods, shaders, modpacks, textures, schematics and worlds.
+- **GameClip:** built-in recording and Instant Replay for Fabric on Minecraft 1.21.11, with native game-audio capture and clips saved to `Movies/Clips`; the launcher asks before installing the mod into that instance.
 - **Schematics:** search and download builds, farms and machines from The Schematic Index straight into your version's `schematics` folder, also from the in-game menu.
 - **TikTok Live:** stream your game to TikTok straight from the launcher, with a start screen and a paused screen of your own (PNG, JPG, GIF or MP4).
 - **Streamer mode:** widgets, images, GIFs and texts on your live, inside and outside the game, with an Overlay editor for 16:9 and 9:16.
