@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "gameclip",
+  "version": "${version}",
+  "name": "GameClip",
+  "description": "Minecraft-only recording and instant replay integrated into Cryogenic.",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["io.gameclip.client.GameClipClient"]
+  },
+  "depends": {
+    "fabricloader": ">=0.18.4",
+    "minecraft": "~1.21.11",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
