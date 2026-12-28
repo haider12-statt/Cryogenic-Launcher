@@ -4,7 +4,7 @@ name: GameClip Krypton Debug APK
 on:
   workflow_dispatch:
   push:
-    branches: [gameclip-r2.1.1-port]
+    branches: [gameclip-r2.1.1-updated]
 
 permissions:
   contents: read
@@ -73,7 +73,7 @@ jobs:
             -Plauncher_name=Cryogenic \
             -Plauncher_short_name=Cryo \
             -Purl_home=https://github.com/haider12-statt/Cryogenic-Launcher \
-            -Plauncher_version_code=201101 \
+            -Plauncher_version_code=201102 \
             -Plauncher_version_name=r2.1.1
 
       - name: Verify package, version and signature
@@ -85,7 +85,7 @@ jobs:
           AAPT="$ANDROID_HOME/build-tools/37.0.0/aapt"
           APKSIGNER="$ANDROID_HOME/build-tools/37.0.0/apksigner"
           BADGING="$("$AAPT" dump badging "$APK")"
-          echo "$BADGING" | grep -F "package: name='com.russoviller.cryogenic.debug' versionCode='201101' versionName='r2.1.1-debug'"
+          echo "$BADGING" | grep -F "package: name='com.russoviller.cryogenic.debug' versionCode='201102' versionName='r2.1.1-debug'"
           "$APKSIGNER" verify --verbose --print-certs "$APK" | tee signing.txt
           grep -Eqi 'Signer #1 certificate SHA-256 digest:.*(ed753b17|ED:75:3B:17)' signing.txt
           mkdir -p verified
