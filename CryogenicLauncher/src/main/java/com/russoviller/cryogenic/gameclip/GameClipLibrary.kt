@@ -75,7 +75,7 @@ class GameClipLibrary(context: Context) {
         }
     }
 
-    private fun migrateLegacyClips() {
+    fun migrateLegacyClips() {
         val movies = appContext.getExternalFilesDir(Environment.DIRECTORY_MOVIES)
             ?: File(appContext.filesDir, "movies")
         val legacy = File(movies, "GameClip")
