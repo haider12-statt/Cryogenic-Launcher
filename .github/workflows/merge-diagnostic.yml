@@ -1,0 +1,37 @@
+name: Diagnose r2.1.1 merge conflicts
+
+on:
+  push:
+    branches: [gameclip-r2.1.1-merge-diagnostics]
+
+permissions:
+  contents: read
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: gameclip-r2.1.1-merge-diagnostics
+          fetch-depth: 0
+      - name: Compare current GameClip branch with upstream r2.1.1
+        shell: bash
+        run: |
+          set +e
+          git fetch https://github.com/RussoViller/Cryogenic-Launcher.git main
+          UPSTREAM="$(git rev-parse FETCH_HEAD)"
+          BASE="$(git merge-base HEAD "$UPSTREAM")"
+          echo "Current: $(git rev-parse HEAD)"
+          echo "Upstream: $UPSTREAM"
+          echo "Merge base: $BASE"
+          echo "Current-only commits: $(git rev-list --count "$BASE"..HEAD)"
+          echo "Upstream-only commits: $(git rev-list --count "$BASE".."$UPSTREAM")"
+          git merge-tree --write-tree --name-only HEAD "$UPSTREAM" > merge-conflicts.txt 2>&1
+          STATUS=$?
+          echo "merge-tree exit: $STATUS"
+          echo "----- merge-tree output -----"
+          cat merge-conflicts.txt
+          echo "----- conflict file count -----"
+          grep -cE '^[^[:space:]].*' merge-conflicts.txt || true
+          exit 0
