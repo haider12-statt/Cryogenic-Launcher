@@ -41,9 +41,6 @@ object CryoDiscordPresence {
     private const val LARGE_IMAGE_KEY = "cryogenic"
     private const val LARGE_IMAGE_ASSET_ID = 1569439131594002493L
     private const val LARGE_IMAGE_TEXT = "Cryogenic Launcher"
-    /** Botão do status: leva às versões do Launcher no GitHub (texto no idioma do Launcher). */
-    private const val DOWNLOAD_LABEL_FALLBACK = "Download"
-    private const val DOWNLOAD_URL = "https://github.com/RussoViller/Cryogenic-Launcher/releases"
     private const val MIN_SEND_INTERVAL_MS = 4_500L
     private const val RATE_LIMIT_BACKOFF_MS = 20_000L
     private const val MAX_TRACKED_FRAMES = 16
@@ -95,9 +92,6 @@ object CryoDiscordPresence {
 
     private fun localized(): Context? = textContext ?: appContext
 
-    private fun downloadLabel(): String =
-        runCatching { localized()?.getString(com.russoviller.cryogenic.R.string.cryo_discord_download_button) }
-            .getOrNull()?.trim()?.takeIf { it.isNotEmpty() }?.take(32) ?: DOWNLOAD_LABEL_FALLBACK
     private var service: IDiscordRpcService? = null
     private var serviceBinder: IBinder? = null
     private var connection: IDiscordRpcConnection? = null
@@ -111,8 +105,7 @@ object CryoDiscordPresence {
         val appId: Long,
         val imageMode: ImageMode,
         val frame: String,
-        val serverIcon: Boolean = false,
-        val button: Boolean = false
+        val serverIcon: Boolean = false
     )
 
     private var imageMode = ImageMode.ASSET_URL
@@ -134,8 +127,6 @@ object CryoDiscordPresence {
     private var serverAddress: String? = null
     /** O Discord recusou a imagem do servidor: volta a usar só a imagem do Launcher. */
     private var serverIconRejected = false
-    /** O Discord recusou o botão "Baixar" nesta conexão: manda sem ele. */
-    private var buttonsRejected = false
 
     /** Música que está tocando no player do Launcher (null = nada tocando). */
     private var listening: String? = null
@@ -410,11 +401,6 @@ object CryoDiscordPresence {
                 main.removeCallbacks(flushRunnable)
                 main.postDelayed(flushRunnable, RATE_LIMIT_BACKOFF_MS)
             }
-            sent != null && sent.button && "button" in lower -> {
-                logW("Discord rejected the download button; sending without it")
-                buttonsRejected = true
-                sendActivity()
-            }
             sent != null && sent.serverIcon && isImageError(lower) -> {
                 logW("Discord rejected the server icon; using the launcher image only")
                 serverIconRejected = true
@@ -583,7 +569,6 @@ object CryoDiscordPresence {
             readyAttempts = 0
             imageMode = ImageMode.ASSET_URL
             serverIconRejected = false
-            buttonsRejected = false
             sentFrames.clear()
             detach()
             wanted = true
@@ -686,14 +671,6 @@ object CryoDiscordPresence {
         activity
             .put("timestamps", JSONObject().put("start", startedAt.coerceAtLeast(1L)))
             .put("instance", false)
-        //botão à direita do status, para quem vê o perfil baixar o Launcher
-        val withButton = !buttonsRejected
-        if (withButton) {
-            activity.put(
-                "buttons",
-                org.json.JSONArray().put(JSONObject().put("label", downloadLabel()).put("url", DOWNLOAD_URL))
-            )
-        }
         val launcherImage = when (mode) {
             ImageMode.ASSET_KEY -> LARGE_IMAGE_KEY
             ImageMode.ASSET_ID -> LARGE_IMAGE_ASSET_ID.toString()
@@ -724,7 +701,7 @@ object CryoDiscordPresence {
         try {
             target.sendFrame(frame)
             lastSentAt = now
-            sentFrames[nonce] = SentFrame(appId, mode, frame, server != null, withButton)
+            sentFrames[nonce] = SentFrame(appId, mode, frame, server != null)
             while (sentFrames.size > MAX_TRACKED_FRAMES) sentFrames.remove(sentFrames.keys.first())
             logI("SET_ACTIVITY sent to $appId (image=$mode): $frame")
             if (_status.value.status != Status.ERROR) publishStatus(Status.CONNECTED)
