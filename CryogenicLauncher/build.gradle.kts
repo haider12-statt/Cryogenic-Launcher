@@ -67,6 +67,14 @@ android {
             keyAlias = "cryogenic"
             keyPassword = defaultKeyPassword
         }
+        // Use the exact persistent CI key that signed Build 32. Do not let AGP
+        // silently generate a runner-local debug key for update-compatible APKs.
+        create("build32Debug") {
+            storeFile = rootProject.file(".github/ci/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
     }
 
     defaultConfig {
@@ -100,7 +108,7 @@ android {
             //debug instala ao lado da versão oficial; IS debug também separada da debug normal
             applicationIdSuffix = if (storageIS) ".is.debug" else ".debug"
             versionNameSuffix = "-debug"
-            if (hasCryogenicKeystore) signingConfig = signingConfigs.getByName("cryogenic")
+            signingConfig = signingConfigs.getByName("build32Debug")
         }
     }
 
