@@ -1,13 +1,16 @@
 package com.russoviller.cryogenic.gameclip
 
+import android.content.ContentUris
+import android.content.ContentValues
 import android.content.Context
+import android.net.Uri
+import android.os.Build
 import android.os.Environment
+import android.provider.MediaStore
 import java.io.File
+import java.io.IOException
 
-/**
- * App-owned GameClip library. Clips remain private to Cryogenic and do not
- * require the standalone GameClip companion application.
- */
+/** Public GameClip library stored in /storage/emulated/0/Clips via MediaStore. */
 class GameClipLibrary(context: Context) {
     private val appContext = context.applicationContext
 
@@ -15,25 +18,108 @@ class GameClipLibrary(context: Context) {
         val file: File,
         val name: String = file.name,
         val sizeBytes: Long = file.length(),
-        val modifiedAt: Long = file.lastModified()
+        val modifiedAt: Long = file.lastModified(),
+        val contentUri: Uri? = null
     )
 
+    /** Private staging directory; completed MP4s are published into the public Clips folder. */
     fun directory(): File {
         val movies = appContext.getExternalFilesDir(Environment.DIRECTORY_MOVIES)
             ?: File(appContext.filesDir, "movies")
-        return File(movies, "GameClip").apply { mkdirs() }
+        return File(movies, "GameClip-Staging").apply {
+            if (!exists() && !mkdirs()) throw IOException("Could not create GameClip staging directory")
+        }
     }
 
-    fun clips(): List<Clip> = directory().listFiles()
-        ?.asSequence()
-        ?.filter { it.isFile && it.extension.equals("mp4", ignoreCase = true) }
-        ?.sortedByDescending { it.lastModified() }
-        ?.map(::Clip)
-        ?.toList()
-        ?: emptyList()
+    fun publish(source: File): Clip {
+        require(source.isFile && source.extension.equals("mp4", ignoreCase = true)) {
+            "Invalid GameClip MP4"
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            val folder = File(Environment.getExternalStorageDirectory(), "Clips")
+            if (!folder.exists() && !folder.mkdirs()) throw IOException("Could not create /storage/emulated/0/Clips")
+            val destination = File(folder, source.name)
+            if (!source.renameTo(destination)) {
+                source.copyTo(destination, overwrite = false)
+                source.delete()
+            }
+            return Clip(destination)
+        }
+
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, source.name)
+            put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, "Clips/")
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val uri = appContext.contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
+            ?: throw IOException("Could not create MP4 in the public Clips folder")
+        try {
+            appContext.contentResolver.openOutputStream(uri, "w")?.use { output ->
+                source.inputStream().use { input -> input.copyTo(output) }
+            } ?: throw IOException("Could not open the public MP4 destination")
+            val published = ContentValues().apply {
+                put(MediaStore.MediaColumns.IS_PENDING, 0)
+            }
+            if (appContext.contentResolver.update(uri, published, null, null) <= 0) {
+                throw IOException("Could not publish MP4 to the Clips folder")
+            }
+            source.delete()
+            val file = File(Environment.getExternalStorageDirectory(), "Clips/${source.name}")
+            return Clip(file = file, name = source.name, sizeBytes = file.length().takeIf { it > 0L } ?: source.length(),
+                modifiedAt = System.currentTimeMillis(), contentUri = uri)
+        } catch (failure: Throwable) {
+            runCatching { appContext.contentResolver.delete(uri, null, null) }
+            throw if (failure is IOException) failure else IOException("Could not save MP4 to Clips", failure)
+        }
+    }
+
+    fun clips(): List<Clip> {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            return File(Environment.getExternalStorageDirectory(), "Clips").listFiles()
+                ?.filter { it.isFile && it.extension.equals("mp4", ignoreCase = true) }
+                ?.sortedByDescending { it.lastModified() }
+                ?.map(::Clip) ?: emptyList()
+        }
+        val projection = arrayOf(
+            MediaStore.MediaColumns._ID,
+            MediaStore.MediaColumns.DISPLAY_NAME,
+            MediaStore.MediaColumns.SIZE,
+            MediaStore.MediaColumns.DATE_MODIFIED
+        )
+        val result = ArrayList<Clip>()
+        appContext.contentResolver.query(
+            MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+            projection,
+            "${MediaStore.MediaColumns.RELATIVE_PATH}=? AND ${MediaStore.MediaColumns.MIME_TYPE}=?",
+            arrayOf("Clips/", "video/mp4"),
+            "${MediaStore.MediaColumns.DATE_MODIFIED} DESC"
+        )?.use { cursor ->
+            val idColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+            val nameColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
+            val sizeColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)
+            val modifiedColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_MODIFIED)
+            while (cursor.moveToNext()) {
+                val id = cursor.getLong(idColumn)
+                val name = cursor.getString(nameColumn) ?: continue
+                val uri = ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id)
+                val file = File(Environment.getExternalStorageDirectory(), "Clips/$name")
+                result.add(Clip(
+                    file = file,
+                    name = name,
+                    sizeBytes = cursor.getLong(sizeColumn),
+                    modifiedAt = cursor.getLong(modifiedColumn) * 1000L,
+                    contentUri = uri
+                ))
+            }
+        }
+        return result
+    }
 
     fun delete(clip: Clip): Boolean {
-        val root = directory().canonicalFile
+        val uri = clip.contentUri
+        if (uri != null) return appContext.contentResolver.delete(uri, null, null) > 0
+        val root = File(Environment.getExternalStorageDirectory(), "Clips").canonicalFile
         val target = clip.file.canonicalFile
         if (target.parentFile != root || target.extension != "mp4") return false
         return target.delete()
