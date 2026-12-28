@@ -35,6 +35,7 @@ class GameClipLibrary(context: Context) {
         require(source.isFile && source.extension.equals("mp4", ignoreCase = true)) {
             "Invalid GameClip MP4"
         }
+        val sourceSize = source.length()
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             val folder = File(Environment.getExternalStorageDirectory(), "Clips")
             if (!folder.exists() && !folder.mkdirs()) throw IOException("Could not create /storage/emulated/0/Clips")
@@ -66,7 +67,7 @@ class GameClipLibrary(context: Context) {
             }
             source.delete()
             val file = File(Environment.getExternalStorageDirectory(), "Clips/${source.name}")
-            return Clip(file = file, name = source.name, sizeBytes = file.length().takeIf { it > 0L } ?: source.length(),
+            return Clip(file = file, name = source.name, sizeBytes = sourceSize,
                 modifiedAt = System.currentTimeMillis(), contentUri = uri)
         } catch (failure: Throwable) {
             runCatching { appContext.contentResolver.delete(uri, null, null) }
@@ -74,7 +75,21 @@ class GameClipLibrary(context: Context) {
         }
     }
 
+    private fun migrateLegacyClips() {
+        val movies = appContext.getExternalFilesDir(Environment.DIRECTORY_MOVIES)
+            ?: File(appContext.filesDir, "movies")
+        val legacy = File(movies, "GameClip")
+        listOf(legacy, directory()).distinct().forEach { folder ->
+            folder.listFiles()
+                ?.filter { it.isFile && it.extension.equals("mp4", ignoreCase = true) }
+                ?.forEach { oldFile ->
+                    runCatching { publish(oldFile) }
+                }
+        }
+    }
+
     fun clips(): List<Clip> {
+        migrateLegacyClips()
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             return File(Environment.getExternalStorageDirectory(), "Clips").listFiles()
                 ?.filter { it.isFile && it.extension.equals("mp4", ignoreCase = true) }
