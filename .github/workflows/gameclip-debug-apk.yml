@@ -87,7 +87,9 @@ jobs:
           BADGING="$("$AAPT" dump badging "$APK")"
           echo "$BADGING" | grep -F "package: name='com.russoviller.cryogenic.debug' versionCode='201101' versionName='r2.1.1-debug'"
           "$APKSIGNER" verify --verbose --print-certs "$APK" | tee signing.txt
-          grep -Eqi 'Signer #1 certificate SHA-256 digest:.*(ed753b17|ED:75:3B:17)' signing.txt
+          ACTUAL_CERT="$(sed -nE 's/.*certificate SHA-256 digest: ([0-9a-fA-F:]+).*/\1/p' signing.txt | head -n1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          EXPECTED_CERT="ed753b17ba81d45592c3ee2b92d2fbb70aa7c3133d22ed9473a5c7dd2adeadf2"
+          test "$ACTUAL_CERT" = "$EXPECTED_CERT"
           mkdir -p verified
           cp "$APK" verified/CryogenicLauncher-GameClip-Krypton-arm64-v8a.apk
           sha256sum verified/*.apk | tee verified/SHA256SUMS.txt
