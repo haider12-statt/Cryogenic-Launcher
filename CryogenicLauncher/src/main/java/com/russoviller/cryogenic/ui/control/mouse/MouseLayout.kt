@@ -123,7 +123,7 @@ fun VirtualPointerLayout(
     enableMouseClick: Boolean = AllSettings.enableMouseClick.state,
     longPressTimeoutMillis: Long = AllSettings.mouseLongPressDelay.state.toLong(),
     requestPointerCapture: Boolean = !AllSettings.physicalMouseMode.state,
-    hideMouseInClickMode: Boolean = AllSettings.hideMouse.state,
+    hideMouseInClickModeSetting: Boolean = AllSettings.hideMouse.state,
     lastMousePosition: Offset? = null,
     onTap: (Offset) -> Unit = {},
     onLongPress: () -> Unit = {},
@@ -138,6 +138,8 @@ fun VirtualPointerLayout(
     cursorSensitivity: Int = AllSettings.cursorSensitivity.state,
     requestFocusKey: Any? = null
 ) {
+    //"mouse especial" do HUD também esconde o ponteiro
+    val hideMouseInClickMode = hideMouseInClickModeSetting || SpecialMouse.hidden
     val speedFactor = cursorSensitivity / 100f
 
     val windowSize = LocalWindowInfo.current.containerSize
@@ -152,7 +154,7 @@ fun VirtualPointerLayout(
     fun updateMousePointer(show: Boolean) {
         showMousePointer = show
     }
-    LaunchedEffect(hideMouseInClickMode) {
+    LaunchedEffect(hideMouseInClickMode, controlMode) {
         updateMousePointer(
             show = when {
                 //物理鼠标已连接：是否为抓获控制模式
@@ -324,7 +326,8 @@ fun MousePointer(
     val context = LocalContext.current
 
     //"assinatura" do arquivo: muda quando a imagem é trocada, para não reaproveitar a imagem antiga do cache
-    val fileStamp by produceState<String?>(initialValue = null, triggerRefresh, mouseFile) {
+    val revision = com.russoviller.cryogenic.ui.screens.content.settings.CursorLibrary.revision
+    val fileStamp by produceState<String?>(initialValue = null, triggerRefresh, mouseFile, revision) {
         value = withContext(Dispatchers.IO) {
             mouseFile?.takeIf { it.exists() }?.let { "${it.absolutePath}:${it.lastModified()}:${it.length()}" }
         }

@@ -6,8 +6,6 @@
    See https://developer.android.com/about/versions/12/backup-restore
 -->
 <full-backup-content>
-    <!--
-   <include domain="sharedpref" path="."/>
-   <exclude domain="sharedpref" path="device.xml"/>
--->
+    <!-- The multiplayer number belongs to one device: two phones with the same one cannot be in the same room -->
+    <exclude domain="file" path="net.burningtnt.terracotta/" />
 </full-backup-content>

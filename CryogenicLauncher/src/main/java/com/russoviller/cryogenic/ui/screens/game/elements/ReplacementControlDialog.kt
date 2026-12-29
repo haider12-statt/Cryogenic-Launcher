@@ -128,7 +128,7 @@ private fun CryoLayoutPickerDialog(
     onSelect: (ControlData) -> Unit,
     onDismiss: () -> Unit
 ) {
-    androidx.compose.ui.window.Dialog(
+    com.russoviller.cryogenic.ui.components.CryoDialog(
         onDismissRequest = onDismiss,
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
     ) {

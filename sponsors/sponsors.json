@@ -1,17 +1,8 @@
 {
   "version": 1,
-  "updated": 1794650149,
+  "updated": 1797142157,
   "latest": 1794537278,
-  "count": 1,
+  "count": 0,
   "currency": "CNY",
-  "sponsors": [
-    {
-      "id": "347ddd11cc13",
-      "name": "昵称",
-      "avatar": "https://pic1.afdiancdn.com/user/07e6ab38cb8d11f1954c52540025c377/avatar/c5c57bfd62162abb9e9814097fbb6466_w940_h940_s75.jpeg",
-      "since": 1794537278,
-      "until": 1797129278,
-      "amount": "10.00"
-    }
-  ]
+  "sponsors": []
 }

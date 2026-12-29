@@ -1,3 +1,22 @@
+/*
+ * Cryogenic Launcher
+ * Copyright (C) 2026 RussoViller
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/gpl-3.0.txt>.
+ *
+ * Additional terms under Section 7 of the License: see RVCLapk1.2.md, Section 3.
+ */
+
 package com.russoviller.cryogenic.ui.screens.game.elements
 
 import android.content.Intent
@@ -397,9 +416,9 @@ private fun PlaylistView(dir: File) {
     val exists = stringResource(R.string.cryo_music_playlist_exists)
     val deleteText = stringResource(R.string.cryo_music_delete_playlist_confirm, playlist.name)
     val deleteButton = stringResource(R.string.cryo_music_delete)
+    com.russoviller.cryogenic.ui.components.PanelBack(playlist.name) { MusicUiState.view = MusicView.Library }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SmallIconButton(R.drawable.ic_arrow_back) { MusicUiState.view = MusicView.Library }
             if (renaming) {
                 Box(modifier = Modifier.weight(1f)) {
                     NameEditor(
@@ -632,16 +651,16 @@ private fun ImportView(view: MusicView.Import) {
     }
     val importing = state.importing
     val doneText = stringResource(R.string.cryo_music_import_done)
+    com.russoviller.cryogenic.ui.components.PanelBack(stringResource(R.string.cryo_music_import), enabled = importing == null) {
+        if (state.importMode == 1 && state.openFolder != null) {
+            state.openFolder = null
+            state.filter = ""
+        } else {
+            state.view = view.back
+        }
+    }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SmallIconButton(R.drawable.ic_arrow_back, enabled = importing == null) {
-                if (state.importMode == 1 && state.openFolder != null) {
-                    state.openFolder = null
-                    state.filter = ""
-                } else {
-                    state.view = view.back
-                }
-            }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = if (state.importMode == 1 && openFolder != null) openFolder.name else stringResource(R.string.cryo_music_import),

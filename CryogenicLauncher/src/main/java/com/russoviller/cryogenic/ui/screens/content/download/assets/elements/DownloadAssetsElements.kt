@@ -18,6 +18,12 @@
 
 package com.russoviller.cryogenic.ui.screens.content.download.assets.elements
 
+import com.russoviller.cryogenic.ui.components.cryoGlassTile
+import com.russoviller.cryogenic.ui.components.cryoGlassGem
+import com.russoviller.cryogenic.ui.components.cryoLiquid
+import com.russoviller.cryogenic.ui.components.GlassPill
+import com.russoviller.cryogenic.ui.components.glassPanelOr
+import com.russoviller.cryogenic.ui.components.glassTileOr
 import com.russoviller.cryogenic.ui.components.cryoBackground
 
 import com.russoviller.cryogenic.ui.components.cryoGradient
@@ -269,20 +275,22 @@ fun AssetsVersionItemLayout(
 
     Column(
         modifier = modifier
-            .clip(ticket)
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        CryoGlassColors.Navy.copy(alpha = if (expanded) 0.82f else 0.66f),
-                        CryoGlassColors.Deep.copy(alpha = if (expanded) 0.86f else 0.7f)
+            .glassPanelOr(26.dp, depth = 1.15f) {
+                clip(ticket)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                CryoGlassColors.Navy.copy(alpha = if (expanded) 0.82f else 0.66f),
+                                CryoGlassColors.Deep.copy(alpha = if (expanded) 0.86f else 0.7f)
+                            )
+                        )
                     )
-                )
-            )
-            .border(
-                width = if (expanded) 1.5.dp else 1.dp,
-                brush = Brush.horizontalGradient(listOf(accent.copy(alpha = if (expanded) 0.95f else 0.6f), CryoGlassColors.Ice.copy(alpha = 0.12f))),
-                shape = ticket
-            )
+                    .border(
+                        width = if (expanded) 1.5.dp else 1.dp,
+                        brush = Brush.horizontalGradient(listOf(accent.copy(alpha = if (expanded) 0.95f else 0.6f), CryoGlassColors.Ice.copy(alpha = 0.12f))),
+                        shape = ticket
+                    )
+            }
     ) {
         AssetsVersionHeadLayout(
             modifier = Modifier.fillMaxWidth(),
@@ -347,13 +355,15 @@ private fun AssetsVersionHeadLayout(
         Box(
             modifier = Modifier
                 .size(width = 76.dp, height = 46.dp)
-                .clip(stamp)
-                .background(
-                    Brush.linearGradient(
-                        listOf(accent.copy(alpha = if (expanded) 0.55f else 0.28f), CryoGlassColors.Deep.copy(alpha = 0.9f))
-                    )
-                )
-                .border(1.dp, accent.copy(alpha = if (expanded) 0.95f else 0.5f), stamp),
+                .glassTileOr(18.dp, active = expanded, accent = accent) {
+                    clip(stamp)
+                        .background(
+                            Brush.linearGradient(
+                                listOf(accent.copy(alpha = if (expanded) 0.55f else 0.28f), CryoGlassColors.Deep.copy(alpha = 0.9f))
+                            )
+                        )
+                        .border(1.dp, accent.copy(alpha = if (expanded) 0.95f else 0.5f), stamp)
+                },
             contentAlignment = Alignment.Center
         ) {
             Text(
@@ -415,9 +425,13 @@ private fun AssetsVersionHeadLayout(
             Box(
                 modifier = Modifier
                     .size(34.dp)
-                    .clip(CircleShape)
-                    .background(if (expanded) accent.copy(alpha = 0.9f) else CryoGlassColors.Ice.copy(alpha = 0.1f))
-                    .border(1.dp, accent.copy(alpha = 0.6f), CircleShape),
+                    .then(
+                        if (cryoLiquid) (if (expanded) Modifier.cryoGlassGem(GlassPill, accent, accent) else Modifier.cryoGlassTile(GlassPill, accent = accent))
+                        else Modifier
+                            .clip(CircleShape)
+                            .background(if (expanded) accent.copy(alpha = 0.9f) else CryoGlassColors.Ice.copy(alpha = 0.1f))
+                            .border(1.dp, accent.copy(alpha = 0.6f), CircleShape)
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -492,13 +506,15 @@ private fun AssetsVersionListItem(
         Row(
             modifier = Modifier
                 .weight(1f)
-                .clip(card)
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(dot.copy(alpha = 0.12f), CryoGlassColors.Ice.copy(alpha = 0.05f))
-                    )
-                )
-                .border(1.dp, dot.copy(alpha = if (isInstalled) 0.75f else 0.3f), card)
+                .glassTileOr(20.dp, accent = dot) {
+                    clip(card)
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(dot.copy(alpha = 0.12f), CryoGlassColors.Ice.copy(alpha = 0.05f))
+                            )
+                        )
+                        .border(1.dp, dot.copy(alpha = if (isInstalled) 0.75f else 0.3f), card)
+                }
                 .clickable(onClick = onClick)
                 .padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,

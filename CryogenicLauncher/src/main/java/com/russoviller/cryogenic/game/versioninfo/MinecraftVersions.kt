@@ -41,6 +41,15 @@ private const val TAG = "MinecraftVersions"
 
 object MinecraftVersions {
     private var manifest: VersionManifest? = null
+    /** Quando a lista em memória foi carregada. */
+    private var loadedAt = 0L
+    /**
+     * Validade da lista de versões (memória e arquivo). Era 1 dia: no dia de uma versão nova
+     * (ex.: 26.4) ela só aparecia no dia seguinte.
+     */
+    private val MAX_AGE = TimeUnit.HOURS.toMillis(1)
+
+    private fun memoryFresh() = System.currentTimeMillis() - loadedAt < MAX_AGE
 
     private val _allVersions = MutableStateFlow<List<MinecraftVersion>>(emptyList())
     val allVersions = _allVersions.asStateFlow()
@@ -51,12 +60,12 @@ object MinecraftVersions {
      */
     @Throws(IllegalStateException::class)
     suspend fun refreshVersions(force: Boolean = false) {
-        if (!force && _allVersions.value.isNotEmpty()) return
+        if (!force && _allVersions.value.isNotEmpty() && memoryFresh()) return
 
         val vm = if (force) {
             getVersionManifest(force = true)
         } else {
-            manifest ?: getVersionManifest(force = false)
+            manifest?.takeIf { memoryFresh() } ?: getVersionManifest(force = false)
         }
         val versions = vm.versions.mapVersion()
         _allVersions.update { versions }
@@ -68,16 +77,24 @@ object MinecraftVersions {
      */
     @Throws(IllegalStateException::class)
     suspend fun getVersionManifest(force: Boolean = false): VersionManifest {
-        manifest?.takeIf { !force }?.let { return it }
+        manifest?.takeIf { !force && memoryFresh() }?.let { return it }
 
         return withContext(Dispatchers.IO) {
             val localManifestFile = PathManager.FILE_MINECRAFT_VERSIONS
             val isOutdated = !localManifestFile.exists() || !localManifestFile.isFile ||
-                    //一天更新一次版本信息列表
-                    localManifestFile.lastModified() + TimeUnit.DAYS.toMillis(1) < System.currentTimeMillis()
+                    localManifestFile.lastModified() + MAX_AGE < System.currentTimeMillis()
 
             val newManifest = if (force || isOutdated) {
-                downloadVersionManifest()
+                try {
+                    downloadVersionManifest()
+                } catch (e: Exception) {
+                    //sem internet: usa a última lista salva em vez de não mostrar nada
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    Logger.warning(TAG, "Failed to download version manifest, using the saved one", e)
+                    runCatching {
+                        GSON.fromJson(localManifestFile.readText(), VersionManifest::class.java)
+                    }.getOrNull() ?: throw e
+                }
             } else {
                 try {
                     GSON.fromJson(localManifestFile.readText(), VersionManifest::class.java)
@@ -93,6 +110,7 @@ object MinecraftVersions {
             mergeUnlistVersions(newManifest0) ?: newManifest0
         }.also { newManifest ->
             manifest = newManifest
+            loadedAt = System.currentTimeMillis()
         }
     }
 

@@ -18,10 +18,13 @@
 
 package com.russoviller.cryogenic.ui.screens.content.elements
 
+import androidx.compose.runtime.MutableState
+import com.russoviller.cryogenic.game.account.auth_server.needsTwoFactorCode
+import com.russoviller.cryogenic.game.account.auth_server.ResponseException
+import com.russoviller.cryogenic.game.account.auth_server.AuthRejection
 import com.russoviller.cryogenic.setting.AllSettings
 import com.russoviller.cryogenic.ui.components.cryoBackground
 
-import com.russoviller.cryogenic.ui.components.cryoBorderBrush
 import com.russoviller.cryogenic.ui.components.cryoGradient
 import com.russoviller.cryogenic.ui.components.cryoGlow
 import com.russoviller.cryogenic.ui.components.cryoGlass
@@ -29,14 +32,15 @@ import com.russoviller.cryogenic.ui.components.CryoGlassColors
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.border
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.drawBehind
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import com.russoviller.cryogenic.game.account.wardrobe.SkinLibrary
 import com.russoviller.cryogenic.ui.components.CryoTonalButton
 import com.russoviller.cryogenic.ui.components.CryoButton
@@ -129,7 +133,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
+import com.russoviller.cryogenic.ui.components.CryoDialog as Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.graphics.createBitmap
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -152,6 +156,8 @@ import com.russoviller.cryogenic.game.account.isCryoCapeAllowed
 import com.russoviller.cryogenic.game.account.isSkinChangeAllowed
 import com.russoviller.cryogenic.game.account.wardrobe.EmptyCape
 import com.russoviller.cryogenic.game.account.wardrobe.SkinModelType
+import com.russoviller.cryogenic.game.account.wardrobe.SkinType
+import com.russoviller.cryogenic.game.account.wardrobe.validateSkinFile
 import com.russoviller.cryogenic.game.account.wardrobe.capeLocalRes
 import com.russoviller.cryogenic.game.account.wardrobe.toArmModel
 import com.russoviller.cryogenic.game.account.yggdrasil.PlayerProfile
@@ -278,7 +284,11 @@ sealed interface OtherLoginOperation {
     data object None : OtherLoginOperation
 
     /** 账号登陆（输入账号密码Dialog）流程 */
-    data class OnLogin(val server: AuthServer) : OtherLoginOperation
+    data class OnLogin(
+        val server: AuthServer,
+        val logging: Boolean = false,
+        val error: Throwable? = null
+    ) : OtherLoginOperation
 
     /** 登陆失败流程 */
     data class OnFailed(val th: Throwable) : OtherLoginOperation
@@ -1114,24 +1124,105 @@ fun LocalLoginDialog(
     }
 }
 
+/** O Ely.by só aceita códigos de 6 dígitos */
+private const val TWO_FACTOR_CODE_LENGTH = 6
+
+/**
+ * Passo atual do login: false = senha, true = código da verificação em duas etapas.
+ * Só vai para o código depois que o servidor aceita a senha, e volta se ele disser que a senha está errada.
+ */
+@Composable
+private fun rememberTwoFactorStep(
+    error: Throwable?,
+    onNewCode: () -> Unit
+): MutableState<Boolean> {
+    val step = rememberSaveable { mutableStateOf(error.needsTwoFactorCode()) }
+    LaunchedEffect(error) {
+        val rejection = (error as? ResponseException)?.rejection ?: return@LaunchedEffect
+        when (rejection) {
+            AuthRejection.TWO_FACTOR, AuthRejection.WRONG_CODE -> {
+                onNewCode()
+                step.value = true
+            }
+            AuthRejection.WRONG_CREDENTIALS -> step.value = false
+            else -> {}
+        }
+    }
+    return step
+}
+
+@Composable
+private fun TwoFactorCodeField(
+    code: String,
+    onCodeChange: (String) -> Unit,
+    enabled: Boolean,
+    onDone: () -> Unit
+) {
+    Text(
+        modifier = Modifier.fillMaxWidth(),
+        text = stringResource(R.string.cryo_auth_two_factor_message),
+        style = MaterialTheme.typography.bodyMedium
+    )
+    Spacer(modifier = Modifier.size(12.dp))
+    OwnOutlinedTextField(
+        modifier = Modifier.fillMaxWidth(),
+        value = code,
+        onValueChange = { text ->
+            //aceita o código colado com espaço ("123 456")
+            onCodeChange(text.filter { it in '0'..'9' }.take(TWO_FACTOR_CODE_LENGTH))
+        },
+        enabled = enabled,
+        label = { Text(text = stringResource(R.string.cryo_auth_two_factor_code)) },
+        keyboardOptions = KeyboardOptions.Default.copy(
+            imeAction = ImeAction.Done,
+            keyboardType = KeyboardType.Number
+        ),
+        keyboardActions = KeyboardActions(onDone = { onDone() }),
+        singleLine = true,
+        shape = MaterialTheme.shapes.large
+    )
+}
+
+/** Motivo da falha dentro da própria tela de login */
+@Composable
+private fun AccountErrorLine(error: Throwable?, codeStep: Boolean) {
+    //o pedido do código já é o texto do passo, não um erro
+    if (error == null || (codeStep && (error as? ResponseException)?.rejection == AuthRejection.TWO_FACTOR)) return
+    Spacer(modifier = Modifier.size(8.dp))
+    AndroidStringText(
+        modifier = Modifier.fillMaxWidth(),
+        text = accountErrorText(error),
+        style = MaterialTheme.typography.bodySmall.copy(
+            color = MaterialTheme.colorScheme.error
+        )
+    )
+}
+
 @Composable
 fun OtherServerLoginDialog(
     server: AuthServer,
+    logging: Boolean = false,
+    error: Throwable? = null,
     onRegisterClick: (url: String) -> Unit = {},
     onDismissRequest: () -> Unit = {},
-    onConfirm: (email: String, password: String) -> Unit = { _, _ -> }
+    onConfirm: (email: String, password: String, code: String?) -> Unit = { _, _, _ -> }
 ) {
     var email by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
+    var code by rememberSaveable { mutableStateOf("") }
+    val codeStep by rememberTwoFactorStep(error, onNewCode = { code = "" })
 
+    val canConfirm = !logging && if (codeStep) {
+        code.length == TWO_FACTOR_CODE_LENGTH
+    } else {
+        email.isNotBlank() && password.isNotEmpty()
+    }
     val confirmAction = { //确认操作
-        if (email.isNotEmpty() && password.isNotEmpty()) {
-            onConfirm(email, password)
-        }
+        if (canConfirm) onConfirm(email.trim(), password, code.takeIf { codeStep })
     }
 
     Dialog(
-        onDismissRequest = onDismissRequest,
+        onDismissRequest = { if (!logging) onDismissRequest() },
         properties = DialogProperties(decorFitsSystemWindows = false)
     ) {
         ImePanContainer(
@@ -1172,112 +1263,128 @@ fun OtherServerLoginDialog(
                         val passwordFocus = remember { FocusRequester() }
                         val focusManager = LocalFocusManager.current
 
-                        SingleLineTextCheck(
-                            text = email,
-                            onSingleLined = { email = it }
-                        )
-
-                        OwnOutlinedTextField(
-                            modifier = Modifier.fillMaxWidth(),
-                            value = email,
-                            onValueChange = {
-                                email = it
-                            },
-                            isError = email.isEmpty(),
-                            label = { Text(text = stringResource(R.string.account_label_email)) },
-                            supportingText = {
-                                if (email.isEmpty()) {
-                                    Text(text = stringResource(R.string.account_supporting_email_invalid_empty))
-                                }
-                            },
-                            keyboardOptions = KeyboardOptions.Default.copy(
-                                imeAction = ImeAction.Next
-                            ),
-                            keyboardActions = KeyboardActions(
-                                onNext = {
-                                    //自动跳到密码输入框，无缝衔接
-                                    passwordFocus.requestFocus()
-                                }
-                            ),
-                            singleLine = true,
-                            shape = MaterialTheme.shapes.large
-                        )
-
-                        Spacer(modifier = Modifier.size(8.dp))
-                        /** 是否显示密码 */
-                        var showPassword by rememberSaveable { mutableStateOf(false) }
-
-                        SingleLineTextCheck(
-                            text = password,
-                            onSingleLined = { password = it }
-                        )
-
-                        OwnOutlinedTextField(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .focusRequester(passwordFocus),
-                            value = password,
-                            onValueChange = {
-                                password = it
-                            },
-                            isError = password.isEmpty(),
-                            label = { Text(text = stringResource(R.string.account_label_password)) },
-                            visualTransformation = if (showPassword) {
-                                VisualTransformation.None
-                            } else {
-                                PasswordVisualTransformation()
-                            },
-                            colors = TextFieldDefaults.colors(
-                                unfocusedContainerColor = Transparent,
-                            ),
-                            trailingIcon = {
-                                IconButton(onClick = { showPassword = !showPassword }) {
-                                    Icon(
-                                        painter = painterResource(
-                                            if (showPassword) {
-                                                R.drawable.ic_visibility_outlined
-                                            } else {
-                                                R.drawable.ic_visibility_off_outlined
-                                            }
-                                        ),
-                                        contentDescription = stringResource(R.string.account_label_password)
-                                    )
-                                }
-                            },
-                            supportingText = {
-                                if (password.isEmpty()) {
-                                    Text(text = stringResource(R.string.account_supporting_password_invalid_empty))
-                                }
-                            },
-                            keyboardOptions = KeyboardOptions.Default.copy(
-                                imeAction = ImeAction.Done,
-                                keyboardType = KeyboardType.Password
-                            ),
-                            keyboardActions = KeyboardActions(
+                        if (codeStep) {
+                            TwoFactorCodeField(
+                                code = code,
+                                onCodeChange = { code = it },
+                                enabled = !logging,
                                 onDone = {
-                                    //用户按下返回，甚至可以在这里直接进行登陆
                                     focusManager.clearFocus(true)
                                     confirmAction()
                                 }
-                            ),
-                            singleLine = true,
-                            shape = MaterialTheme.shapes.large
-                        )
-                        if (!server.register.isNullOrEmpty()) {
-                            Column(
+                            )
+                        } else {
+                            SingleLineTextCheck(
+                                text = email,
+                                onSingleLined = { email = it }
+                            )
+
+                            OwnOutlinedTextField(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalAlignment = Alignment.Start
-                            ) {
-                                IconTextButton(
-                                    onClick = {
-                                        onRegisterClick(server.register!!)
-                                    },
-                                    painter = painterResource(R.drawable.ic_link),
-                                    contentDescription = null,
-                                    text = stringResource(R.string.account_other_login_register)
-                                )
+                                value = email,
+                                onValueChange = {
+                                    email = it
+                                },
+                                enabled = !logging,
+                                isError = email.isEmpty(),
+                                label = { Text(text = stringResource(R.string.account_label_email)) },
+                                supportingText = {
+                                    if (email.isEmpty()) {
+                                        Text(text = stringResource(R.string.account_supporting_email_invalid_empty))
+                                    }
+                                },
+                                keyboardOptions = KeyboardOptions.Default.copy(
+                                    imeAction = ImeAction.Next
+                                ),
+                                keyboardActions = KeyboardActions(
+                                    onNext = {
+                                        //自动跳到密码输入框，无缝衔接
+                                        passwordFocus.requestFocus()
+                                    }
+                                ),
+                                singleLine = true,
+                                shape = MaterialTheme.shapes.large
+                            )
+
+                            Spacer(modifier = Modifier.size(8.dp))
+                            /** 是否显示密码 */
+                            var showPassword by rememberSaveable { mutableStateOf(false) }
+
+                            SingleLineTextCheck(
+                                text = password,
+                                onSingleLined = { password = it }
+                            )
+
+                            OwnOutlinedTextField(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .focusRequester(passwordFocus),
+                                value = password,
+                                onValueChange = {
+                                    password = it
+                                },
+                                enabled = !logging,
+                                isError = password.isEmpty(),
+                                label = { Text(text = stringResource(R.string.account_label_password)) },
+                                visualTransformation = if (showPassword) {
+                                    VisualTransformation.None
+                                } else {
+                                    PasswordVisualTransformation()
+                                },
+                                colors = TextFieldDefaults.colors(
+                                    unfocusedContainerColor = Transparent,
+                                ),
+                                trailingIcon = {
+                                    IconButton(onClick = { showPassword = !showPassword }) {
+                                        Icon(
+                                            painter = painterResource(
+                                                if (showPassword) {
+                                                    R.drawable.ic_visibility_outlined
+                                                } else {
+                                                    R.drawable.ic_visibility_off_outlined
+                                                }
+                                            ),
+                                            contentDescription = stringResource(R.string.account_label_password)
+                                        )
+                                    }
+                                },
+                                supportingText = {
+                                    if (password.isEmpty()) {
+                                        Text(text = stringResource(R.string.account_supporting_password_invalid_empty))
+                                    }
+                                },
+                                keyboardOptions = KeyboardOptions.Default.copy(
+                                    imeAction = ImeAction.Done,
+                                    keyboardType = KeyboardType.Password
+                                ),
+                                keyboardActions = KeyboardActions(
+                                    onDone = {
+                                        //用户按下返回，甚至可以在这里直接进行登陆
+                                        focusManager.clearFocus(true)
+                                        confirmAction()
+                                    }
+                                ),
+                                singleLine = true,
+                                shape = MaterialTheme.shapes.large
+                            )
+                            if (!server.register.isNullOrEmpty()) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalAlignment = Alignment.Start
+                                ) {
+                                    IconTextButton(
+                                        onClick = {
+                                            onRegisterClick(server.register!!)
+                                        },
+                                        painter = painterResource(R.drawable.ic_link),
+                                        contentDescription = null,
+                                        text = stringResource(R.string.account_other_login_register)
+                                    )
+                                }
                             }
                         }
+
+                        AccountErrorLine(error = error, codeStep = codeStep)
                     }
                     Spacer(modifier = Modifier.size(16.dp))
 
@@ -1293,9 +1400,17 @@ fun OtherServerLoginDialog(
                         }
                         CryoButton(
                             modifier = Modifier.weight(1f),
+                            enabled = canConfirm,
                             onClick = confirmAction
                         ) {
-                            MarqueeText(text = stringResource(R.string.generic_confirm))
+                            if (logging) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp
+                                )
+                            } else {
+                                MarqueeText(text = stringResource(R.string.generic_confirm))
+                            }
                         }
                     }
                 }
@@ -1327,9 +1442,23 @@ fun OtherAccountReloginDialog(
     logging: Boolean,
     error: Throwable?,
     onDismissRequest: () -> Unit,
-    onConfirm: (password: String) -> Unit
+    onConfirm: (password: String, code: String?) -> Unit
 ) {
     var password by rememberSaveable { mutableStateOf("") }
+    var code by rememberSaveable { mutableStateOf("") }
+    val codeStep by rememberTwoFactorStep(error, onNewCode = { code = "" })
+
+    val canConfirm = !logging && if (codeStep) {
+        code.length == TWO_FACTOR_CODE_LENGTH
+    } else {
+        password.isNotEmpty()
+    }
+    val confirmAction = {
+        if (canConfirm) {
+            //No passo do código sem senha digitada, o servidor já aceitou a senha guardada
+            onConfirm(password.ifEmpty { account.otherPassword.orEmpty() }, code.takeIf { codeStep })
+        }
+    }
     var showPassword by rememberSaveable { mutableStateOf(false) }
 
     Dialog(
@@ -1362,63 +1491,64 @@ fun OtherAccountReloginDialog(
                     )
                     Spacer(modifier = Modifier.size(16.dp))
 
-                    Text(
-                        modifier = Modifier.fillMaxWidth(),
-                        text = stringResource(R.string.account_relogin_password_message, account.username),
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    Spacer(modifier = Modifier.size(12.dp))
+                    if (codeStep) {
+                        TwoFactorCodeField(
+                            code = code,
+                            onCodeChange = { code = it },
+                            enabled = !logging,
+                            onDone = confirmAction
+                        )
+                    } else {
+                        Text(
+                            modifier = Modifier.fillMaxWidth(),
+                            text = stringResource(R.string.account_relogin_password_message, account.username),
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Spacer(modifier = Modifier.size(12.dp))
 
-                    OwnOutlinedTextField(
-                        modifier = Modifier.fillMaxWidth(),
-                        value = password,
-                        onValueChange = { password = it },
-                        enabled = !logging,
-                        label = { Text(text = stringResource(R.string.account_label_password)) },
-                        visualTransformation = if (showPassword) {
-                            VisualTransformation.None
-                        } else {
-                            PasswordVisualTransformation()
-                        },
-                        colors = TextFieldDefaults.colors(
-                            unfocusedContainerColor = Transparent,
-                        ),
-                        trailingIcon = {
-                            IconButton(onClick = { showPassword = !showPassword }) {
-                                Icon(
-                                    painter = painterResource(
-                                        if (showPassword) {
-                                            R.drawable.ic_visibility_outlined
-                                        } else {
-                                            R.drawable.ic_visibility_off_outlined
-                                        }
-                                    ),
-                                    contentDescription = stringResource(R.string.account_label_password)
-                                )
-                            }
-                        },
-                        keyboardOptions = KeyboardOptions.Default.copy(
-                            imeAction = ImeAction.Done,
-                            keyboardType = KeyboardType.Password
-                        ),
-                        keyboardActions = KeyboardActions(
-                            onDone = {
-                                if (password.isNotEmpty() && !logging) onConfirm(password)
-                            }
-                        ),
-                        singleLine = true,
-                        shape = MaterialTheme.shapes.large
-                    )
-
-                    error?.let { th ->
-                        Spacer(modifier = Modifier.size(8.dp))
-                        AndroidStringText(
-                            text = accountErrorText(th),
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                color = MaterialTheme.colorScheme.error
-                            )
+                        OwnOutlinedTextField(
+                            modifier = Modifier.fillMaxWidth(),
+                            value = password,
+                            onValueChange = { password = it },
+                            enabled = !logging,
+                            label = { Text(text = stringResource(R.string.account_label_password)) },
+                            visualTransformation = if (showPassword) {
+                                VisualTransformation.None
+                            } else {
+                                PasswordVisualTransformation()
+                            },
+                            colors = TextFieldDefaults.colors(
+                                unfocusedContainerColor = Transparent,
+                            ),
+                            trailingIcon = {
+                                IconButton(onClick = { showPassword = !showPassword }) {
+                                    Icon(
+                                        painter = painterResource(
+                                            if (showPassword) {
+                                                R.drawable.ic_visibility_outlined
+                                            } else {
+                                                R.drawable.ic_visibility_off_outlined
+                                            }
+                                        ),
+                                        contentDescription = stringResource(R.string.account_label_password)
+                                    )
+                                }
+                            },
+                            keyboardOptions = KeyboardOptions.Default.copy(
+                                imeAction = ImeAction.Done,
+                                keyboardType = KeyboardType.Password
+                            ),
+                            keyboardActions = KeyboardActions(
+                                onDone = {
+                                    confirmAction()
+                                }
+                            ),
+                            singleLine = true,
+                            shape = MaterialTheme.shapes.large
                         )
                     }
+
+                    AccountErrorLine(error = error, codeStep = codeStep)
 
                     Spacer(modifier = Modifier.size(16.dp))
 
@@ -1435,8 +1565,8 @@ fun OtherAccountReloginDialog(
                         }
                         CryoButton(
                             modifier = Modifier.weight(1f),
-                            enabled = !logging && password.isNotEmpty(),
-                            onClick = { onConfirm(password) }
+                            enabled = canConfirm,
+                            onClick = confirmAction
                         ) {
                             MarqueeText(text = stringResource(R.string.account_relogin))
                         }
@@ -1585,7 +1715,9 @@ fun ChangeSkinDialog(
         }
 
     // 皮肤状态变化时重载预览皮肤
-    val previewSkin by produceState<ByteArray?>(null, skinState) {
+    //já começa com a skin da conta: sem isso o personagem era montado duas vezes ao abrir (primeiro o Steve)
+    val firstSkin = remember(account.uniqueUUID) { runCatching { account.getSkinFile().takeIf { it.exists() }?.readBytes() }.getOrNull() }
+    val previewSkin by produceState(firstSkin, skinState) {
         value = withContext(Dispatchers.IO) {
             when (skinState) {
                 ChangeSkin.None -> account.getSkinFile()
@@ -1608,20 +1740,52 @@ fun ChangeSkinDialog(
     }
 
     val scope = rememberCoroutineScope()
-    var libraryVersion by remember { mutableStateOf(0) }
-    val library by produceState(emptyList<SkinLibrary.Entry>(), libraryVersion) {
-        value = withContext(Dispatchers.IO) {
-            runCatching {
-                val current = account.getSkinFile()
-                if (current.exists() && account.skinModelType != SkinModelType.NONE) {
-                    SkinLibrary.save(current, account.skinModelType, touch = false)
-                }
-                SkinLibrary.dedupe()
-                SkinLibrary.list()
-            }.getOrDefault(emptyList())
+    val skinsGrid = rememberLazyGridState()
+    var shelf by remember { mutableStateOf<SkinLibrary.Shelf?>(null) }
+    var shelfVersion by remember { mutableStateOf(0) }
+    LaunchedEffect(shelfVersion) {
+        shelf = withContext(Dispatchers.IO) {
+            runCatching { SkinLibrary.open(account.getSkinFile(), account.skinModelType) }.getOrDefault(SkinLibrary.Shelf(emptyList(), null))
+                .also { warmSkinFronts(it.entries) }
         }
     }
     var selectedLibraryFile by remember { mutableStateOf<File?>(null) }
+    //cópia feita daqui mesmo (skin da lista ou a que está em uso): não é uma skin nova para guardar
+    var ownCopy by remember { mutableStateOf<File?>(null) }
+
+    //skin que acabou de chegar (importada ou baixada): entra na lista na hora e já fica marcada
+    val pickedFile = (skinState as? ChangeSkin.ChangeSkinData)?.cacheFile
+    LaunchedEffect(pickedFile) {
+        if (pickedFile == null || pickedFile == ownCopy) return@LaunchedEffect
+        val model = (skinState as ChangeSkin.ChangeSkinData).data.getModelType()
+        selectedLibraryFile = withContext(Dispatchers.IO) {
+            runCatching {
+                SkinLibrary.save(pickedFile, model)
+                SkinLibrary.find(pickedFile)
+            }.getOrNull()
+        }
+        shelfVersion++
+        skinsGrid.scrollToItem(0)
+    }
+
+    /** Mostra no personagem uma skin já guardada; as antigas (64x32) não têm braço fino. */
+    fun tryOn(source: () -> File, model: SkinModelType, card: File?) {
+        scope.launch {
+            val picked = withContext(Dispatchers.IO) {
+                runCatching {
+                    val file = source()
+                    ChangeSkin.ChangeSkinData(
+                        cacheFile = file,
+                        data = if (validateSkinFile(file) == SkinType.Classic) ChangeSkin.SkinModel.Rejected else ChangeSkin.SkinModel.Model(model)
+                    )
+                }.getOrNull()
+            } ?: return@launch
+            ownCopy = picked.cacheFile
+            selectedLibraryFile = card
+            onSkinStateChange(picked)
+        }
+    }
+
     var showMcSkins by remember { mutableStateOf(false) }
     if (showMcSkins) {
         McSkinsDialog(
@@ -1632,8 +1796,6 @@ fun ChangeSkinDialog(
                     val file = withContext(Dispatchers.IO) {
                         runCatching { SkinLibrary.saveBytes(bytes, model) }.getOrNull()
                     } ?: return@launch
-                    selectedLibraryFile = null
-                    libraryVersion++
                     onSkinStateChange(
                         ChangeSkin.ChangeSkinData(
                             cacheFile = file,
@@ -1646,315 +1808,103 @@ fun ChangeSkinDialog(
     }
 
     val frozen = AllSettings.cryoWardrobeFrozen.state
+    val now by rememberUpdatedState(
+        WardrobeActions(
+            onDownload = { showMcSkins = true },
+            onCapes = { if (account.isLocalAccount()) showOfflineCapes = true else showMsCapes = true },
+            onImport = { skinPicker.launch(arrayOf("image/png")) },
+            onArm = { model ->
+                if (skinState is ChangeSkin.ChangeSkinData) onSkinStateChange(skinState.copy(data = ChangeSkin.SkinModel.Model(model)))
+                else tryOn({ SkinLibrary.copyForPreview(account.getSkinFile()) }, model, shelf?.inUse)
+            },
+            onToggleFrozen = { AllSettings.cryoWardrobeFrozen.save(!frozen) },
+            onPick = { entry -> tryOn({ SkinLibrary.prepare(entry) }, entry.model, entry.file) },
+            onDelete = { entry ->
+                scope.launch {
+                    val gone = withContext(Dispatchers.IO) { runCatching { SkinLibrary.delete(entry) }.getOrDefault(false) }
+                    if (!gone) {
+                        shelfVersion++
+                        return@launch
+                    }
+                    shelf = shelf?.let { old ->
+                        old.copy(entries = old.entries.filter { it.file != entry.file }, inUse = old.inUse.takeIf { it != entry.file })
+                    }
+                    //a skin apagada estava no personagem: volta para a que a conta usa
+                    if (selectedLibraryFile == entry.file) {
+                        selectedLibraryFile = null
+                        onSkinStateChange(ChangeSkin.None)
+                    }
+                }
+            },
+            onDefault = {
+                selectedLibraryFile = null
+                onSkinStateChange(ChangeSkin.ResetSkin)
+            },
+            onCancel = onDismissRequest,
+            onApply = {
+                when (skinState) {
+                    is ChangeSkin.ChangeSkinData -> onApplySkin(skinState.cacheFile, skinState.data.getModelType())
+                    is ChangeSkin.ResetSkin -> onResetSkin()
+                    ChangeSkin.None -> {}
+                }
+                if (capeState is ChangeCape.ChangeCapeData) {
+                    onApplyCape(capeState.cape)
+                }
+                onDismissRequest()
+            }
+        )
+    )
+    //sempre o mesmo objeto: escolher uma skin não remonta os outros cartões
+    val actions = remember {
+        WardrobeActions(
+            onDownload = { now.onDownload() }, onCapes = { now.onCapes() }, onImport = { now.onImport() }, onArm = { now.onArm(it) },
+            onToggleFrozen = { now.onToggleFrozen() }, onPick = { now.onPick(it) }, onDelete = { now.onDelete(it) },
+            onDefault = { now.onDefault() }, onCancel = { now.onCancel() }, onApply = { now.onApply() }
+        )
+    }
+    val hasSkin = remember(account.uniqueUUID, shelf) { account.hasSkinFile }
     Dialog(
         onDismissRequest = onDismissRequest,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         //fundo escurecido atrás da janela: o que está atrás não atrapalha
         WardrobeWindowBackdrop()
-        val liquid = com.russoviller.cryogenic.ui.components.cryoLiquid
-        val skinsGrid = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
-        Row(
+        WardrobePanel(
             modifier = Modifier
-                .padding(all = 14.dp)
+                .padding(horizontal = 14.dp, vertical = 10.dp)
                 .fillMaxWidth(0.94f)
                 .heightIn(max = rememberDialogMaxHeight())
                 .fillMaxHeight()
-                .wardrobeGlass(RoundedCornerShape(30.dp), 30.dp, liquid)
-                .padding(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            //esquerda: só o personagem, grande
+                .wardrobeGlass(RoundedCornerShape(30.dp), 30.dp, com.russoviller.cryogenic.ui.components.cryoLiquid)
+                .padding(14.dp),
+            ui = WardrobeUi(
+                username = account.username,
+                shelf = shelf,
+                //o cartão marcado é sempre a skin que está no personagem
+                selected = if (skinState == ChangeSkin.None) shelf?.inUse else selectedLibraryFile,
+                arm = when (skinState) {
+                    ChangeSkin.None -> account.skinModelType.takeIf { it != SkinModelType.NONE && hasSkin }
+                    is ChangeSkin.ChangeSkinData -> skinState.data.getModelType()
+                    ChangeSkin.ResetSkin -> null
+                },
+                armEnabled = (skinState as? ChangeSkin.ChangeSkinData)?.data !is ChangeSkin.SkinModel.Rejected,
+                frozen = frozen,
+                importing = isImportingSkin,
+                capesLoading = if (account.isMicrosoftAccount() || account.isLocalAccount()) isFetchingCapes else null,
+                defaultSelected = if (account.isLocalAccount() && hasSkin) skinState == ChangeSkin.ResetSkin else null,
+                canApply = skinState != ChangeSkin.None || capeState != ChangeCape.None
+            ),
+            actions = actions,
+            grid = skinsGrid
+        ) { modifier ->
             WardrobeCharacter(
-                modifier = Modifier
-                    .weight(0.8f)
-                    .fillMaxHeight(),
+                modifier = modifier,
                 skin = previewSkin,
                 cape = previewCape,
                 arm = previewArm,
                 frozen = frozen,
-                paused = showMcSkins || showOfflineCapes || showCapeSelector || showMsCapes,
-                busy = skinsGrid.isScrollInProgress
+                paused = showMcSkins || showOfflineCapes || showCapeSelector || showMsCapes
             )
-
-            //direita: conta, Baixar Skins / Capas, skins salvas, aplicar
-            Column(
-                modifier = Modifier
-                    .weight(1.2f)
-                    .fillMaxHeight(),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(42.dp)
-                            .clip(CircleShape)
-                            .cryoBackground(cryoGradient())
-                            .padding(2.dp)
-                            .clip(CircleShape)
-                            .background(CryoGlassColors.Deep),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        PlayerFace(account = account, avatarSize = 30.dp)
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.cryo_wardrobe_title),
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontWeight = FontWeight.Black,
-                                brush = Brush.horizontalGradient(listOf(Color.White, CryoGlassColors.Ice))
-                            ),
-                            maxLines = 1
-                        )
-                        Text(
-                            text = account.username,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = CryoGlassColors.Frost.copy(alpha = 0.75f),
-                            maxLines = 1
-                        )
-                    }
-                    //parar/animar o personagem
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .background(CryoGlassColors.Ice.copy(alpha = 0.12f))
-                            .border(1.dp, CryoGlassColors.Ice.copy(alpha = 0.45f), CircleShape)
-                            .clickable { AllSettings.cryoWardrobeFrozen.save(!frozen) },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            modifier = Modifier.size(20.dp),
-                            painter = painterResource(if (frozen) R.drawable.ic_play_arrow_filled else R.drawable.ic_pause_filled),
-                            contentDescription = null,
-                            tint = CryoGlassColors.Ice
-                        )
-                    }
-                }
-
-                //ações grandes: baixar skins e capas
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    WardrobeBigButton(
-                        modifier = Modifier.weight(1f),
-                        text = stringResource(R.string.cryo_wardrobe_download_skins),
-                        primary = true,
-                        loading = false,
-                        onClick = { showMcSkins = true }
-                    ) {
-                        Icon(
-                            modifier = Modifier.size(22.dp),
-                            painter = painterResource(R.drawable.ic_download_2_filled),
-                            contentDescription = null,
-                            tint = CryoGlassColors.Deep
-                        )
-                    }
-                    if (account.isMicrosoftAccount() || account.isLocalAccount()) {
-                        WardrobeBigButton(
-                            modifier = Modifier.weight(1f),
-                            text = stringResource(R.string.cryo_wardrobe_capes),
-                            primary = false,
-                            loading = isFetchingCapes,
-                            onClick = { if (account.isLocalAccount()) showOfflineCapes = true else showMsCapes = true }
-                        ) {
-                            Image(
-                                modifier = Modifier.size(30.dp),
-                                painter = painterResource(R.drawable.ic_cryo_cape),
-                                contentDescription = null,
-                                contentScale = androidx.compose.ui.layout.ContentScale.Fit
-                            )
-                        }
-                    }
-                }
-
-                //skins salvas
-                val panelShape = RoundedCornerShape(24.dp)
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .clip(panelShape)
-                        .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = if (liquid) 0.07f else 0.05f), CryoGlassColors.Deep.copy(alpha = 0.35f))))
-                        .border(1.dp, CryoGlassColors.Ice.copy(alpha = 0.22f), panelShape)
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Box(
-                            Modifier
-                                .size(width = 4.dp, height = 16.dp)
-                                .clip(CircleShape)
-                                .cryoBackground(cryoGradient())
-                        )
-                        Text(
-                            text = stringResource(R.string.cryo_wardrobe_saved).uppercase(),
-                            style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 1.6.sp, fontWeight = FontWeight.Black),
-                            color = CryoGlassColors.Ice,
-                            maxLines = 1
-                        )
-                        Text(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(CryoGlassColors.Ice.copy(alpha = 0.16f))
-                                .padding(horizontal = 8.dp, vertical = 1.dp),
-                            text = library.size.toString(),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Black,
-                            color = Color.White
-                        )
-                        Spacer(Modifier.weight(1f))
-                        //importar PNG do aparelho
-                        Row(
-                            modifier = Modifier
-                                .height(32.dp)
-                                .clip(CircleShape)
-                                .background(CryoGlassColors.Ice.copy(alpha = 0.14f))
-                                .border(1.dp, CryoGlassColors.Ice.copy(alpha = 0.5f), CircleShape)
-                                .clickable(enabled = !isImportingSkin) {
-                                    selectedLibraryFile = null
-                                    skinPicker.launch(arrayOf("image/png"))
-                                }
-                                .padding(horizontal = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            if (isImportingSkin) CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
-                            else Icon(modifier = Modifier.size(16.dp), painter = painterResource(R.drawable.ic_add), contentDescription = null, tint = CryoGlassColors.Ice)
-                            Text(
-                                text = stringResource(R.string.cryo_wardrobe_import_png),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White,
-                                maxLines = 1
-                            )
-                        }
-                    }
-
-                    //modelo do braço da skin escolhida
-                    if (skinState is ChangeSkin.ChangeSkinData) {
-                        val model = skinState.data.getModelTypeNullable()
-                        val enabled = skinState.data !is ChangeSkin.SkinModel.Rejected
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                text = stringResource(R.string.account_change_skin_arm_style),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = CryoGlassColors.Frost.copy(alpha = 0.85f),
-                                maxLines = 1
-                            )
-                            WardrobeChip(
-                                modifier = Modifier.weight(1f),
-                                text = stringResource(R.string.account_change_skin_arm_wide),
-                                selected = model == SkinModelType.STEVE,
-                                enabled = enabled
-                            ) {
-                                onSkinStateChange(skinState.copy(data = ChangeSkin.SkinModel.Model(SkinModelType.STEVE)))
-                            }
-                            WardrobeChip(
-                                modifier = Modifier.weight(1f),
-                                text = stringResource(R.string.account_change_skin_arm_slim),
-                                selected = model == SkinModelType.ALEX,
-                                enabled = enabled
-                            ) {
-                                onSkinStateChange(skinState.copy(data = ChangeSkin.SkinModel.Model(SkinModelType.ALEX)))
-                            }
-                        }
-                    }
-
-                    if (library.isEmpty()) {
-                        Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            Text(
-                                text = stringResource(R.string.cryo_wardrobe_empty),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = CryoGlassColors.Frost.copy(alpha = 0.7f)
-                            )
-                        }
-                    } else {
-                        androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
-                            state = skinsGrid,
-                            columns = androidx.compose.foundation.lazy.grid.GridCells.Adaptive(92.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            items(library.size, key = { library[it].file.absolutePath }, contentType = { "skin" }) { index ->
-                                val entry = library[index]
-                                WardrobeSkinCard(
-                                    entry = entry,
-                                    selected = selectedLibraryFile == entry.file,
-                                    onClick = {
-                                        scope.launch {
-                                            val prepared = withContext(Dispatchers.IO) {
-                                                runCatching { SkinLibrary.prepare(entry) }.getOrNull()
-                                            } ?: return@launch
-                                            selectedLibraryFile = entry.file
-                                            onSkinStateChange(
-                                                ChangeSkin.ChangeSkinData(
-                                                    cacheFile = prepared,
-                                                    data = ChangeSkin.SkinModel.Model(entry.model)
-                                                )
-                                            )
-                                        }
-                                    },
-                                    onDelete = {
-                                        scope.launch {
-                                            withContext(Dispatchers.IO) { SkinLibrary.delete(entry) }
-                                            if (selectedLibraryFile == entry.file) selectedLibraryFile = null
-                                            libraryVersion++
-                                        }
-                                    }
-                                )
-                            }
-                        }
-                    }
-
-                    if (account.isLocalAccount() && account.hasSkinFile && skinState != ChangeSkin.ResetSkin) {
-                        WardrobeActionRow(
-                            iconRes = R.drawable.ic_restart_alt,
-                            text = stringResource(R.string.generic_reset),
-                            loading = false,
-                            onClick = {
-                                selectedLibraryFile = null
-                                onSkinStateChange(ChangeSkin.ResetSkin)
-                            }
-                        )
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    CryoTonalButton(
-                        modifier = Modifier.weight(1f),
-                        onClick = onDismissRequest
-                    ) {
-                        Text(text = stringResource(R.string.generic_cancel))
-                    }
-                    CryoButton(
-                        modifier = Modifier.weight(1f),
-                        enabled = skinState != ChangeSkin.None || capeState != ChangeCape.None,
-                        onClick = {
-                            when (skinState) {
-                                is ChangeSkin.ChangeSkinData -> onApplySkin(skinState.cacheFile, skinState.data.getModelType())
-                                is ChangeSkin.ResetSkin -> onResetSkin()
-                                ChangeSkin.None -> {}
-                            }
-                            if (capeState is ChangeCape.ChangeCapeData) {
-                                onApplyCape(capeState.cape)
-                            }
-                            onDismissRequest()
-                        }
-                    ) {
-                        Text(text = stringResource(R.string.cryo_wardrobe_apply))
-                    }
-                }
-            }
         }
     }
 
@@ -2222,400 +2172,3 @@ private fun getSkinAvatar(
     )
     return avatar
 }
-
-@Composable
-private fun WardrobeSection(title: String, content: @Composable () -> Unit) {
-    val shape = RoundedCornerShape(22.dp)
-    val liquid = com.russoviller.cryogenic.ui.components.cryoLiquid
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(
-                Brush.verticalGradient(
-                    listOf(Color.White.copy(alpha = if (liquid) 0.08f else 0.05f), Color.White.copy(alpha = 0.02f), CryoGlassColors.Deep.copy(alpha = 0.30f))
-                )
-            )
-            .border(
-                1.dp,
-                if (liquid) com.russoviller.cryogenic.ui.components.cryoLiquidRim(0.45f)
-                else Brush.linearGradient(listOf(CryoGlassColors.Ice.copy(alpha = 0.30f), CryoGlassColors.Ice.copy(alpha = 0.06f))),
-                shape
-            )
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .size(width = 4.dp, height = 14.dp)
-                    .clip(CircleShape)
-                    .cryoBackground(cryoGradient())
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = title.uppercase(),
-                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.8.sp, fontWeight = FontWeight.Black),
-                color = CryoGlassColors.Ice
-            )
-        }
-        content()
-    }
-}
-
-@Composable
-private fun WardrobeChip(
-    modifier: Modifier = Modifier,
-    text: String,
-    selected: Boolean,
-    enabled: Boolean,
-    onClick: () -> Unit
-) {
-    Text(
-        modifier = modifier
-            .alpha(if (enabled) 1f else 0.4f)
-            .clip(RoundedCornerShape(50))
-            .cryoBackground(
-                if (selected) cryoGradient()
-                else Brush.linearGradient(listOf(Color.White.copy(alpha = 0.06f), Color.White.copy(alpha = 0.06f)))
-            )
-            .border(1.dp, CryoGlassColors.Ice.copy(alpha = if (selected) 0.9f else 0.3f), RoundedCornerShape(50))
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(vertical = 8.dp),
-        text = text,
-        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-        style = MaterialTheme.typography.labelLarge.copy(shadow = null),
-        fontWeight = FontWeight.Bold,
-        color = if (selected) CryoGlassColors.Deep else Color.White,
-        maxLines = 1
-    )
-}
-
-@Composable
-private fun WardrobeActionRow(iconRes: Int, text: String, loading: Boolean, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(Brush.horizontalGradient(listOf(CryoGlassColors.Ice.copy(alpha = 0.12f), CryoGlassColors.Ice.copy(alpha = 0.04f))))
-            .border(1.dp, CryoGlassColors.Ice.copy(alpha = 0.22f), RoundedCornerShape(16.dp))
-            .clickable(enabled = !loading, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        if (loading) {
-            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-        } else {
-            Icon(
-                modifier = Modifier.size(18.dp),
-                painter = painterResource(iconRes),
-                contentDescription = null,
-                tint = CryoGlassColors.Ice
-            )
-        }
-        Text(
-            modifier = Modifier.weight(1f),
-            text = text,
-            style = MaterialTheme.typography.bodyMedium,
-            color = Color.White,
-            maxLines = 1
-        )
-        Icon(
-            modifier = Modifier.size(18.dp),
-            painter = painterResource(R.drawable.ic_keyboard_arrow_right),
-            contentDescription = null,
-            tint = CryoGlassColors.Frost.copy(alpha = 0.6f)
-        )
-    }
-}
-
-@Composable
-private fun WardrobeAddTile(loading: Boolean, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .size(width = 76.dp, height = 92.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .background(Brush.verticalGradient(listOf(CryoGlassColors.Ice.copy(alpha = 0.16f), CryoGlassColors.Aurora.copy(alpha = 0.06f))))
-            .border(1.5.dp, cryoBorderBrush(), RoundedCornerShape(20.dp))
-            .clickable(enabled = !loading, onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        if (loading) {
-            CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
-        } else {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(
-                    modifier = Modifier.size(22.dp),
-                    painter = painterResource(R.drawable.ic_add),
-                    contentDescription = null,
-                    tint = CryoGlassColors.Ice
-                )
-                Text(
-                    text = stringResource(R.string.cryo_wardrobe_add),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = CryoGlassColors.Frost,
-                    maxLines = 1
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun WardrobeSkinTile(
-    entry: SkinLibrary.Entry,
-    selected: Boolean,
-    onClick: () -> Unit,
-    onDelete: () -> Unit
-) {
-    val face by produceState<ImageBitmap?>(null, entry.file) {
-        value = withContext(Dispatchers.IO) {
-            runCatching {
-                val src = android.graphics.BitmapFactory.decodeFile(entry.file.absolutePath) ?: return@runCatching null
-                val out = android.graphics.Bitmap.createBitmap(8, 8, android.graphics.Bitmap.Config.ARGB_8888)
-                val canvas = android.graphics.Canvas(out)
-                canvas.drawBitmap(src, android.graphics.Rect(8, 8, 16, 16), android.graphics.Rect(0, 0, 8, 8), null)
-                if (src.height >= 64) {
-                    canvas.drawBitmap(src, android.graphics.Rect(40, 8, 48, 16), android.graphics.Rect(0, 0, 8, 8), null)
-                }
-                out.asImageBitmap()
-            }.getOrNull()
-        }
-    }
-    Box(modifier = Modifier.size(width = 76.dp, height = 92.dp)) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .then(if (selected) Modifier.cryoGlow(20.dp, selected = true) else Modifier)
-                .clip(RoundedCornerShape(20.dp))
-                .background(Brush.verticalGradient(listOf(CryoGlassColors.Navy, CryoGlassColors.Deep)))
-                .border(
-                    if (selected) 2.dp else 1.dp,
-                    if (selected) cryoBorderBrush(1.5f) else Brush.linearGradient(listOf(CryoGlassColors.Ice.copy(alpha = 0.30f), CryoGlassColors.Ice.copy(alpha = 0.10f))),
-                    RoundedCornerShape(20.dp)
-                )
-                .clickable(onClick = onClick)
-                .padding(top = 12.dp, bottom = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(46.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color.Black.copy(alpha = 0.25f)),
-                contentAlignment = Alignment.Center
-            ) {
-                face?.let {
-                    Image(
-                        modifier = Modifier.size(40.dp),
-                        bitmap = it,
-                        contentDescription = null,
-                        filterQuality = FilterQuality.None
-                    )
-                }
-            }
-            Text(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .then(
-                        if (selected) Modifier.cryoBackground(cryoGradient())
-                        else Modifier.background(CryoGlassColors.Ice.copy(alpha = 0.12f))
-                    )
-                    .padding(horizontal = 8.dp, vertical = 1.dp),
-                text = if (entry.model == SkinModelType.ALEX) "SLIM" else "WIDE",
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, letterSpacing = 1.sp, shadow = null),
-                fontWeight = FontWeight.Black,
-                color = if (selected) CryoGlassColors.Deep else CryoGlassColors.Ice
-            )
-        }
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(4.dp)
-                .size(20.dp)
-                .clip(CircleShape)
-                .background(Color(0xFFFF6B8A).copy(alpha = 0.9f))
-                .border(1.dp, Color.White.copy(alpha = 0.6f), CircleShape)
-                .clickable(onClick = onDelete),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                modifier = Modifier.size(12.dp),
-                painter = painterResource(R.drawable.ic_close),
-                contentDescription = null,
-                tint = Color.White
-            )
-        }
-    }
-}
-
-/** Botão grande do guarda-roupa (Baixar Skins / Capas): ícone à esquerda e o nome do lado. */
-@Composable
-private fun WardrobeBigButton(
-    modifier: Modifier,
-    text: String,
-    primary: Boolean,
-    loading: Boolean,
-    onClick: () -> Unit,
-    icon: @Composable () -> Unit
-) {
-    Row(
-        modifier = modifier
-            .height(54.dp)
-            .then(if (primary) Modifier.cryoGlow(27.dp, selected = true, strength = 0.6f) else Modifier)
-            .clip(CircleShape)
-            .then(
-                if (primary) Modifier.cryoBackground(cryoGradient())
-                else Modifier.background(Brush.horizontalGradient(listOf(CryoGlassColors.Ice.copy(alpha = 0.18f), CryoGlassColors.Aurora.copy(alpha = 0.10f))))
-            )
-            .border(1.5.dp, if (primary) Brush.linearGradient(listOf(Color.White.copy(alpha = 0.8f), CryoGlassColors.Ice)) else cryoBorderBrush(), CircleShape)
-            .clickable(enabled = !loading, onClick = onClick)
-            .padding(start = 8.dp, end = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(if (primary) Color.White.copy(alpha = 0.35f) else CryoGlassColors.Deep.copy(alpha = 0.55f)),
-            contentAlignment = Alignment.Center
-        ) {
-            if (loading) CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp) else icon()
-        }
-        Text(
-            modifier = Modifier.weight(1f),
-            text = text,
-            style = MaterialTheme.typography.titleSmall.copy(shadow = null),
-            fontWeight = FontWeight.Black,
-            color = if (primary) CryoGlassColors.Deep else Color.White,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
-}
-
-/** Miniaturas já montadas (rolar a lista não decodifica a skin de novo). */
-private val skinFrontCache = android.util.LruCache<String, ImageBitmap>(160)
-
-private fun skinFrontKey(file: File, slim: Boolean) = "${file.absolutePath}:${file.lastModified()}:${file.length()}:$slim"
-
-/** Frente da skin (corpo inteiro, 16 x 32 px) para os cartões das skins salvas. */
-private fun skinFrontBitmap(file: File, slim: Boolean): ImageBitmap? {
-    val key = skinFrontKey(file, slim)
-    skinFrontCache.get(key)?.let { return it }
-    return buildSkinFrontBitmap(file, slim)?.also { skinFrontCache.put(key, it) }
-}
-
-private fun buildSkinFrontBitmap(file: File, slim: Boolean): ImageBitmap? = runCatching {
-    val src = android.graphics.BitmapFactory.decodeFile(file.absolutePath) ?: return@runCatching null
-    val modern = src.height >= 64
-    val out = android.graphics.Bitmap.createBitmap(16, 32, android.graphics.Bitmap.Config.ARGB_8888)
-    val c = android.graphics.Canvas(out)
-    fun part(x: Int, y: Int, w: Int, h: Int, dx: Int, dy: Int, mirror: Boolean = false) {
-        if (x + w > src.width || y + h > src.height) return
-        val piece = android.graphics.Bitmap.createBitmap(src, x, y, w, h)
-        val p = if (mirror) {
-            val m = android.graphics.Matrix().apply { preScale(-1f, 1f) }
-            android.graphics.Bitmap.createBitmap(piece, 0, 0, w, h, m, false)
-        } else piece
-        c.drawBitmap(p, dx.toFloat(), dy.toFloat(), null)
-    }
-    val armW = if (slim) 3 else 4
-    val armOff = if (slim) 1 else 0
-    //cabeça, corpo, braços e pernas (frente) + camadas de cima
-    part(8, 8, 8, 8, 4, 0)
-    part(20, 20, 8, 12, 4, 8)
-    part(44, 20, armW, 12, armOff, 8)
-    if (modern) part(36, 52, armW, 12, 12, 8) else part(44, 20, armW, 12, 12, 8, mirror = true)
-    part(4, 20, 4, 12, 4, 20)
-    if (modern) part(20, 52, 4, 12, 8, 20) else part(4, 20, 4, 12, 8, 20, mirror = true)
-    part(40, 8, 8, 8, 4, 0)
-    if (modern) {
-        part(20, 36, 8, 12, 4, 8)
-        part(44, 36, armW, 12, armOff, 8)
-        part(52, 52, armW, 12, 12, 8)
-        part(4, 36, 4, 12, 4, 20)
-        part(4, 52, 4, 12, 8, 20)
-    }
-    out.asImageBitmap()
-}.getOrNull()
-
-/** Cartão de skin salva: corpo inteiro, modelo (WIDE/SLIM) e um X pequeno para apagar. */
-@Composable
-private fun WardrobeSkinCard(
-    entry: SkinLibrary.Entry,
-    selected: Boolean,
-    onClick: () -> Unit,
-    onDelete: () -> Unit
-) {
-    val slim = entry.model == SkinModelType.ALEX
-    val body by produceState(skinFrontCache.get(skinFrontKey(entry.file, slim)), entry.file, entry.model) {
-        if (value == null) value = withContext(Dispatchers.IO) { skinFrontBitmap(entry.file, slim) }
-    }
-    val shape = RoundedCornerShape(20.dp)
-    Box(modifier = Modifier.fillMaxWidth().height(136.dp)) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .then(if (selected) Modifier.cryoGlow(20.dp, selected = true) else Modifier)
-                .clip(shape)
-                .background(
-                    if (selected) Brush.verticalGradient(listOf(CryoGlassColors.Ice.copy(alpha = 0.30f), CryoGlassColors.Navy))
-                    else Brush.verticalGradient(listOf(CryoGlassColors.Navy.copy(alpha = 0.9f), CryoGlassColors.Deep))
-                )
-                .border(
-                    if (selected) 2.dp else 1.dp,
-                    if (selected) cryoBorderBrush(1.5f) else Brush.linearGradient(listOf(CryoGlassColors.Ice.copy(alpha = 0.28f), CryoGlassColors.Ice.copy(alpha = 0.08f))),
-                    shape
-                )
-                .clickable(onClick = onClick)
-                .padding(top = 10.dp, bottom = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            body?.let {
-                Image(
-                    modifier = Modifier.size(width = 42.dp, height = 84.dp),
-                    bitmap = it,
-                    contentDescription = null,
-                    filterQuality = FilterQuality.None
-                )
-            } ?: Spacer(Modifier.size(width = 42.dp, height = 84.dp))
-            Text(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .then(
-                        if (selected) Modifier.cryoBackground(cryoGradient())
-                        else Modifier.background(CryoGlassColors.Ice.copy(alpha = 0.12f))
-                    )
-                    .padding(horizontal = 10.dp, vertical = 1.dp),
-                text = if (entry.model == SkinModelType.ALEX) "SLIM" else "WIDE",
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, letterSpacing = 1.sp, shadow = null),
-                fontWeight = FontWeight.Black,
-                color = if (selected) CryoGlassColors.Deep else CryoGlassColors.Ice
-            )
-        }
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(5.dp)
-                .size(22.dp)
-                .clip(CircleShape)
-                .background(CryoGlassColors.Deep.copy(alpha = 0.75f))
-                .border(1.dp, Color(0xFFFF8FA6).copy(alpha = 0.8f), CircleShape)
-                .clickable(onClick = onDelete),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                modifier = Modifier.size(12.dp),
-                painter = painterResource(R.drawable.ic_close),
-                contentDescription = null,
-                tint = Color(0xFFFF8FA6)
-            )
-        }
-    }
-}
-

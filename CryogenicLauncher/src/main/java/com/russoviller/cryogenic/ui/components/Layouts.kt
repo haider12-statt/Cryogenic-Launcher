@@ -330,7 +330,7 @@ fun TitleAndSummary(
         )
         summary?.let { text ->
             Text(
-                modifier = Modifier.alpha(0.7f),
+                modifier = Modifier.alpha(if (cryoLiquid) 0.92f else 0.7f),
                 text = text,
                 style = summaryStyle
             )

@@ -48,7 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
+import com.russoviller.cryogenic.ui.components.CryoDialog as Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -67,7 +67,6 @@ import com.russoviller.cryogenic.game.version.installed.Version
 import com.russoviller.cryogenic.game.version.installed.VersionsManager
 import com.russoviller.cryogenic.game.version.installed.VersionsManager.isVersionExists
 import com.russoviller.cryogenic.ui.components.MarqueeText
-import com.russoviller.cryogenic.ui.components.NotificationCheck
 import com.russoviller.cryogenic.ui.components.OwnOutlinedTextField
 import com.russoviller.cryogenic.ui.components.SimpleAlertDialog
 import com.russoviller.cryogenic.ui.components.TextTransition
@@ -96,8 +95,6 @@ private const val TAG = "ModifyVersionViewModel"
 /** 版本修改状态操作 */
 sealed interface ModifyOperation {
     data object None : ModifyOperation
-    /** 警告通知权限，可以无视，并进入确认对话框 */
-    data class WarningForNotification(val payload: ModifyPayload) : ModifyOperation
     /** 确认对话框：确认版本名称与变更内容 */
     data class Confirm(val payload: ModifyPayload) : ModifyOperation
     /** 开始修改 */
@@ -281,20 +278,6 @@ fun ModifyVersionOperation(
 ) {
     when (operation) {
         is ModifyOperation.None -> {}
-        is ModifyOperation.WarningForNotification -> {
-            NotificationCheck(
-                text = stringResource(R.string.notification_data_jvm_service_message),
-                onGranted = {
-                    changeOperation(ModifyOperation.Confirm(operation.payload))
-                },
-                onIgnore = {
-                    changeOperation(ModifyOperation.Confirm(operation.payload))
-                },
-                onDismiss = {
-                    changeOperation(ModifyOperation.None)
-                }
-            )
-        }
         is ModifyOperation.Confirm -> {
             val payload = operation.payload
 

@@ -1,0 +1,6 @@
+{
+  "providers": [
+    { "type": "bitmap", "file": "cryogenic:font/icon.png", "ascent": 8, "height": 10, "chars": ["\ue0c7"] },
+    { "type": "bitmap", "file": "cryogenic:font/icon_pc.png", "ascent": 8, "height": 10, "chars": ["\ue0c8"] }
+  ]
+}

@@ -25,6 +25,7 @@ import com.russoviller.cryogenic.game.path.getGameHome
 import com.russoviller.cryogenic.game.versioninfo.models.GameManifest
 import com.russoviller.cryogenic.game.versioninfo.models.VersionManifest
 import com.russoviller.cryogenic.ui.androidText
+import com.russoviller.cryogenic.utils.file.VerifiedFiles
 import com.russoviller.cryogenic.utils.file.formatFileSize
 import com.russoviller.cryogenic.utils.logging.Logger
 import com.russoviller.cryogenic.utils.string.getMessageOrToString
@@ -96,6 +97,8 @@ class MinecraftDownloader(
                         tasks = allDownloadTasks,
                         maxConnections = maxDownloadThreads,
                         retryRounds = 1,
+                        //abrindo o jogo: o que já foi conferido e não mudou não é lido de novo
+                        seen = VerifiedFiles.game.takeIf { mode == DownloadMode.VERIFY_AND_REPAIR },
                         onSnapshot = { snapshot ->
                             task.updateSpeed(snapshot.speedBytesPerSec)
                             task.updateMessage(androidText(

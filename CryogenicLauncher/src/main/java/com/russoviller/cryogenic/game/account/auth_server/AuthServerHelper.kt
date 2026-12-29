@@ -43,7 +43,9 @@ class AuthServerHelper(
     private val password: String,
     private val onSuccess: suspend (Account, Task) -> Unit = { _, _ -> },
     private val onFailed: (th: Throwable) -> Unit = {},
-    private val onFinally: () -> Unit = {}
+    private val onFinally: () -> Unit = {},
+    /** Código da verificação em duas etapas; usado só neste login, nunca é guardado */
+    private val twoFactorCode: String? = null
 ) {
     constructor(
         server: AuthServer,
@@ -51,8 +53,9 @@ class AuthServerHelper(
         password: String,
         onSuccess: suspend (Account, Task) -> Unit = { _, _ -> },
         onFailed: (th: Throwable) -> Unit = {},
-        onFinally: () -> Unit = {}
-    ): this(server.baseUrl, server.serverName, email, password, onSuccess, onFailed, onFinally)
+        onFinally: () -> Unit = {},
+        twoFactorCode: String? = null
+    ): this(server.baseUrl, server.serverName, email, password, onSuccess, onFailed, onFinally, twoFactorCode)
 
     private val apiServer = AuthServerApi(baseUrl)
 
@@ -61,22 +64,31 @@ class AuthServerHelper(
         taskId: String? = null,
         loggingString: String = serverName,
         onlyOneRole: suspend (AuthResult, Task) -> Unit = { _, _ -> },
-        hasMultipleRoles: suspend (AuthResult, Task) -> Unit = { _, _ -> }
+        hasMultipleRoles: suspend (AuthResult, Task) -> Unit = { _, _ -> },
+        /** Última chance antes de falhar; true = o login foi resolvido de outra forma */
+        recover: suspend (Throwable, Task) -> Boolean = { _, _ -> false }
     ) : Task {
         return Task.runTask(
             id = taskId,
             dispatcher = Dispatchers.IO,
             task = { task ->
                 apiServer.login(
-                    context, email, password,
+                    context, email, password, twoFactorCode,
                     onSuccess = { authResult ->
                         if (!Objects.isNull(authResult.selectedProfile)) {
                             onlyOneRole(authResult, task)
-                        } else if (!Objects.isNull(authResult.availableProfiles)) {
+                        } else if (!authResult.availableProfiles.isNullOrEmpty()) {
                             hasMultipleRoles(authResult, task)
+                        } else {
+                            //Conta sem nenhum personagem/apelido no servidor: antes terminava sem avisar nada
+                            throw ResponseException(context.getString(R.string.cryo_auth_no_profile))
                         }
                     },
-                    onFailed = onFailed
+                    onFailed = { th ->
+                        //Só o motivo do servidor: e-mail, senha e código nunca vão para o log
+                        Logger.warning(TAG, "Login refused by $serverName: ${(th as? ResponseException)?.responseMessage ?: th}")
+                        if (!recover(th, task)) onFailed(th)
+                    }
                 )
             },
             onError = { e ->
@@ -117,19 +129,31 @@ class AuthServerHelper(
         if (apiServer.validate(context, account)) return true
 
         return try {
-            val authResult = apiServer.refreshToken(context, account, select = true)
-            account.accessToken = authResult.accessToken
+            refreshSession(context, account)
             true
         } catch (e: ResponseException) {
-            if (e.statusCode == 403) false else throw e
+            if (e.statusCode in REJECTED_TOKEN_STATUS) false else throw e
         }
+    }
+
+    /**
+     * Troca o token guardado por um novo, sem precisar da senha
+     */
+    private suspend fun refreshSession(context: Context, account: Account) {
+        val authResult = apiServer.refreshToken(context, account, select = true)
+        account.accessToken = authResult.accessToken
+        account.clientToken = authResult.clientToken
+        //O apelido pode ter mudado no site; com o antigo o servidor recusa a entrada
+        authResult.selectedProfile
+            ?.takeIf { it.id.replace("-", "") == account.profileId.replace("-", "") && it.name.isNotBlank() }
+            ?.let { account.username = it.name }
     }
 
     /**
      * 使用账号密码重新登录并匹配当前角色，仅在 validate 与 refresh 均被拒绝时调用
      */
     suspend fun passwordLogin(context: Context, account: Account) {
-        val authResult = apiServer.authenticate(context, account.otherAccount!!, password)
+        val authResult = apiServer.authenticate(context, account.otherAccount!!, password, twoFactorCode)
         val selected = authResult.selectedProfile
         val matchedName: String
         val matchedId: String
@@ -158,10 +182,12 @@ class AuthServerHelper(
      */
     fun createNewAccount(
         context: Context,
+        taskId: String? = null,
         selectRole: (List<AuthResult.AvailableProfiles>, (AuthResult.AvailableProfiles) -> Unit) -> Unit
     ) {
         val task = login(
             context,
+            taskId = taskId,
             onlyOneRole = { authResult, task ->
                 val profileId = authResult.selectedProfile!!.id
                 val account: Account = loadFromProfileID(profileId)
@@ -183,9 +209,11 @@ class AuthServerHelper(
     /**
      * 仅仅只是登录外置账号（使用账号密码登录）
      * JUST DO IT!!!
+     * @param refreshOnTwoFactor com a senha já guardada, uma conta com duas etapas é renovada pelo token,
+     * sem pedir um código novo a cada vez
      * @return 登陆的任务对象
      */
-    fun justLogin(context: Context, account: Account): Task {
+    fun justLogin(context: Context, account: Account, refreshOnTwoFactor: Boolean = false): Task {
         fun roleNotFound() { //未找到匹配的ID
             onFailed(ResponseException(context.getString(R.string.account_other_login_role_not_found)))
         }
@@ -210,6 +238,18 @@ class AuthServerHelper(
                     }
                 }
                 roleNotFound()
+            },
+            recover = { th, task ->
+                if (refreshOnTwoFactor && th.needsTwoFactorCode()) {
+                    val renewed = try {
+                        refreshSession(context, account)
+                        true
+                    } catch (e: ResponseException) {
+                        if (e.statusCode in REJECTED_TOKEN_STATUS) false else throw e
+                    }
+                    if (renewed) onSuccess(account, task)
+                    renewed
+                } else false
             },
             taskId = account.uniqueUUID,
             loggingString = account.username

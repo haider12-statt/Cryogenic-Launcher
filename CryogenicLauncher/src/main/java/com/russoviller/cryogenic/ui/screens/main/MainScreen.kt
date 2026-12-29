@@ -19,6 +19,7 @@
 package com.russoviller.cryogenic.ui.screens.main
 
 import com.russoviller.cryogenic.ui.components.cryoShockwave
+import androidx.compose.ui.draw.drawWithContent
 import com.russoviller.cryogenic.ui.components.cryoBackground
 
 import com.russoviller.cryogenic.ui.components.CryoGlassColors
@@ -53,7 +54,9 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -113,6 +116,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.zIndex
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.DisposableEffect
 import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
@@ -180,20 +184,9 @@ fun MainScreen(
     modifyVersionViewModel: ModifyVersionViewModel,
     submitError: (ErrorViewModel.ThrowableMessage) -> Unit
 ) {
-    //监控当前是否有任务正在进行
-    var taskRunning by remember { mutableStateOf(true) }
+    //com alguma tarefa rodando, a tela não apaga
     LaunchedEffect(Unit) {
-        TaskSystem.tasksFlow.collect { tasks ->
-            val noTasks = tasks.isEmpty()
-            eventViewModel.sendKeepScreen(!noTasks)
-            taskRunning = noTasks
-        }
-    }
-
-    val isTaskMenuExpanded = AllSettings.launcherTaskMenuExpanded.state
-
-    fun changeTasksExpandedState() {
-        AllSettings.launcherTaskMenuExpanded.save(!isTaskMenuExpanded)
+        TaskSystem.tasksFlow.collect { tasks -> eventViewModel.sendKeepScreen(tasks.isNotEmpty()) }
     }
 
     /** 回到主页面通用函数 */
@@ -221,6 +214,60 @@ fun MainScreen(
     val inChunkBaseScreen = mainScreenKey is NormalNavKey.ChunkBase
     val inLiveScreen = mainScreenKey is NormalNavKey.TikTokLive
     val inCryoModsScreen = mainScreenKey is NormalNavKey.CryoMods
+    val inCompanionScreen = mainScreenKey is NormalNavKey.Assistant
+    val toCompanionScreen: () -> Unit = {
+        if (!inCompanionScreen) {
+            //entra na sala da Hyoka pelo preto (fade in/out, ~1,2 s no total)
+            com.russoviller.cryogenic.ui.screens.content.companion.CompanionRoomFade.run(entering = true) {
+                screenBackStackModel.mainScreen.removeAndNavigateTo(
+                    removes = screenBackStackModel.clearBeforeNavKeys,
+                    screenKey = NormalNavKey.Assistant
+                )
+            }
+        }
+    }
+    //Hyoka com a voz da nuvem: as falas da próxima entrada na sala ficam baixadas antes (só as que ainda não estão guardadas)
+    val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(4_000); com.russoviller.cryogenic.assistant.AssistantBrain.lookAhead(appContext) }
+    //fade preto da sala: anima aqui (a tela da sala some no meio da saída)
+    val roomFade = remember { androidx.compose.animation.core.Animatable(0f) }
+    val roomScope = rememberCoroutineScope()
+    DisposableEffect(Unit) {
+        var busy = false
+        com.russoviller.cryogenic.ui.screens.content.companion.CompanionRoomFade.runner = { entering, action ->
+            if (!busy) {
+                busy = true
+                roomScope.launch {
+                    try {
+                        roomFade.animateTo(1f, androidx.compose.animation.core.tween(600, easing = androidx.compose.animation.core.LinearEasing))
+                        val room = com.russoviller.cryogenic.ui.screens.content.companion.CompanionRoomFade
+                        if (entering) {
+                            room.hideRoom.value = false; room.roomDrawn = false; room.clearedAt = 0L
+                            action()
+                            //só clareia com ela já desenhada (carregar o 3D leva um instante); se o 3D falhar, abre assim mesmo
+                            kotlinx.coroutines.withTimeoutOrNull(4000) { while (!room.roomDrawn) androidx.compose.runtime.withFrameNanos { } }
+                        } else {
+                            //some com a sala no preto e espera a troca de tela terminar de verdade
+                            room.hideRoom.value = true
+                            androidx.compose.runtime.withFrameNanos { }
+                            androidx.compose.runtime.withFrameNanos { }
+                            action()
+                            kotlinx.coroutines.withTimeoutOrNull(2500) { while (room.roomAlive) androidx.compose.runtime.withFrameNanos { } }
+                        }
+                        androidx.compose.runtime.withFrameNanos { }
+                        androidx.compose.runtime.withFrameNanos { }
+                        roomFade.animateTo(0f, androidx.compose.animation.core.tween(600, easing = androidx.compose.animation.core.LinearEasing))
+                    } finally {
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { roomFade.snapTo(0f) }
+                        com.russoviller.cryogenic.ui.screens.content.companion.CompanionRoomFade.clearedAt = android.os.SystemClock.uptimeMillis()
+                        com.russoviller.cryogenic.ui.screens.content.companion.CompanionRoomFade.hideRoom.value = false
+                        busy = false
+                    }
+                }
+            }
+        }
+        onDispose { com.russoviller.cryogenic.ui.screens.content.companion.CompanionRoomFade.runner = null }
+    }
 
     val toSettingsScreen: () -> Unit = {
         screenBackStackModel.mainScreen.removeAndNavigateTo(
@@ -271,12 +318,15 @@ fun MainScreen(
     val idleAutoEnabled = AllSettings.cryoIdleAutoEnabled.state
     val idleTimeoutSeconds = AllSettings.cryoIdleTimeoutSeconds.state
     val lifecycleOwner = LocalLifecycleOwner.current
+    val windowInfo = androidx.compose.ui.platform.LocalWindowInfo.current
     LaunchedEffect(inLauncherScreen, idle, idleAutoEnabled, idleTimeoutSeconds, lifecycleOwner) {
         if (!idleAutoEnabled || !inLauncherScreen || idle) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             CryoIdleMode.touch()
             val timeoutMs = CryoIdleMode.clampSeconds(idleTimeoutSeconds) * 1000L
             while (true) {
+                //com uma janela aberta por cima (ex.: a do wallpaper) os toques são dela: o tempo só conta com a tela livre
+                if (!windowInfo.isWindowFocused) CryoIdleMode.touch()
                 val remaining = timeoutMs - (SystemClock.elapsedRealtime() - CryoIdleMode.lastInteraction)
                 if (remaining <= 0L) {
                     CryoIdleMode.active = true
@@ -334,8 +384,12 @@ fun MainScreen(
                 .cryoShockwave(
                     radiusFraction = { com.russoviller.cryogenic.ui.components.CryoInterface2.revealFraction() },
                     amplitude = { com.russoviller.cryogenic.ui.components.CryoInterface2.waveAmplitude() },
-                    centerInWindow = { com.russoviller.cryogenic.ui.components.CryoInterface2.waveCenter() }
-                ),
+                    centerInWindow = { com.russoviller.cryogenic.ui.components.CryoInterface2.waveCenter() },
+                    wobble = { com.russoviller.cryogenic.ui.components.CryoInterface2.waveWobble() },
+                    time = { com.russoviller.cryogenic.ui.components.CryoInterface2.time.floatValue }
+                )
+                //com a cena do Liquid Glass cobrindo tudo, a GPU fica só para ela
+                .drawWithContent { if (!com.russoviller.cryogenic.ui.components.CryoInterface2.covered) drawContent() },
             color = Color.Transparent,
             contentColor = onBackgroundColor()
         ) {
@@ -572,7 +626,8 @@ fun MainScreen(
                     .fillMaxSize()
                     .onSizeChanged { rowWidth = it.width }
             ) {
-                if (!sidebarRight) sidebarBlock()
+                //na sala da Hyoka não tem nada do Launcher em volta (só as coisas dela)
+                if (!sidebarRight && !inCompanionScreen) sidebarBlock()
 
                 Column(
                     modifier = Modifier
@@ -584,7 +639,7 @@ fun MainScreen(
                         }
                 ) {
                     val bannerContext = androidx.compose.ui.platform.LocalContext.current
-                    com.russoviller.cryogenic.legal.CryoUnofficialBanner(
+                    if (!inCompanionScreen) com.russoviller.cryogenic.legal.CryoUnofficialBanner(
                         openLink = { url ->
                             runCatching {
                                 bannerContext.startActivity(
@@ -594,25 +649,22 @@ fun MainScreen(
                             }
                         }
                     )
-                    TopBar(
+                    if (!inCompanionScreen) TopBar(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(50.dp),
                         mainScreenKey = mainScreenKey,
                         inLauncherScreen = inLauncherScreen,
-                        taskRunning = taskRunning,
-                        isTasksExpanded = isTaskMenuExpanded,
                         contentColor = onBackgroundColor(),
                         onScreenBack = {
                             screenBackStackModel.mainScreen.backStack.removeFirstOrNull()
                         },
                         toAccountsScreen = toAccountsScreen,
                         openFileManager = openFileManager,
-                        changeExpandedState = {
-                            changeTasksExpandedState()
-                        },
                         idle = idle,
                         onToggleIdle = toggleIdle,
+                        inCompanionScreen = inCompanionScreen,
+                        toCompanionScreen = toCompanionScreen,
                     )
 
                     Box(
@@ -632,21 +684,23 @@ fun MainScreen(
                             )
                         }
 
-                        TaskMenu(
-                            isExpanded = isTaskMenuExpanded && !idle,
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .fillMaxWidth(0.3f)
-                                .align(Alignment.CenterStart)
-                                .padding(all = 6.dp)
-                        ) {
-                            changeTasksExpandedState()
-                        }
                     }
                 }
 
-                if (sidebarRight) sidebarBlock()
+                if (sidebarRight && !inCompanionScreen) sidebarBlock()
             }
+        }
+
+        //downloads e instalações rodando por trás: flutuam por cima de qualquer tela
+        com.russoviller.cryogenic.ui.screens.content.tasks.CryoTaskIsland(visible = !inCompanionScreen && !idle)
+
+        //segurar o cartão 16:9 ou o 9:16 da tela inicial: o menu dos wallpapers salvos, por cima de tudo
+        com.russoviller.cryogenic.ui.screens.content.home.SavedWallpapersOverlay()
+        com.russoviller.cryogenic.ui.screens.content.home.CloseSavedWallpapersWhen(away = !inLauncherScreen || idle)
+        //o que já está na tela entra nos menus mesmo que a pessoa nunca abra um deles (espera o Launcher terminar de abrir)
+        LaunchedEffect(Unit) {
+            delay(4000L)
+            com.russoviller.cryogenic.extras.SavedWallpapers.refresh()
         }
 
         //Cutscene da Interface 2.0: por cima de qualquer tela do Launcher
@@ -654,13 +708,19 @@ fun MainScreen(
         //Liquid Glass sem cutscene: a interface vira vidro numa onda que sai do botão
         com.russoviller.cryogenic.ui.components.Interface2Morph(modifier = Modifier.fillMaxSize())
 
-        com.russoviller.cryogenic.sponsor.CryoSponsorsHost(
-            onSupport = {
-                if (!inDonationScreen) {
-                    screenBackStackModel.mainScreen.navigateTo(screenKey = NormalNavKey.Donation)
-                }
-            }
-        )
+        if (roomFade.value > 0f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = roomFade.value }
+                    .background(Color.Black)
+                    .pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+                        }
+                    }
+            )
+        }
     }
 }
 
@@ -668,16 +728,15 @@ fun MainScreen(
 private fun <E: TitledNavKey> TopBar(
     mainScreenKey: E?,
     inLauncherScreen: Boolean,
-    taskRunning: Boolean,
-    isTasksExpanded: Boolean,
     modifier: Modifier = Modifier,
     contentColor: Color,
     onScreenBack: () -> Unit,
     toAccountsScreen: () -> Unit,
     openFileManager: () -> Unit,
-    changeExpandedState: () -> Unit,
     idle: Boolean,
     onToggleIdle: () -> Unit,
+    inCompanionScreen: Boolean = false,
+    toCompanionScreen: () -> Unit = {},
 ) {
     CompositionLocalProvider(
         LocalContentColor provides contentColor
@@ -754,34 +813,16 @@ private fun <E: TitledNavKey> TopBar(
             }
             Spacer(Modifier.weight(1f))
 
-            AnimatedVisibility(
-                visible = !(isTasksExpanded || taskRunning) && !idle,
-                enter = slideInVertically(initialOffsetY = { -50 }) + fadeIn(),
-                exit = slideOutVertically(targetOffsetY = { -50 }) + fadeOut()
-            ) {
-                Row(
-                    modifier = Modifier
-                        .padding(end = 8.dp)
-                        .clip(shape = MaterialTheme.shapes.large)
-                        .clickable { changeExpandedState() }
-                        .padding(all = 8.dp)
-                        .width(120.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    LinearProgressIndicator(modifier = Modifier.weight(1f))
-                    Icon(
-                        modifier = Modifier.size(22.dp),
-                        painter = painterResource(R.drawable.ic_assignment_filled),
-                        contentDescription = stringResource(R.string.main_task_menu)
-                    )
-                }
-            }
-
             if (!idle) {
                 com.russoviller.cryogenic.ui.components.Interface2Button(modifier = Modifier.padding(end = 8.dp))
+                //Aba da personagem (sofá); o Multiplayer foi para o cartão da versão na tela inicial
+                CompanionTopButton(selected = inCompanionScreen, onClick = toCompanionScreen)
             }
-            IdleToggleButton(idle = idle, onClick = onToggleIdle)
+            //O olho para entrar no modo descanso fica no cartão principal da tela inicial;
+            //aqui só aparece a pílula para sair do modo descanso.
+            if (idle) {
+                IdleToggleButton(idle = idle, onClick = onToggleIdle)
+            }
 
             AnimatedVisibility(
                 visible = !idle,
@@ -873,6 +914,56 @@ private fun TopBarClock() {
             style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
             fontWeight = FontWeight.Bold,
             color = Color.White,
+            maxLines = 1
+        )
+    }
+}
+
+/**
+ * Botão redondo da aba da personagem (sofá), no mesmo estilo do botão do modo descanso.
+ */
+@Composable
+private fun CompanionTopButton(selected: Boolean, onClick: () -> Unit) {
+    val label = stringResource(R.string.cryo_companion_title)
+    //botão do tamanho dos outros (sofá) com o "Beta" dourado por cima, na parte de cima do botão
+    //(a sala da Hyoka ainda está em desenvolvimento)
+    Box(contentAlignment = Alignment.TopCenter) {
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .then(if (selected) Modifier.cryoGlow(19.dp, selected = true, strength = 0.8f) else Modifier)
+                .cryoGlass(shape = cryoGlassShape(19.dp), glow = false, cornerRadius = 19.dp)
+                .clickable(onClickLabel = label, onClick = onClick)
+                .padding(4.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(CircleShape)
+                    .cryoBackground(cryoGradient()),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    modifier = Modifier.size(20.dp),
+                    painter = painterResource(R.drawable.ic_cryo_sofa),
+                    contentDescription = label,
+                    tint = CryoGlassColors.Deep
+                )
+            }
+        }
+        Text(
+            modifier = Modifier.offset(y = (-6).dp),
+            text = "Beta",
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 10.sp,
+                lineHeight = 10.sp,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Black,
+                brush = androidx.compose.ui.graphics.Brush.linearGradient(
+                    listOf(androidx.compose.ui.graphics.Color(0xFFFFE27A), androidx.compose.ui.graphics.Color(0xFFFFB300), androidx.compose.ui.graphics.Color(0xFFE09A00))
+                ),
+                shadow = androidx.compose.ui.graphics.Shadow(androidx.compose.ui.graphics.Color(0xE6000000), blurRadius = 5f)
+            ),
             maxLines = 1
         )
     }
@@ -1055,6 +1146,17 @@ private fun NavigationUI(
                         }
                     )
                 }
+                entry<NormalNavKey.Assistant> {
+                    com.russoviller.cryogenic.ui.screens.content.companion.CompanionScreen(
+                        onPlay = { version -> eventViewModel.sendEvent(EventViewModel.Event.Launch.Game(version)) }
+                    )
+                }
+                entry<NormalNavKey.Multiplayer> {
+                    com.russoviller.cryogenic.ui.screens.content.MultiplayerScreen(
+                        backScreenViewModel = screenBackStackModel,
+                        eventViewModel = eventViewModel
+                    )
+                }
                 entry<NormalNavKey.TikTokLive> { key ->
                     com.russoviller.cryogenic.live.TikTokLiveScreen(
                         key = key,
@@ -1146,177 +1248,5 @@ private fun NavigationUI(
         )
     } else {
         Box(modifier)
-    }
-}
-
-@Composable
-private fun TaskMenu(
-    isExpanded: Boolean,
-    modifier: Modifier = Modifier,
-    changeExpandedState: () -> Unit = {}
-) {
-    val tasks by TaskSystem.tasksFlow.collectAsStateWithLifecycle()
-    val show = isExpanded && tasks.isNotEmpty()
-
-    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    AnimatedVisibility(
-        modifier = modifier,
-        enter = slideInHorizontally(
-            initialOffsetX = { if (isRtl) it else -it },
-            animationSpec = getAnimateTween()
-        ) + fadeIn(),
-        exit = slideOutHorizontally(
-            targetOffsetX = { if (isRtl) it else -it },
-            animationSpec = getAnimateTween()
-        ) + fadeOut(),
-        visible = show
-    ) {
-        BackgroundCard(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(all = 6.dp),
-            influencedByBackground = false,
-            shape = MaterialTheme.shapes.extraLarge,
-            colors = CardDefaults.cardColors(
-                containerColor = backgroundColor(),
-                contentColor = onBackgroundColor()
-            ),
-            elevation = CardDefaults.elevatedCardElevation(defaultElevation = 6.dp)
-        ) {
-            Column {
-                CardTitleLayout(blur = 0) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp)
-                            .padding(top = 8.dp, bottom = 4.dp)
-                    ) {
-                        IconButton(
-                            modifier = Modifier
-                                .size(28.dp)
-                                .align(Alignment.CenterStart),
-                            onClick = changeExpandedState
-                        ) {
-                            Icon(
-                                modifier = Modifier.size(28.dp),
-                                painter = painterResource(R.drawable.ic_arrow_left_rounded),
-                                contentDescription = stringResource(R.string.generic_collapse)
-                            )
-                        }
-
-                        Text(
-                            modifier = Modifier.align(Alignment.Center),
-                            text = stringResource(R.string.main_task_menu)
-                        )
-                    }
-                }
-
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .weight(1f),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                ) {
-                    items(tasks, key = { it.id }) { task ->
-                        val taskProgress by task.progress.collectAsStateWithLifecycle()
-                        val taskMessage by task.message.collectAsStateWithLifecycle()
-                        val rateBytesPerSec by task.rateBytesPerSec.collectAsStateWithLifecycle()
-
-                        TaskItem(
-                            taskProgress = taskProgress,
-                            taskMessage = taskMessage,
-                            rateBytesPerSec = rateBytesPerSec,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 6.dp)
-                        ) {
-                            //取消任务
-                            TaskSystem.cancelTask(task.id)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun TaskItem(
-    taskProgress: Float,
-    taskMessage: AndroidStringText?,
-    rateBytesPerSec: Long?,
-    modifier: Modifier = Modifier,
-    shape: Shape = MaterialTheme.shapes.large,
-    color: Color = cardColor(false),
-    contentColor: Color = onCardColor(),
-    onCancelClick: () -> Unit = {}
-) {
-    Surface(
-        modifier = modifier,
-        shape = shape,
-        color = color,
-        contentColor = contentColor,
-    ) {
-        Row(
-            modifier = Modifier.padding(all = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            IconButton(
-                modifier = Modifier
-                    .size(24.dp)
-                    .align(Alignment.CenterVertically),
-                onClick = onCancelClick
-            ) {
-                Icon(
-                    modifier = Modifier.size(20.dp),
-                    painter = painterResource(R.drawable.ic_close),
-                    contentDescription = stringResource(R.string.generic_cancel)
-                )
-            }
-
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .align(Alignment.CenterVertically)
-            ) {
-                taskMessage?.let { message ->
-                    AndroidStringText(
-                        text = message,
-                        style = MaterialTheme.typography.labelMedium
-                    )
-                }
-
-                if (taskProgress < 0) { //负数则代表不确定
-                    LinearProgressIndicator(
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                } else {
-                    LinearProgressIndicator(
-                        progress = { taskProgress },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    taskProgress.takeIf { it >= 0f }?.let { progress ->
-                        Text(
-                            text = "${(progress * 100).toInt()}%",
-                            style = MaterialTheme.typography.labelMedium
-                        )
-                    }
-                    rateBytesPerSec?.let { bytes ->
-                        val text = remember(bytes) { "${formatFileSize(bytes)}/s" }
-                        Text(
-                            text = text,
-                            style = MaterialTheme.typography.labelMedium
-                        )
-                    }
-                }
-            }
-        }
     }
 }

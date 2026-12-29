@@ -1,3 +1,22 @@
+/*
+ * Cryogenic Launcher
+ * Copyright (C) 2026 RussoViller
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/gpl-3.0.txt>.
+ *
+ * Additional terms under Section 7 of the License: see RVCLapk1.2.md, Section 3.
+ */
+
 package com.russoviller.cryogenic.streamer
 
 import androidx.compose.runtime.getValue
@@ -5,6 +24,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.russoviller.cryogenic.live.LiveClient
 import com.russoviller.cryogenic.setting.AllSettings
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -31,7 +51,15 @@ data class StreamOverlay(
     val cropL: Float = 0f,
     val cropT: Float = 0f,
     val cropR: Float = 1f,
-    val cropB: Float = 1f
+    val cropB: Float = 1f,
+    /** só quem assiste a live vê (ver StreamLiveOnly) */
+    val liveOnly: Boolean = false,
+    /** o lugar dele na live em pé (frações do vídeo 9:16); [tw] negativo = ainda não foi posto, vai para o lugar inicial */
+    val tx: Float = 0f,
+    val ty: Float = 0f,
+    val tw: Float = -1f,
+    /** na live em pé: aparece também na tela da pessoa, no lugar que ele tem deitado (ver StreamLiveOnly.twin) */
+    val tallPhone: Boolean = false
 ) {
     /** Tamanho do recorte, em pixels da página. */
     val cropWidth: Float get() = (cropR - cropL) * pageW
@@ -44,7 +72,7 @@ data class StreamOverlay(
 
 /** Estado das sobreposições no processo do jogo (lido e salvo nos ajustes). */
 object StreamOverlayStore {
-    const val COUNT = 4
+    const val COUNT = 5
     const val MIN_SIZE = 0.06f
     const val MIN_CROP = 0.04f
 
@@ -53,12 +81,13 @@ object StreamOverlayStore {
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
-    /** Posições iniciais: um canto da tela para cada uma. */
+    /** Posições iniciais: um canto da tela para cada uma, e a última no meio de cima. */
     val defaults = listOf(
         StreamOverlay(x = 0.02f, y = 0.04f, w = 0.30f, h = 0.18f),
         StreamOverlay(x = 0.68f, y = 0.04f, w = 0.30f, h = 0.18f),
         StreamOverlay(x = 0.02f, y = 0.66f, w = 0.30f, h = 0.28f),
-        StreamOverlay(x = 0.68f, y = 0.66f, w = 0.30f, h = 0.28f)
+        StreamOverlay(x = 0.68f, y = 0.66f, w = 0.30f, h = 0.28f),
+        StreamOverlay(x = 0.35f, y = 0.04f, w = 0.30f, h = 0.18f)
     )
 
     val slots = mutableStateListOf<StreamOverlay>()
@@ -113,10 +142,12 @@ object StreamOverlayStore {
         val saved = runCatching {
             json.decodeFromString<List<StreamOverlay>>(AllSettings.cryoStreamOverlays.getValue())
         }.getOrNull().orEmpty()
-        slots.clear()
-        for (i in 0 until COUNT) slots.add(saved.getOrNull(i)?.let(::sanitize) ?: defaults[i])
+        slots.put((0 until COUNT).map { i -> saved.getOrNull(i)?.let(::sanitize) ?: defaults[i] })
         volume = runCatching { AllSettings.cryoStreamOverlayVolume.getValue() }.getOrDefault(100).coerceIn(0, 100)
     }
+
+    /** Lê de novo o que está guardado: outro processo (jogo, launcher ou o serviço da live) pode ter mudado. */
+    fun refresh() { if (loaded) { loaded = false; ensureLoaded() } }
 
     private fun sanitize(o: StreamOverlay): StreamOverlay {
         val w = o.w.coerceIn(MIN_SIZE, 1f)
@@ -132,7 +163,8 @@ object StreamOverlayStore {
             cropL = l,
             cropT = t,
             cropR = o.cropR.coerceIn(l + MIN_CROP, 1f),
-            cropB = o.cropB.coerceIn(t + MIN_CROP, 1f)
+            cropB = o.cropB.coerceIn(t + MIN_CROP, 1f),
+            tw = if (o.tw < 0f) -1f else o.tw.coerceIn(MIN_SIZE, 1f)
         )
     }
 
@@ -153,9 +185,21 @@ object StreamOverlayStore {
         if (save) save()
     }
 
+    /** Está ligado e tem um link que dá para abrir. */
+    fun shows(o: StreamOverlay): Boolean = o.enabled && normalizeUrl(o.url) != null
+
+    /** Esvazia o widget (o lugar dele na tela continua guardado). */
+    fun clear(index: Int) = update(index) { StreamOverlay(x = it.x, y = it.y, w = it.w, tx = it.tx, ty = it.ty, tw = it.tw) }
+
+    /** Abre a página de novo (ela travou, ou a pessoa mudou alguma coisa no site). */
+    fun reload(index: Int) { reloadHere(index); LiveClient.overlaysChanged(index) }
+    internal fun reloadHere(index: Int) { reloads[index] = (reloads[index] ?: 0) + 1 }
+    val reloads = androidx.compose.runtime.mutableStateMapOf<Int, Int>()
+
     fun changeVolume(value: Int) {
         volume = value.coerceIn(0, 100)
         AllSettings.cryoStreamOverlayVolume.save(volume)
+        LiveClient.overlaysChanged()
     }
 
     fun resetPositions() {
@@ -168,6 +212,7 @@ object StreamOverlayStore {
 
     fun save() {
         AllSettings.cryoStreamOverlays.save(json.encodeToString(slots.toList()))
+        LiveClient.overlaysChanged()
     }
 
     /** Link utilizável (com https:// quando faltar), ou null se estiver vazio/inválido. */
@@ -177,4 +222,9 @@ object StreamOverlayStore {
         val withScheme = if (s.startsWith("http://", true) || s.startsWith("https://", true)) s else "https://$s"
         return withScheme.takeIf { android.util.Patterns.WEB_URL.matcher(it).find() }
     }
+}
+
+/** Troca só o que mudou (o que ficou igual não é montado de novo). */
+internal fun <T> androidx.compose.runtime.snapshots.SnapshotStateList<T>.put(all: List<T>) {
+    if (size != all.size) { clear(); addAll(all) } else all.forEachIndexed { i, v -> if (this[i] != v) this[i] = v }
 }

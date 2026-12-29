@@ -1,9 +1,30 @@
+/*
+ * Cryogenic Launcher
+ * Copyright (C) 2026 RussoViller
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/gpl-3.0.txt>.
+ *
+ * Additional terms under Section 7 of the License: see RVCLapk1.2.md, Section 3.
+ */
+
 package com.russoviller.cryogenic.streamer
 
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
 import androidx.compose.runtime.getValue
@@ -13,6 +34,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import com.russoviller.cryogenic.live.LiveClient
 import com.russoviller.cryogenic.setting.AllSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -40,7 +62,13 @@ data class StreamImage(
     val cropL: Float = 0f,
     val cropT: Float = 0f,
     val cropR: Float = 1f,
-    val cropB: Float = 1f
+    val cropB: Float = 1f,
+    /** só quem assiste a live vê */
+    val liveOnly: Boolean = false,
+    /** o lugar dela na live em pé (frações do vídeo 9:16); [tw] negativo = ainda não foi posta, vai para uma das faixas */
+    val tx: Float = 0f,
+    val ty: Float = 0f,
+    val tw: Float = -1f
 ) {
     val hasImage: Boolean get() = file.isNotEmpty() && imgW > 0 && imgH > 0
     val cropWidth: Float get() = (cropR - cropL) * imgW
@@ -66,7 +94,13 @@ data class StreamText(
     val bg: Boolean = true,
     val bgColor: Int = 0xFF0A1A2E.toInt(),
     val bgOpacity: Int = 60,
-    val bgRound: Int = 10
+    val bgRound: Int = 10,
+    /** só quem assiste a live vê */
+    val liveOnly: Boolean = false,
+    /** o lugar dele na live em pé; [tsize] 0 = ainda não foi posto */
+    val tx: Float = 0f,
+    val ty: Float = 0f,
+    val tsize: Int = 0
 )
 
 enum class StreamEditMode { IMAGES, TEXTS }
@@ -79,6 +113,8 @@ object StreamExtrasStore {
     const val MIN_CROP = 0.04f
     const val TEXT_MIN = 8
     const val TEXT_MAX = 120
+    /** na live em pé a imagem pode passar da borda (serve de fundo): até 12 vezes a largura do vídeo */
+    const val TALL_MAX = 12f
 
     /** Maior lado salvo: imagens maiores são reduzidas ao importar (economiza memória). */
     private const val MAX_SIDE = 2048
@@ -108,15 +144,16 @@ object StreamExtrasStore {
         val savedTexts = runCatching {
             json.decodeFromString<List<StreamText>>(AllSettings.cryoStreamTexts.getValue())
         }.getOrNull().orEmpty()
-        images.clear()
-        for (i in 0 until IMAGE_COUNT) {
+        images.put((0 until IMAGE_COUNT).map { i ->
             val s = savedImages.getOrNull(i)?.let(::sanitizeImage)
             // arquivo apagado por fora: o quadrado volta a ficar vazio
-            images.add(if (s != null && s.hasImage && File(s.file).isFile) s else defaultImage(i))
-        }
-        texts.clear()
-        for (i in 0 until TEXT_COUNT) texts.add(savedTexts.getOrNull(i)?.let(::sanitizeText) ?: defaultText(i))
+            if (s != null && s.hasImage && File(s.file).isFile) s else defaultImage(i)
+        })
+        texts.put((0 until TEXT_COUNT).map { i -> savedTexts.getOrNull(i)?.let(::sanitizeText) ?: defaultText(i) })
     }
+
+    /** Lê de novo o que está guardado: outro processo pode ter mudado. */
+    fun refresh() { if (loaded) { loaded = false; ensureLoaded(); StreamImageCache.keep(images.map { it.file }) } }
 
     private fun sanitizeImage(o: StreamImage): StreamImage {
         val w = o.w.coerceIn(MIN_SIZE, 1f)
@@ -130,7 +167,8 @@ object StreamExtrasStore {
             cropL = l,
             cropT = t,
             cropR = o.cropR.coerceIn(l + MIN_CROP, 1f),
-            cropB = o.cropB.coerceIn(t + MIN_CROP, 1f)
+            cropB = o.cropB.coerceIn(t + MIN_CROP, 1f),
+            tw = if (o.tw < 0f) -1f else o.tw.coerceIn(MIN_SIZE, TALL_MAX)
         )
     }
 
@@ -139,6 +177,7 @@ object StreamExtrasStore {
         x = o.x.coerceIn(0f, 0.98f),
         y = o.y.coerceIn(0f, 0.98f),
         size = o.size.coerceIn(TEXT_MIN, TEXT_MAX),
+        tsize = if (o.tsize <= 0) 0 else o.tsize.coerceIn(TEXT_MIN, TEXT_MAX),
         opacity = o.opacity.coerceIn(0, 100),
         glow = o.glow.coerceIn(0, 100),
         bgOpacity = o.bgOpacity.coerceIn(0, 100),
@@ -168,8 +207,14 @@ object StreamExtrasStore {
         if (save) saveTexts()
     }
 
-    fun saveImages() = AllSettings.cryoStreamImages.save(json.encodeToString(images.toList()))
-    fun saveTexts() = AllSettings.cryoStreamTexts.save(json.encodeToString(texts.toList()))
+    fun saveImages() { AllSettings.cryoStreamImages.save(json.encodeToString(images.toList())); LiveClient.overlaysChanged() }
+    fun saveTexts() { AllSettings.cryoStreamTexts.save(json.encodeToString(texts.toList())); LiveClient.overlaysChanged() }
+
+    fun shows(o: StreamImage): Boolean = o.enabled && o.hasImage
+    fun shows(o: StreamText): Boolean = o.enabled && o.text.isNotBlank()
+
+    /** Apaga o texto e o estilo dele (o lugar na tela continua). */
+    fun removeText(index: Int) = updateText(index) { StreamText(x = it.x, y = it.y, tx = it.tx, ty = it.ty, tsize = it.tsize) }
 
     fun removeImage(index: Int) {
         ensureLoaded()
@@ -214,7 +259,9 @@ object StreamExtrasStore {
                 old.copy(
                     file = file.absolutePath, enabled = true, imgW = w, imgH = h,
                     w = (0.25f * w / h * 9f / 16f).coerceIn(0.08f, 0.5f),
-                    cropL = 0f, cropT = 0f, cropR = 1f, cropB = 1f
+                    cropL = 0f, cropT = 0f, cropR = 1f, cropB = 1f,
+                    //imagem nova: na live em pé ela volta para a faixa
+                    tw = -1f
                 )
             )
             saveImages()
@@ -225,7 +272,7 @@ object StreamExtrasStore {
     /** Maior GIF aceito (o arquivo é copiado como está). */
     private const val MAX_GIF_BYTES = 30L * 1024 * 1024
 
-    private fun isGif(context: Context, uri: Uri): Boolean {
+    internal fun isGif(context: Context, uri: Uri): Boolean {
         if (context.contentResolver.getType(uri)?.equals("image/gif", ignoreCase = true) == true) return true
         return runCatching {
             context.contentResolver.openInputStream(uri)?.use { input ->
@@ -236,10 +283,9 @@ object StreamExtrasStore {
         }.getOrDefault(false)
     }
 
-    private suspend fun importGif(context: Context, index: Int, uri: Uri): Boolean {
-        val dir = File(context.filesDir, "stream_images").apply { mkdirs() }
-        val file = File(dir, "gif_${index}_${System.currentTimeMillis()}.gif")
-        val copied = runCatching {
+    /** Copia o GIF como ele veio, para manter a animação. false = grande demais, estragado ou não deu para ler. */
+    internal fun copyGif(context: Context, uri: Uri, file: File): Boolean {
+        val ok = runCatching {
             context.contentResolver.openInputStream(uri)?.use { input ->
                 file.outputStream().use { out ->
                     val buf = ByteArray(64 * 1024)
@@ -252,17 +298,25 @@ object StreamExtrasStore {
                         out.write(buf, 0, n)
                     }
                 }
-                true
+                sizeOf(file) != null
             } ?: false
         }.getOrDefault(false)
+        if (!ok) file.delete()
+        return ok
+    }
+
+    /** Largura e altura da imagem, sem abrir ela inteira. */
+    internal fun sizeOf(file: File): Pair<Int, Int>? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        if (copied) BitmapFactory.decodeFile(file.absolutePath, bounds)
-        val w = bounds.outWidth
-        val h = bounds.outHeight
-        if (!copied || w <= 0 || h <= 0) {
-            file.delete()
-            return false
-        }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        return if (bounds.outWidth > 0 && bounds.outHeight > 0) bounds.outWidth to bounds.outHeight else null
+    }
+
+    private suspend fun importGif(context: Context, index: Int, uri: Uri): Boolean {
+        val dir = File(context.filesDir, "stream_images").apply { mkdirs() }
+        val file = File(dir, "gif_${index}_${System.currentTimeMillis()}.gif")
+        if (!copyGif(context, uri, file)) return false
+        val (w, h) = sizeOf(file) ?: return false
         withContext(Dispatchers.Main) {
             ensureLoaded()
             val old = images[index]
@@ -271,7 +325,9 @@ object StreamExtrasStore {
                 old.copy(
                     file = file.absolutePath, enabled = true, imgW = w, imgH = h,
                     w = (0.25f * w / h * 9f / 16f).coerceIn(0.08f, 0.5f),
-                    cropL = 0f, cropT = 0f, cropR = 1f, cropB = 1f
+                    cropL = 0f, cropT = 0f, cropR = 1f, cropB = 1f,
+                    //imagem nova: na live em pé ela volta para a faixa
+                    tw = -1f
                 )
             )
             saveImages()
@@ -279,14 +335,14 @@ object StreamExtrasStore {
         return true
     }
 
-    private fun decodeScaled(context: Context, uri: Uri): Bitmap? {
+    internal fun decodeScaled(context: Context, uri: Uri, maxSide: Int = MAX_SIDE): Bitmap? {
         if (Build.VERSION.SDK_INT >= 28) {
             val source = ImageDecoder.createSource(context.contentResolver, uri)
             return ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
                 decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
                 val side = max(info.size.width, info.size.height)
-                if (side > MAX_SIDE) {
-                    val s = MAX_SIDE.toFloat() / side
+                if (side > maxSide) {
+                    val s = maxSide.toFloat() / side
                     decoder.setTargetSize(
                         (info.size.width * s).roundToInt().coerceAtLeast(1),
                         (info.size.height * s).roundToInt().coerceAtLeast(1)
@@ -298,9 +354,13 @@ object StreamExtrasStore {
         context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
         var sample = 1
-        while (max(bounds.outWidth, bounds.outHeight) / sample > MAX_SIDE) sample *= 2
+        while (max(bounds.outWidth, bounds.outHeight) / sample > maxSide) sample *= 2
         val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-        return context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
+        val bitmap = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) } ?: return null
+        //foto da câmera: o Android 8 não vira a imagem sozinho
+        val turn = context.contentResolver.openInputStream(uri)?.use { runCatching { ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, 0) }.getOrDefault(0) }
+        val degrees = when (turn) { ExifInterface.ORIENTATION_ROTATE_90 -> 90f; ExifInterface.ORIENTATION_ROTATE_180 -> 180f; ExifInterface.ORIENTATION_ROTATE_270 -> 270f; else -> return bitmap }
+        return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, Matrix().apply { setRotate(degrees) }, true)
     }
 }
 
@@ -322,4 +382,7 @@ object StreamImageCache {
     fun forget(path: String) {
         cache.remove(path)
     }
+
+    /** Solta da memória as que não estão mais em uso. */
+    fun keep(paths: List<String>) { (cache.keys.toList() - paths.toSet()).forEach(cache::remove) }
 }

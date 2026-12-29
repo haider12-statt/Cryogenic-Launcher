@@ -6,6 +6,7 @@
 #include <environ/environ.h>
 #include <android/log.h>
 #include "osm_bridge.h"
+#include "gpu_timer.h"
 
 static const char* g_LogTag = "GLBridge";
 static __thread osm_render_window_t* currentBundle;
@@ -127,11 +128,13 @@ void osm_swap_buffers() {
             osm_release_window();
 
     osm_apply_current_ll();
+    cryo_gpu_timer_osm_frame_end(currentBundle->context);
     glFinish_p(); // this will force osmesa to write the last rendered image into the buffer
 
     if(currentBundle->nativeSurface != NULL && !currentBundle->disable_rendering)
         if(ANativeWindow_unlockAndPost(currentBundle->nativeSurface) != 0)
             osm_release_window();
+    cryo_gpu_timer_osm_frame_begin(currentBundle->context);
 }
 
 void osm_setup_window() {

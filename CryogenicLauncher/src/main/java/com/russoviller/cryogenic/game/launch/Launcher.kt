@@ -58,6 +58,10 @@ import java.io.File
 import java.io.IOException
 import java.util.Locale
 import java.util.TimeZone
+import com.russoviller.cryogenic.utils.file.VerifiedFiles
+import com.russoviller.cryogenic.utils.platform.modestDevice
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 
 private const val TAG = "Launcher"
 
@@ -100,8 +104,11 @@ abstract class Launcher(
      */
     private suspend fun verifyCoreComponents(context: Context) = withContext(Dispatchers.IO) {
         val components = listOf(Components.LAUNCHER, Components.CACIOCAVALLO17, Components.CACIOCAVALLO, Components.AUTH_LIBS)
-        for (component in components) {
-            val check = runCatching { com.russoviller.cryogenic.components.ComponentIntegrity.damagedFiles(context, component) }
+        VerifiedFiles.components.load()
+        //um por núcleo, em vez de um esperando o outro
+        val checks = components.map { c -> async { runCatching { com.russoviller.cryogenic.components.ComponentIntegrity.damagedFiles(context, c, VerifiedFiles.components) } } }.awaitAll()
+        VerifiedFiles.components.save()
+        for ((component, check) in components.zip(checks)) {
             check.exceptionOrNull()?.let { e ->
                 LoggerBridge.appendInfo("Components: could not check ${component.displayName}: ${e.getMessageOrToString()}")
             }
@@ -386,7 +393,7 @@ abstract class Launcher(
 
         //Add automatically generated args
         val ramAllocationString = ramAllocation.toString()
-        args.add("-Xms${ramAllocationString}M")
+        args.add("-Xms${startingHeap(ramAllocation, modestDevice(com.russoviller.cryogenic.context.GlobalContext))}M")
         args.add("-Xmx${ramAllocationString}M")
 
         args.add("-Dorg.lwjgl.openal.libname=${PathManager.DIR_NATIVE_LIB}/libopenal.so")
@@ -399,11 +406,27 @@ abstract class Launcher(
         // Our spirv-cross is compiled shared, so it gets named shared.
         args.add("-Dorg.lwjgl.spvc.libname=spirv-cross-c-shared")
 
+        // SPIRV-Tools (org.lwjgl.util.shaderc.SPV, usado pelo Minecraft 26.4+ para validar shaders):
+        // o libshaderc do Android não exporta a API inteira; esta lib completa o que falta e
+        // depende do libshaderc.so para o resto (jni/spirv_tools_shim).
+        File(PathManager.DIR_NATIVE_LIB, "libcryo_spirv_tools.so").takeIf { it.isFile }?.let {
+            args.add("-Dorg.lwjgl.shaderc.spirv_tools.libname=${it.absolutePath}")
+        }
+
         // We don't have jemalloc for our LWJGL so set the allocator to system to avoid error logs
         args.add("-Dorg.lwjgl.system.allocator=system")
 
         // Some phones are not using the right number of cores, fix that
         args.add("-XX:ActiveProcessorCount=${activeProcessorCount()}")
+    }
+
+    companion object {
+        /**
+         * Memória com que o Java já começa. Com tudo reservado desde o início, ele enchia a parte inteira antes da primeira limpeza, e
+         * num aparelho com pouca RAM o sistema passava a abertura toda trocando memória com o armazenamento. Lá ele começa com a
+         * metade e cresce até o limite escolhido quando o jogo precisar.
+         */
+        internal fun startingHeap(limitMb: Int, modest: Boolean): Int = if (!modest) limitMb else (limitMb / 2).coerceAtLeast(minOf(limitMb, 512))
     }
 
     /** Núcleos que a JVM deve enxergar (GameLauncher reduz quando a afinidade de núcleos está ativa). */
@@ -547,6 +570,10 @@ abstract class Launcher(
             map["DALVIK_JAVAVM"] = ZLBridge.getJavaVMPointer().toString()
             map["DALVIK_APPLICATION"] = ZLBridge.jObjectToString(GlobalContext.applicationContext)
             map["ALSOFT_DRIVERS"] = "opensl"
+            //lido pelo gancho de dlopen do LWJGL antes de abrir o libcryo_spirv_tools.so
+            if (::lwjglNativesDir.isInitialized) {
+                File(lwjglNativesDir, "libshaderc.so").takeIf { it.isFile }?.let { map["CRYO_SHADERC_LIB"] = it.absolutePath }
+            }
 
             if (AllSettings.dumpShaders.getValue()) map["LIBGL_VGPU_DUMP"] = "1"
             if (AllSettings.zinkPreferSystemDriver.getValue()) map["POJAV_ZINK_PREFER_SYSTEM_DRIVER"] = "1"

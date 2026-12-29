@@ -18,65 +18,62 @@
 
 package com.russoviller.cryogenic.ui.screens.content.versions.export
 
-import com.russoviller.cryogenic.ui.components.cryoBackground
-
-import com.russoviller.cryogenic.ui.components.rememberAnimatedContext
-import com.russoviller.cryogenic.ui.components.cryoChamferTile
-import com.russoviller.cryogenic.ui.components.cryoGradient
-import com.russoviller.cryogenic.ui.components.cryoGlass
-import com.russoviller.cryogenic.ui.components.CryoGlassColors
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.border
-import androidx.compose.foundation.background
-import com.russoviller.cryogenic.game.download.assets.platform.Platform
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.russoviller.cryogenic.BuildKeys
 import com.russoviller.cryogenic.R
+import com.russoviller.cryogenic.game.download.assets.platform.Platform
 import com.russoviller.cryogenic.game.version.export.PackType
 import com.russoviller.cryogenic.ui.base.BaseScreen
-import com.russoviller.cryogenic.ui.components.AnimatedLazyColumn
-import com.russoviller.cryogenic.ui.components.BackgroundCard
-import com.russoviller.cryogenic.ui.components.WarningCard
+import com.russoviller.cryogenic.ui.components.CryoGlassColors
 import com.russoviller.cryogenic.ui.components.animated
+import com.russoviller.cryogenic.ui.components.cryoGlassGem
+import com.russoviller.cryogenic.ui.components.cryoGlassTile
+import com.russoviller.cryogenic.ui.components.cryoLiquidPress
+import com.russoviller.cryogenic.ui.components.cryoSmokedGlass
+import com.russoviller.cryogenic.ui.components.rememberAnimatedContext
+import com.russoviller.cryogenic.ui.components.safeRadialGradient
 import com.russoviller.cryogenic.ui.screens.NestedNavKey
 import com.russoviller.cryogenic.ui.screens.NormalNavKey
 import com.russoviller.cryogenic.ui.screens.TitledNavKey
-import com.russoviller.cryogenic.ui.screens.content.settings.layouts.CardPosition
-import com.russoviller.cryogenic.ui.screens.content.settings.layouts.rememberSettingsCardShape
-import com.russoviller.cryogenic.ui.components.safeRadialGradient
 
 /**
  * 整合包导出类型选择页
@@ -93,245 +90,88 @@ fun ExportTypeSelectScreen(
         ),
         Triple(NormalNavKey.VersionExports.SelectType, exportScreenKey, false)
     ) { isVisible ->
-        val ctx = rememberAnimatedContext(isVisible = isVisible)
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(all = 12.dp)
-                .animated(ctx),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ExportTypeContent(onTypeSelect, Modifier.animated(rememberAnimatedContext(isVisible = isVisible)))
+    }
+}
+
+/** A luz de cada formato, vinda da logo dele. */
+private val ChestLight = Color(0xFFFFB95E)
+private val ModrinthLight = Color(0xFF1BD96A)
+private val CurseForgeLight = Color(0xFFFF7A3D)
+
+/** À esquerda, o que conferir antes; à direita, um cartão de vidro para cada formato. */
+@Composable
+internal fun ExportTypeContent(onTypeSelect: (PackType) -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxSize().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(
+            Modifier.width(244.dp).fillMaxHeight().cryoSmokedGlass(22.dp, depth = 0.95f).verticalScroll(rememberScrollState()).padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .width(250.dp)
-                    .fillMaxHeight()
-                    .cryoGlass(shape = RoundedCornerShape(20.dp), cornerRadius = 20.dp)
-                    .verticalScroll(rememberScrollState())
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .cryoBackground(cryoGradient()),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        modifier = Modifier.size(24.dp),
-                        painter = painterResource(R.drawable.ic_folder_zip_filled),
-                        contentDescription = null,
-                        tint = CryoGlassColors.Deep
-                    )
+            Row(Modifier.padding(bottom = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.size(42.dp).cryoGlassGem(13.dp), contentAlignment = Alignment.Center) {
+                    Icon(painterResource(R.drawable.ic_folder_zip_filled), null, Modifier.size(24.dp), tint = CryoGlassColors.Deep)
                 }
-                Text(
-                    text = stringResource(R.string.cryo_export_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Black,
-                    color = Color.White
-                )
-                Text(
-                    text = stringResource(R.string.cryo_export_before),
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace, letterSpacing = 1.5.sp),
-                    color = CryoGlassColors.Ice
-                )
-                listOf(
-                    R.string.versions_export_tip_1,
-                    R.string.versions_export_tip_2,
-                    R.string.versions_export_tip_3,
-                    R.string.versions_export_tip_4,
-                    R.string.versions_export_tip_5
-                ).forEach { res ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(text = "❄", style = MaterialTheme.typography.labelSmall, color = CryoGlassColors.Ice)
-                        Text(
-                            modifier = Modifier.weight(1f),
-                            text = stringResource(res),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = CryoGlassColors.Frost.copy(alpha = 0.85f)
-                        )
-                    }
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.cryo_export_title), color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(stringResource(R.string.cryo_export_before), color = lerp(CryoGlassColors.Ice, Color.White, 0.25f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight(),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    modifier = Modifier.padding(start = 4.dp),
-                    text = stringResource(R.string.cryo_export_choose),
-                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace, letterSpacing = 1.5.sp, fontWeight = FontWeight.Black),
-                    color = CryoGlassColors.Ice
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    ExportFormatCard(
-                        modifier = Modifier.weight(1f).fillMaxHeight(),
-                        tag = ".zip",
-                        title = stringResource(R.string.versions_export_type_mcbbs),
-                        summary = stringResource(R.string.versions_export_type_mcbbs_summary, BuildKeys.LAUNCHER_SHORT_NAME),
-                        icon = painterResource(R.drawable.img_chest),
-                        onClick = { onTypeSelect(PackType.MCBBS) }
-                    )
-                    ExportFormatCard(
-                        modifier = Modifier.weight(1f).fillMaxHeight(),
-                        tag = ".mrpack",
-                        title = stringResource(R.string.versions_export_type_modrinth),
-                        summary = stringResource(R.string.versions_export_type_summary_common),
-                        icon = painterResource(R.drawable.img_platform_modrinth),
-                        onClick = { onTypeSelect(PackType.Modrinth) }
-                    )
-                    if (Platform.CURSEFORGE.isEnabled) {
-                        ExportFormatCard(
-                            modifier = Modifier.weight(1f).fillMaxHeight(),
-                            tag = ".zip",
-                            title = stringResource(R.string.versions_export_type_curseforge),
-                            summary = stringResource(R.string.versions_export_type_summary_common),
-                            icon = painterResource(R.drawable.img_platform_curseforge),
-                            onClick = { onTypeSelect(PackType.CurseForge) }
-                        )
-                    }
+            listOf(R.string.versions_export_tip_1, R.string.versions_export_tip_2, R.string.versions_export_tip_3, R.string.versions_export_tip_4, R.string.versions_export_tip_5).forEach { tip ->
+                Row(Modifier.fillMaxWidth().cryoGlassTile(14.dp).padding(horizontal = 10.dp, vertical = 9.dp), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Icon(painterResource(R.drawable.ic_cryo_snowflake), null, Modifier.padding(top = 1.dp).size(14.dp), tint = CryoGlassColors.Ice)
+                    Text(stringResource(tip), Modifier.weight(1f), color = Color.White, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.height(36.dp).cryoSmokedGlass(18.dp, depth = 1.10f, glow = false).padding(start = 4.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                Box(Modifier.size(28.dp).cryoGlassGem(14.dp), contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.ic_file_export_outlined), null, Modifier.size(17.dp), tint = CryoGlassColors.Deep) }
+                //o texto antigo terminava em "// EXPORT", do visual que saiu
+                Text(stringResource(R.string.cryo_export_choose).substringBefore("//").trim(), color = Color.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                val common = stringResource(R.string.versions_export_type_summary_common)
+                FormatCard(painterResource(R.drawable.img_chest), ChestLight, ".zip", stringResource(R.string.versions_export_type_mcbbs), stringResource(R.string.versions_export_type_mcbbs_summary, BuildKeys.LAUNCHER_SHORT_NAME)) { onTypeSelect(PackType.MCBBS) }
+                FormatCard(painterResource(R.drawable.img_platform_modrinth), ModrinthLight, ".mrpack", stringResource(R.string.versions_export_type_modrinth), common) { onTypeSelect(PackType.Modrinth) }
+                if (Platform.CURSEFORGE.isEnabled) {
+                    FormatCard(painterResource(R.drawable.img_platform_curseforge), CurseForgeLight, ".zip", stringResource(R.string.versions_export_type_curseforge), common) { onTypeSelect(PackType.CurseForge) }
                 }
             }
         }
     }
 }
 
+/** Um formato: a logo acesa, o nome, quem consegue abrir e, embaixo, o botão com o tipo do arquivo. O cartão inteiro é o botão. */
 @Composable
-private fun ExportFormatCard(
-    tag: String,
-    title: String,
-    summary: String,
-    icon: Painter,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
+private fun RowScope.FormatCard(icon: Painter, light: Color, extension: String, title: String, summary: String, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
     Column(
-        modifier = modifier
-            .cryoChamferTile(18.dp)
-            .clickable(onClick = onClick)
-            .padding(start = 22.dp, end = 14.dp, top = 16.dp, bottom = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        Modifier
+            .weight(1f)
+            .fillMaxHeight()
+            .cryoLiquidPress(interaction)
+            .cryoSmokedGlass(22.dp, depth = 1.05f)
+            .drawWithCache {
+                val glow = safeRadialGradient(listOf(light.copy(alpha = 0.42f), light.copy(alpha = 0.10f), Color.Transparent), Offset(size.width / 2f, 0f), size.width * 1.05f)
+                onDrawBehind { drawRect(glow) }
+            }
+            .clickable(interactionSource = interaction, indication = LocalIndication.current, role = Role.Button, onClick = onClick)
+            .padding(12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(9.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .size(64.dp)
-                .clip(RoundedCornerShape(18.dp))
-                .background(safeRadialGradient(listOf(CryoGlassColors.Ice.copy(alpha = 0.35f), CryoGlassColors.Deep)))
-                .border(1.dp, CryoGlassColors.Ice.copy(alpha = 0.6f), RoundedCornerShape(18.dp)),
-            contentAlignment = Alignment.Center
-        ) {
-            Image(
-                modifier = Modifier.size(38.dp),
-                painter = icon,
-                contentDescription = title,
-                contentScale = ContentScale.Fit
-            )
+        Box(Modifier.padding(top = 4.dp).size(68.dp).cryoGlassTile(20.dp, accent = light), contentAlignment = Alignment.Center) {
+            Image(icon, null, Modifier.size(42.dp), contentScale = ContentScale.Fit)
         }
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Black,
-            color = Color.White
-        )
-        Text(
-            modifier = Modifier.weight(1f),
-            text = summary,
-            style = MaterialTheme.typography.labelSmall,
-            color = CryoGlassColors.Frost.copy(alpha = 0.8f)
-        )
+        Text(title, Modifier.fillMaxWidth(), color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black, textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(summary, Modifier.fillMaxWidth().weight(1f), color = Color.White.copy(alpha = 0.92f), style = MaterialTheme.typography.bodySmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = TextOverflow.Ellipsis)
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            Modifier.fillMaxWidth().height(40.dp).cryoGlassGem(20.dp, lerp(light, Color.White, 0.22f), light).padding(start = 15.dp, end = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(CryoGlassColors.Ice.copy(alpha = 0.12f))
-                    .padding(horizontal = 8.dp, vertical = 2.dp),
-                text = tag,
-                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                color = CryoGlassColors.Ice
-            )
-            Spacer(Modifier.weight(1f))
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(RoundedCornerShape(50))
-                    .cryoBackground(cryoGradient()),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    modifier = Modifier.size(18.dp),
-                    painter = painterResource(R.drawable.ic_keyboard_arrow_right),
-                    contentDescription = null,
-                    tint = CryoGlassColors.Deep
-                )
-            }
+            Text(extension, Modifier.weight(1f), color = Color(0xFF0B0F14), style = MaterialTheme.typography.titleSmall.copy(shadow = null), fontWeight = FontWeight.Black, maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 15.sp, stepSize = 0.5.sp))
+            Icon(painterResource(R.drawable.ic_keyboard_arrow_right), null, Modifier.size(22.dp), tint = Color(0xFF0B0F14))
         }
-    }
-}
-
-/**
- * 导出类型布局
- */
-@Composable
-private fun TypeItem(
-    title: String,
-    summary: String,
-    icon: Painter,
-    position: CardPosition,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    val shape = rememberSettingsCardShape(position = position)
-
-    BackgroundCard(
-        modifier = modifier,
-        onClick = onClick,
-        shape = shape
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(all = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            //图标
-            Image(
-                modifier = Modifier.size(28.dp),
-                painter = icon,
-                contentDescription = title,
-                contentScale = ContentScale.FillBounds
-            )
-
-            Column(
-                modifier = Modifier.weight(1f)
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium
-                )
-
-                Text(
-                    modifier = Modifier.alpha(0.7f),
-                    text = summary,
-                    style = MaterialTheme.typography.bodySmall
-                )
-            }
-
-            Icon(
-                painter = painterResource(R.drawable.ic_arrow_right_rounded),
-                contentDescription = null
-            )
-        }
+        Spacer(Modifier.height(0.dp))
     }
 }

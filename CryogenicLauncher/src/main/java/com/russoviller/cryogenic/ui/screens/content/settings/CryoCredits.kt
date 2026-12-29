@@ -1,17 +1,32 @@
+/*
+ * Cryogenic Launcher
+ * Copyright (C) 2026 RussoViller
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/gpl-3.0.txt>.
+ *
+ * Additional terms under Section 7 of the License: see RVCLapk1.2.md, Section 3.
+ */
+
 package com.russoviller.cryogenic.ui.screens.content.settings
 
 import com.russoviller.cryogenic.ui.components.cryoBackground
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -23,7 +38,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -31,18 +45,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.russoviller.cryogenic.R
 import com.russoviller.cryogenic.ui.components.CryoGlassColors
-import com.russoviller.cryogenic.ui.components.CryoSectionHeader
-import com.russoviller.cryogenic.ui.components.cryoBorderBrush
-import com.russoviller.cryogenic.ui.components.cryoGlass
 import com.russoviller.cryogenic.ui.components.cryoGradient
 
-private class CreditEntry(
+internal class CreditEntry(
     val name: String,
     @param:StringRes val roleRes: Int,
     val url: String
 )
 
-private val credits = listOf(
+/** Os projetos que aparecem no menu de créditos da aba Sobre ([AboutMenu.CREDITS]). */
+internal val credits = listOf(
     CreditEntry("Zalith Launcher 2", R.string.cryo_credit_zl2, "https://github.com/ZalithLauncher/ZalithLauncher2"),
     CreditEntry("PojavLauncher", R.string.cryo_credit_pojav, "https://github.com/PojavLauncherTeam/PojavLauncher"),
     CreditEntry("Fold Craft Launcher (FCL)", R.string.cryo_credit_fcl, "https://github.com/FCL-Team/FoldCraftLauncher"),
@@ -59,55 +71,9 @@ private val credits = listOf(
 )
 
 @Composable
-fun CryoCreditsSection(
-    modifier: Modifier = Modifier,
-    openLink: (String) -> Unit
-) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .cryoGlass(shape = RoundedCornerShape(22.dp), cornerRadius = 22.dp)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        CryoSectionHeader(title = stringResource(R.string.cryo_credits_title))
-        Text(
-            text = stringResource(R.string.cryo_credits_summary),
-            style = MaterialTheme.typography.bodySmall,
-            color = CryoGlassColors.Frost.copy(alpha = 0.85f)
-        )
-        credits.chunked(2).forEach { row ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                row.forEach { entry ->
-                    CreditTile(
-                        modifier = Modifier.weight(1f),
-                        entry = entry,
-                        onClick = { openLink(entry.url) }
-                    )
-                }
-                if (row.size == 1) Spacer(Modifier.weight(1f))
-            }
-        }
-    }
-}
-
-@Composable
-private fun CreditTile(
-    modifier: Modifier,
-    entry: CreditEntry,
-    onClick: () -> Unit
-) {
-    val shape = RoundedCornerShape(16.dp)
+internal fun CreditTile(entry: CreditEntry) {
     Row(
-        modifier = modifier
-            .clip(shape)
-            .background(Brush.horizontalGradient(listOf(CryoGlassColors.Ice.copy(alpha = 0.10f), CryoGlassColors.Navy.copy(alpha = 0.35f))))
-            .border(1.dp, cryoBorderBrush(), shape)
-            .clickable(onClick = onClick)
-            .padding(10.dp),
+        modifier = Modifier.padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {

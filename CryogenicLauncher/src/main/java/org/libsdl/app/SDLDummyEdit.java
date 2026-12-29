@@ -71,6 +71,8 @@ public class SDLDummyEdit extends View implements View.OnKeyListener
     @Override
     public InputConnection onCreateInputConnection(EditorInfo outAttrs) {
         ic = new SDLInputConnection(this, true);
+        outAttrs.initialSelStart = 0;
+        outAttrs.initialSelEnd = 0;
 
         outAttrs.inputType = input_type;
         outAttrs.imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI |

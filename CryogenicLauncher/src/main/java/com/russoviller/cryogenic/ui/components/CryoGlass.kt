@@ -1,7 +1,25 @@
+/*
+ * Cryogenic Launcher
+ * Copyright (C) 2026 RussoViller
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/gpl-3.0.txt>.
+ *
+ * Additional terms under Section 7 of the License: see RVCLapk1.2.md, Section 3.
+ */
+
 package com.russoviller.cryogenic.ui.components
 
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.asImageBitmap
 
 import androidx.compose.foundation.background
@@ -37,14 +55,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.core.graphics.ColorUtils
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.russoviller.cryogenic.setting.AllSettings
@@ -52,6 +70,7 @@ import com.russoviller.cryogenic.setting.enums.BackgroundBlur
 import com.russoviller.cryogenic.ui.screens.content.elements.backgroundGlass
 import com.russoviller.cryogenic.ui.theme.ColorThemeType
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlin.math.PI
 import kotlin.math.sin
 import kotlin.random.Random
@@ -243,13 +262,15 @@ fun cryoSpecFor(type: ColorThemeType, scheme: ColorScheme, customColor: Color? =
         deep = Color(0xFF020B1C),
         navy = Color(0xFF071A3A)
     )
+    //Sorvete: lavanda (ice), azul-pervinca (iceSoft) e lilás-rosado (aurora) sobre azul-noite bem escuro
     ColorThemeType.GALAXY -> CryoSpec(
-        ice = Color(0xFFB07CFF),
-        iceSoft = Color(0xFF5B3BFF),
-        aurora = Color(0xFFFF5FD2),
-        frost = Color(0xFFF3EAFF),
-        deep = Color(0xFF07041A),
-        navy = Color(0xFF170E3A)
+        ice = Color(0xFFC4BBFF),
+        iceSoft = Color(0xFFAAB4FF),
+        aurora = Color(0xFFE6B2FF),
+        frost = Color(0xFFF5F3FF),
+        deep = Color(0xFF020222),
+        navy = Color(0xFF0B0B3E),
+        gradient = listOf(Color(0xFFE6B2FF), Color(0xFFC4BBFF), Color(0xFFAAB4FF))
     )
     ColorThemeType.DESERT -> CryoSpec(
         ice = Color(0xFFF0C88F),
@@ -268,14 +289,34 @@ fun cryoSpecFor(type: ColorThemeType, scheme: ColorScheme, customColor: Color? =
         deep = Color(0xFF0F0805),
         navy = Color(0xFF2B180F)
     )
-    //Folhas de Outono: vermelho (iceSoft) → laranja (ice) → amarelo (aurora) no degradê
+    //Amor: rosa vivo e saturado, do pink forte ao rosa-claro
     ColorThemeType.SAKURA -> CryoSpec(
-        ice = Color(0xFFFFB3D1),
-        iceSoft = Color(0xFFE5639E),
-        aurora = Color(0xFFFFDDEB),
-        frost = Color(0xFFFFF3F8),
-        deep = Color(0xFF170812),
-        navy = Color(0xFF3A1430)
+        ice = Color(0xFFFF6BB5),
+        iceSoft = Color(0xFFF0207F),
+        aurora = Color(0xFFFFADD6),
+        frost = Color(0xFFFFF0F7),
+        deep = Color(0xFF1C0412),
+        navy = Color(0xFF460C30)
+    )
+    //Lua de Sangue: vermelho de sangue que brilha no meio de vinhos quase pretos
+    ColorThemeType.BLOOD_MOON -> CryoSpec(
+        ice = Color(0xFFD01219),
+        iceSoft = Color(0xFF6E0508),
+        aurora = Color(0xFFFF4A4F),
+        frost = Color(0xFFFFE8E8),
+        deep = Color(0xFF0A0001),
+        navy = Color(0xFF2C0205),
+        gradient = listOf(Color(0xFF3A0003), Color(0xFF7A0508), Color(0xFFC8101A), Color(0xFF6A0508), Color(0xFF3A0003))
+    )
+    //Veneno: violeta elétrico brilhando no meio de roxos de veneno quase pretos (degradê da predefinição)
+    ColorThemeType.VENOM -> CryoSpec(
+        ice = Color(0xFFA500CD),
+        iceSoft = Color(0xFF5F0080),
+        aurora = Color(0xFFD36BFF),
+        frost = Color(0xFFF7E8FF),
+        deep = Color(0xFF09000F),
+        navy = Color(0xFF2A0640),
+        gradient = listOf(Color(0xFF6B00BF), Color(0xFF5F0080), Color(0xFFA500CD), Color(0xFF5E0078), Color(0xFF5C00AF))
     )
     ColorThemeType.GOLD -> CryoSpec(
         ice = Color(0xFFFFD24A),
@@ -298,6 +339,26 @@ fun cryoSpecFor(type: ColorThemeType, scheme: ColorScheme, customColor: Color? =
 object CryoTheme {
     var spec by mutableStateOf(CryogenicSpec)
     @Volatile var inGame: Boolean = false
+
+    /**
+     * Janelas pesadas abertas (guarda-roupa, capas). Enquanto houver uma, tudo que se mexe só de enfeite para: o degradê, o neon,
+     * a neve, o GIF e o vídeo do fundo. Sem isso a tela inteira de trás, já escurecida, era redesenhada junto com a janela.
+     */
+    private val quietWindows = androidx.compose.runtime.mutableIntStateOf(0)
+    val quiet: Boolean get() = quietWindows.intValue > 0
+
+    /** Os enfeites (degradê, neon, neve, GIF) também esperam a onda e a cutscene do Liquid Glass passarem: a tela inteira já se mexe nelas. */
+    val resting: Boolean get() = quiet || CryoInterface2.morphing || CryoInterface2.playing
+
+    /** Só retoma quando a última janela fecha (ou a onda termina). */
+    suspend fun awaitMotion() { if (resting) androidx.compose.runtime.snapshotFlow { resting }.first { !it } }
+
+    @Composable
+    fun QuietWhileOpen() = androidx.compose.runtime.DisposableEffect(Unit) {
+        quietWindows.intValue++
+        onDispose { quietWindows.intValue-- }
+    }
+
     val gradientPhase = mutableFloatStateOf(0f)
 }
 
@@ -382,38 +443,41 @@ fun cryoGradientColorsLoop(): List<Color> = CryoTheme.spec.gradient?.let { it + 
 
 fun Modifier.cryoBackground(brush: Brush, shape: Shape = RectangleShape, alpha: Float = 1f): Modifier {
     if (brush !is CryoGradientBrush) return this.background(brush, shape, alpha)
-    return this.drawWithCache {
+    //andando, o degradê fica numa gravação só dele: o que está em volta não é gravado de novo a cada passo
+    return this.alone(GradientPainter(brush, shape, alpha), alone = AllSettings.cryoGradientAnimated.state && !CryoTheme.inGame)
+}
+
+private data class GradientPainter(val brush: CryoGradientBrush, val shape: Shape, val alpha: Float) : AlonePainter {
+    override fun DrawScope.paint() {
         val outline = shape.createOutline(size, layoutDirection, this)
-        onDrawBehind {
-            if (AllSettings.cryoGradientAnimated.state && !CryoTheme.inGame) {
-                val w = size.width.coerceAtLeast(1f)
-                val shift = CryoTheme.gradientPhase.floatValue * 2f * w
-                drawOutline(
-                    outline,
-                    Brush.linearGradient(
-                        colors = cryoGradientColorsLoop(),
-                        start = Offset(shift - 2f * w, 0f),
-                        end = Offset(shift, size.height * 0.35f),
-                        tileMode = TileMode.Repeated
-                    ),
-                    alpha = alpha
+        if (AllSettings.cryoGradientAnimated.state && !CryoTheme.inGame) {
+            val w = size.width.coerceAtLeast(1f)
+            val shift = CryoTheme.gradientPhase.floatValue * 2f * w
+            drawOutline(
+                outline,
+                Brush.linearGradient(
+                    colors = cryoGradientColorsLoop(),
+                    start = Offset(shift - 2f * w, 0f),
+                    end = Offset(shift, size.height * 0.35f),
+                    tileMode = TileMode.Repeated
+                ),
+                alpha = alpha
+            )
+        } else {
+            drawOutline(outline, brush, alpha = alpha)
+        }
+        if (cryoLiquid) {
+            //Liquid Glass: brilho de vidro por cima do degradê + aro claro
+            drawOutline(
+                outline,
+                Brush.verticalGradient(
+                    0f to Color.White.copy(alpha = 0.55f * alpha),
+                    0.48f to Color.White.copy(alpha = 0.08f * alpha),
+                    0.52f to Color.Transparent,
+                    1f to Color.Black.copy(alpha = 0.10f * alpha)
                 )
-            } else {
-                drawOutline(outline, brush, alpha = alpha)
-            }
-            if (cryoLiquid) {
-                //Liquid Glass: brilho de vidro por cima do degradê + aro claro
-                drawOutline(
-                    outline,
-                    Brush.verticalGradient(
-                        0f to Color.White.copy(alpha = 0.55f * alpha),
-                        0.48f to Color.White.copy(alpha = 0.08f * alpha),
-                        0.52f to Color.Transparent,
-                        1f to Color.Black.copy(alpha = 0.10f * alpha)
-                    )
-                )
-                drawOutline(outline, Color.White.copy(alpha = 0.7f * alpha), style = Stroke(1.4.dp.toPx()))
-            }
+            )
+            drawOutline(outline, Color.White.copy(alpha = 0.7f * alpha), style = Stroke(1.4.dp.toPx()))
         }
     }
 }
@@ -451,6 +515,11 @@ fun CryoGradientTicker() {
                 base = CryoTheme.gradientPhase.floatValue
                 continue
             }
+            if (CryoTheme.resting) {
+                CryoTheme.awaitMotion()
+                start = -1L
+                base = CryoTheme.gradientPhase.floatValue
+            }
             val now = withFrameNanos { it }
             if (start < 0) start = now
             val elapsed = (now - start) / 1_000_000L
@@ -480,8 +549,13 @@ fun CryoNeonTicker() {
                 start = -1L
                 continue
             }
+            if (CryoTheme.resting) {
+                CryoTheme.awaitMotion()
+                start = -1L
+            }
             val now = withFrameNanos { it }
-            if (start < 0) start = now
+            //recomeça de onde parou, sem o feixe de luz dar um salto
+            if (start < 0) start = now - (CryoNeon.phase.floatValue * 3600f).toLong() * 1_000_000L
             CryoNeon.phase.floatValue = ((now - start) / 1_000_000L % 3600L) / 3600f
             ambientPause(now)
         }
@@ -512,7 +586,8 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCryoNeon(
     cornerPx: Float,
     phase: Float,
     strength: Float = 1f,
-    corePx: Float = 1.6.dp.toPx()
+    corePx: Float = 1.6.dp.toPx(),
+    maxSpreadPx: Float = Float.MAX_VALUE
 ) {
     val w = size.width
     val h = size.height
@@ -527,7 +602,8 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCryoNeon(
     val radius = androidx.compose.ui.geometry.CornerRadius(cornerPx)
     //Halo em camadas largas (o "clarão" do tubo de neon)
     for ((mul, alpha) in listOf(11f to 0.07f, 7.5f to 0.13f, 4.6f to 0.24f, 2.6f to 0.5f)) {
-        drawRoundRect(ice.copy(alpha = alpha * k), cornerRadius = radius, style = Stroke(core * mul))
+        //o halo não passa de [maxSpreadPx] para fora da borda (metade do traço fica do lado de fora)
+        drawRoundRect(ice.copy(alpha = alpha * k), cornerRadius = radius, style = Stroke(minOf(core * mul, maxSpreadPx * 2f)))
     }
     //Tubo colorido saturado + miolo branco quente
     drawRoundRect(
@@ -589,62 +665,77 @@ fun cryoBorderBrush(strength: Float = 1f): Brush = Brush.linearGradient(
     )
 )
 
-fun Modifier.cryoGlow(cornerRadius: Dp, selected: Boolean = false, strength: Float = 1f): Modifier {
+/**
+ * [maxSpread]: até onde o brilho pode sair do elemento. Os botões reservam esse espaço em volta deles
+ * (ver CryoButtons): assim o brilho nunca passa da área do próprio botão e o cartão/menu em volta não
+ * corta a ponta dele.
+ */
+fun Modifier.cryoGlow(cornerRadius: Dp, selected: Boolean = false, strength: Float = 1f, maxSpread: Dp = Dp.Unspecified): Modifier {
     if (CryoTheme.inGame) return this
+    val neon = AllSettings.cryoNeonEnabled.state
     if (!AllSettings.cryoGlowEnabled.state) {
         //Só o neon ligado (sem o halo borrado): desenha apenas o contorno animado
-        if (!AllSettings.cryoNeonEnabled.state) return this
+        if (!neon) return this
         val s = (strength * (if (selected) 1f else 0.8f)).coerceIn(0f, 1f)
-        return this.drawBehind {
-            drawCryoNeon(cornerRadius.toPx().coerceAtMost(size.minDimension / 2f), CryoNeon.phase.floatValue, s)
-        }
+        return this.alone(NeonPainter(cornerRadius, s, 1.6f, maxSpread))
     }
     val level = AllSettings.cryoGlowSize.state
     val intensity = AllSettings.cryoGlowIntensity.state / 100f
-    val color = CryoGlassColors.Ice
     val alpha = ((0.25f + 0.75f * intensity) * strength * (if (selected) 1f else 0.8f)).coerceIn(0f, 1f)
-    //O brilho borrado não depende do tamanho do cartão: é uma moldura pequena (cantos + 1 faixa de
-    //borda) desenhada uma única vez e esticada em volta de qualquer cartão. Antes cada tamanho de
-    //cartão gerava a sua própria imagem borrada na thread da interface (cartões grandes, janelas e
-    //qualquer coisa que mudasse de tamanho refaziam o desfoque), o que travava a tela.
-    return this.drawWithCache {
-        val radius = (1.5f + level * 1.6f).dp.toPx()
-        val stroke = (1f + level * 0.35f).dp.toPx()
+    val edge = 0.8f + level * 0.07f
+    return this
+        .alone(HaloPainter(cornerRadius, level, alpha, CryoGlassColors.Ice, if (neon) null else CryoGlassColors.Aurora, maxSpread))
+        .then(if (neon) Modifier.alone(NeonPainter(cornerRadius, alpha, edge * 1.3f, maxSpread)) else Modifier)
+}
+
+/** O contorno neon anda sozinho na gravação dele: só a borda é refeita a cada passo, não o cartão nem a página. [core] em dp. */
+private data class NeonPainter(val corner: Dp, val strength: Float, val core: Float, val maxSpread: Dp) : AlonePainter {
+    private fun Density.spread(): Float = if (maxSpread != Dp.Unspecified) maxSpread.toPx() else Float.MAX_VALUE
+    //metade do traço mais largo do halo, na maior espessura
+    override fun Density.outset(): Float = minOf(core.dp.toPx() * 1.9f * 5.5f, spread()) + core.dp.toPx() * 2f + 2f
+    override fun DrawScope.paint() = drawCryoNeon(corner.toPx().coerceAtMost(size.minDimension / 2f), CryoNeon.phase.floatValue, strength, core.dp.toPx(), spread())
+}
+
+/**
+ * O brilho borrado não depende do tamanho do cartão: é uma moldura pequena (cantos + 1 faixa de borda) desenhada uma única vez e
+ * esticada em volta de qualquer cartão. Antes cada tamanho de cartão gerava a sua própria imagem borrada na thread da interface
+ * (cartões grandes, janelas e qualquer coisa que mudasse de tamanho refaziam o desfoque), o que travava a tela.
+ * [edge] = a linha nítida por cima do halo, que deixa a borda definida (null = o neon faz esse papel).
+ */
+private data class HaloPainter(val cornerRadius: Dp, val level: Int, val alpha: Float, val color: Color, val edge: Color?, val maxSpread: Dp) : AlonePainter {
+    /** quanto o desfoque e o traço dele encolhem para caber em [maxSpread] */
+    private fun Density.fit(): Float =
+        if (maxSpread == Dp.Unspecified) 1f else (maxSpread.toPx() / ((1.5f + level * 1.6f).dp.toPx() * 2f + (1f + level * 0.35f).dp.toPx())).coerceAtMost(1f)
+    private fun Density.blur(): Float = (1.5f + level * 1.6f).dp.toPx() * fit()
+    private fun Density.line(): Float = (1f + level * 0.35f).dp.toPx() * fit()
+    private fun Density.pad(): Int = (blur() * 2f + line()).toInt() + 1
+    override fun Density.outset(): Float = pad() + 1f
+
+    override fun DrawScope.paint() {
+        val radius = blur()
+        val stroke = line()
         val w = size.width.toInt()
         val h = size.height.toInt()
+        if (w <= 0 || h <= 0) return
         val corner = cornerRadius.toPx().coerceAtMost(minOf(w, h) / 2f).coerceAtLeast(0f)
-        val pad = (radius * 2f + stroke).toInt() + 1
+        val pad = pad()
         val slice = pad + kotlin.math.ceil(corner).toInt() + pad
         val tint = androidx.compose.ui.graphics.ColorFilter.tint(color.copy(alpha = alpha))
         val fits = w + pad * 2 >= slice * 2 && h + pad * 2 >= slice * 2
-        val frame = if (w > 0 && h > 0 && fits) cryoGlowFrame(corner, radius, stroke, pad, slice) else null
-        //Elemento pequeno demais para a moldura (botões redondos, pílulas): imagem do tamanho exato
-        val exact = if (w > 0 && h > 0 && !fits) cryoGlowMask(w, h, pad, corner, radius, stroke) else null
-        //Linha nítida em degradê por cima do halo: a borda fica definida em vez de só "embaçada"
-        val edge = Brush.linearGradient(
-            listOf(color, CryoGlassColors.Aurora, color),
-            start = Offset.Zero,
-            end = Offset(w.toFloat(), h.toFloat())
-        )
-        val edgeStroke = Stroke((0.8f + level * 0.07f).dp.toPx())
-        val edgeRadius = androidx.compose.ui.geometry.CornerRadius(corner)
-        onDrawBehind {
-            if (frame != null) {
-                drawGlowFrame(frame, w, h, pad, slice, tint)
-            } else if (exact != null) {
-                drawImage(
-                    image = exact,
-                    topLeft = Offset(-pad.toFloat(), -pad.toFloat()),
-                    colorFilter = tint
-                )
-            }
-            if (w > 0 && h > 0) {
-                if (AllSettings.cryoNeonEnabled.state) {
-                    drawCryoNeon(corner, CryoNeon.phase.floatValue, strength = alpha, corePx = edgeStroke.width * 1.3f)
-                } else {
-                    drawRoundRect(edge, cornerRadius = edgeRadius, style = edgeStroke, alpha = (alpha * 0.9f).coerceIn(0f, 1f))
-                }
-            }
+        val frame = if (fits) cryoGlowFrame(corner, radius, stroke, pad, slice) else null
+        if (frame != null) {
+            drawGlowFrame(frame, w, h, pad, slice, tint)
+        } else if (!fits) {
+            //Elemento pequeno demais para a moldura (botões redondos, pílulas): imagem do tamanho exato
+            cryoGlowMask(w, h, pad, corner, radius, stroke)?.let { drawImage(image = it, topLeft = Offset(-pad.toFloat(), -pad.toFloat()), colorFilter = tint) }
+        }
+        edge?.let {
+            drawRoundRect(
+                Brush.linearGradient(listOf(color, it, color), start = Offset.Zero, end = Offset(w.toFloat(), h.toFloat())),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(corner),
+                style = Stroke((0.8f + level * 0.07f).dp.toPx()),
+                alpha = (alpha * 0.9f).coerceIn(0f, 1f)
+            )
         }
     }
 }
@@ -780,99 +871,65 @@ fun Modifier.cryoGlass(
         }
     )
     val liquid = cryoLiquid
-    val border = if (liquid) cryoLiquidRim(if (selected) 1.2f else 1f) else cryoBorderBrush(if (selected) 1.3f else 1f)
     val ice = CryoGlassColors.Ice
     val foregroundBlur = !fixed && CryoLiquid.blurType == BackgroundBlur.Foreground
-    //Liquid Glass: sem desfoque atrás (janelas, fundo de vídeo) o vidro fica mais fechado para dar para ler
-    val clear = liquid && foregroundBlur && CryoLiquid.blurRadius > 0
-    val solid = opaque || window || fixed
-    //vidro real (Android 13+): o fundo refratado aparece por trás, então o tom pode ser bem mais leve
-    val lens = liquid && !solid && !CryoTheme.inGame && CryoBackdrop.supported
-    val lensActive = lens && CryoBackdrop.layer != null
-    return this
-        .then(if (glow) Modifier.cryoGlow(cornerRadius, selected) else Modifier)
-        .then(
-            if (liquid && !CryoTheme.inGame) Modifier.drawBehind {
-                //sombra macia embaixo do vidro (ele "flutua" sobre o fundo)
-                val r = cornerRadius.toPx().coerceAtMost(size.minDimension / 2f)
-                for (i in 1..4) {
-                    val grow = i * 1.6.dp.toPx()
-                    drawRoundRect(
-                        color = Color.Black.copy(alpha = 0.11f / i),
-                        topLeft = Offset(-grow, -grow + 3.dp.toPx()),
-                        size = Size(size.width + grow * 2, size.height + grow * 2),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(r + grow),
-                        style = Stroke(2.2.dp.toPx())
-                    )
-                }
-            } else Modifier
-        )
+    val framed = if (glow) this.cryoGlow(cornerRadius, selected) else this
+    if (liquid) {
+        val solid = opaque || window || fixed
+        //vidro real (Android 13+): o fundo refratado aparece por trás; nas janelas e no Android 12 ou menos, só o tom
+        val lens = !solid && !CryoTheme.inGame && CryoBackdrop.supported
+        val look = smokedLook(alpha, selected, solid, lens, window || opaque)
+        return framed
+            .then(if (CryoTheme.inGame) Modifier else Modifier.glassShadow(cornerRadius))
+            .clip(shape)
+            .glassPane(look, shape)
+    }
+    return framed
         .clip(shape)
-        .then(if (lens) Modifier.cryoLens(cornerRadius) else Modifier)
         .then(
             if (foregroundBlur) Modifier.backgroundGlass(CryoLiquid.blurRadius, Color.Transparent)
             else Modifier
         )
-        .drawWithCache {
-            val stroke = (if (liquid) 1.8.dp else if (selected) 1.5.dp else 1.dp).toPx()
-            //Liquid Glass: base bem transparente (o fundo desfocado aparece) com um leve tom do tema
-            val k = if (lensActive) 0.30f else if (clear) 0.40f else if (solid) 0.9f else 0.62f
-            val fill = if (liquid) Brush.verticalGradient(
-                listOf(top.copy(alpha = top.alpha * k), bottom.copy(alpha = bottom.alpha * (k + 0.1f)))
-            ) else Brush.verticalGradient(listOf(top, bottom))
-            val band = minOf(size.height * 0.6f, 44.dp.toPx()).coerceAtLeast(1f)
-            //película clara do vidro
-            val frost = Brush.verticalGradient(
-                listOf(Color.White.copy(alpha = 0.17f * alpha), Color.White.copy(alpha = 0.06f * alpha), ice.copy(alpha = 0.10f * alpha))
-            )
-            val sheenTop = Brush.verticalGradient(
-                listOf(Color.White.copy(alpha = 0.30f * alpha), Color.White.copy(alpha = 0.06f * alpha), Color.Transparent),
-                startY = 0f, endY = band
-            )
-            val sheenBottom = Brush.verticalGradient(
-                listOf(Color.Transparent, ice.copy(alpha = 0.24f * alpha)),
-                startY = size.height - band, endY = size.height
-            )
-            //luz batendo no canto de cima à esquerda
-            val corner = Brush.linearGradient(
-                listOf(Color.White.copy(alpha = 0.22f * alpha), Color.Transparent),
-                start = Offset.Zero,
-                end = Offset(minOf(size.width * 0.55f, 260.dp.toPx()), minOf(size.height * 0.9f, 200.dp.toPx()))
-            )
-            //borda grossa do vidro: dois aros internos mais fracos
-            val inset1 = stroke + 1.dp.toPx()
-            val inset2 = stroke + 3.dp.toPx()
-            val bevel1 = if (liquid && size.minDimension > inset1 * 4) shape.createOutline(Size(size.width - inset1 * 2, size.height - inset1 * 2), layoutDirection, this) else null
-            val bevel2 = if (liquid && size.minDimension > inset2 * 4) shape.createOutline(Size(size.width - inset2 * 2, size.height - inset2 * 2), layoutDirection, this) else null
-            val outline = shape.createOutline(size, layoutDirection, this)
-            val borderOutline = shape.createOutline(
-                Size(size.width - stroke, size.height - stroke), layoutDirection, this
-            )
-            val highlight = Brush.horizontalGradient(
-                listOf(Color.Transparent, Color.White.copy(alpha = 0.18f * alpha), Color.Transparent)
-            )
-            val line = 1.dp.toPx()
-            onDrawWithContent {
-                drawOutline(outline, fill)
-                if (liquid) {
-                    drawOutline(outline, frost)
-                    drawOutline(outline, corner)
-                    drawOutline(outline, sheenTop)
-                    drawOutline(outline, sheenBottom)
-                    bevel1?.let { translate(inset1, inset1) { drawOutline(it, Color.White.copy(alpha = 0.20f * alpha), style = Stroke(1.2.dp.toPx())) } }
-                    bevel2?.let { translate(inset2, inset2) { drawOutline(it, Color.White.copy(alpha = 0.08f * alpha), style = Stroke(1.6.dp.toPx())) } }
-                }
-                drawContent()
-                translate(stroke / 2f, stroke / 2f) {
-                    drawOutline(borderOutline, border, style = Stroke(stroke))
-                }
-                if (!liquid) drawRect(
-                    brush = highlight,
-                    topLeft = Offset(size.width * 0.08f, 0f),
-                    size = Size(size.width * 0.84f, line)
-                )
-            }
-        }
+        .plainPane(
+            fill = Brush.verticalGradient(listOf(top, bottom)),
+            border = cryoBorderBrush(if (selected) 1.3f else 1f),
+            highlight = Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.18f * alpha), Color.Transparent)),
+            stroke = if (selected) 1.5.dp else 1.dp,
+            shape = shape
+        )
+}
+
+/**
+ * O vidro do Liquid Glass 2.0. O tom escuro quase não depende da opacidade da interface: é ele que deixa o texto branco aparecer em
+ * cima de um wallpaper claro. Dentro das janelas, que já são escuras, a peça fica mais leve; [closed] = a própria janela.
+ */
+private fun smokedLook(alpha: Float, selected: Boolean, solid: Boolean, lens: Boolean, closed: Boolean): GlassLook {
+    val deep = CryoGlassColors.Deep; val navy = CryoGlassColors.Navy
+    val opacity = 0.86f + 0.16f * cryoFillFactor().coerceAtMost(1f)
+    val k = if (lens && CryoBackdrop.layer != null) 1.12f else 1.28f
+    val top = if (closed) 0.80f else if (solid) 0.44f else (0.58f * k * opacity * alpha).coerceAtMost(0.92f)
+    val bottom = if (closed) 0.88f else if (solid) 0.56f else (0.70f * k * opacity * alpha).coerceAtMost(0.94f)
+    return GlassLook(
+        top = androidx.compose.ui.graphics.lerp(deep, navy, 0.6f).copy(alpha = top), bottom = deep.copy(alpha = bottom),
+        frostTop = 0.09f * alpha, frostMiddle = 0.02f * alpha, frostBottom = 0.07f * alpha,
+        sheenTop = 0.26f * alpha, sheenMiddle = 0.03f * alpha, sheenBottom = 0.23f * alpha,
+        corner = 0.16f * alpha, ring = 0.24f * alpha, innerRing = 0.09f * alpha,
+        ice = CryoGlassColors.Ice, rim = cryoLiquidRim(if (selected) 1.2f else 1f), refracts = lens
+    )
+}
+
+/** O painel da interface padrão: tom do tema, borda e uma linha clara no alto. */
+private fun Modifier.plainPane(fill: Brush, border: Brush, highlight: Brush, stroke: Dp, shape: Shape): Modifier = this.drawWithCache {
+    val wide = stroke.toPx()
+    val outline = shape.createOutline(size, layoutDirection, this)
+    val borderOutline = shape.createOutline(Size(size.width - wide, size.height - wide), layoutDirection, this)
+    val line = 1.dp.toPx()
+    onDrawWithContent {
+        drawOutline(outline, fill)
+        drawContent()
+        translate(wide / 2f, wide / 2f) { drawOutline(borderOutline, border, style = Stroke(wide)) }
+        drawRect(brush = highlight, topLeft = Offset(size.width * 0.08f, 0f), size = Size(size.width * 0.84f, line))
+    }
 }
 
 @Composable
@@ -881,8 +938,13 @@ fun rememberCryoClock(periodMillis: Int, enabled: Boolean = true, ambient: Boole
         if (!enabled) return@produceState
         var start = -1L
         while (true) {
+            if (ambient && CryoTheme.resting) {
+                CryoTheme.awaitMotion()
+                start = -1L
+            }
             val now = withFrameNanos { it }
-            if (start < 0) start = now
+            //ligado de novo, continua do ponto em que parou
+            if (start < 0) start = now - (value * periodMillis).toLong() * 1_000_000L
             value = (((now - start) / 1_000_000L) % periodMillis) / periodMillis.toFloat()
             if (ambient) ambientPause(now)
         }

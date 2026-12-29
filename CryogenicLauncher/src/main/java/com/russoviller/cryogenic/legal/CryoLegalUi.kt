@@ -1,3 +1,22 @@
+/*
+ * Cryogenic Launcher
+ * Copyright (C) 2026 RussoViller
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/gpl-3.0.txt>.
+ *
+ * Additional terms under Section 7 of the License: see RVCLapk1.2.md, Section 3.
+ */
+
 package com.russoviller.cryogenic.legal
 
 import androidx.compose.foundation.background
@@ -108,6 +127,12 @@ fun CryoLicenseCard(modifier: Modifier = Modifier, openLink: (String) -> Unit) {
             style = MaterialTheme.typography.labelSmall,
             color = CryoGlassColors.Frost.copy(alpha = 0.75f)
         )
+        //o texto que as regras de uso do Minecraft pedem, sem tradução
+        Text(
+            text = "NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.",
+            style = MaterialTheme.typography.labelSmall,
+            color = CryoGlassColors.Frost.copy(alpha = 0.75f)
+        )
         Text(
             modifier = Modifier
                 .clip(RoundedCornerShape(12.dp))
@@ -124,9 +149,9 @@ fun CryoLicenseCard(modifier: Modifier = Modifier, openLink: (String) -> Unit) {
     if (showLicense) {
         val text = remember { CryoIntegrity.readLicense(context) }
         CryoAlertDialog(
-            title = "RVCLapk1.1",
+            title = "RVCLapk1.2",
             onDismissRequest = { showLicense = false },
-            confirmText = stringResource(R.string.cryo_sponsors_close),
+            confirmText = stringResource(R.string.generic_close),
             onConfirm = { showLicense = false }
         ) {
             MarkdownView(content = text)

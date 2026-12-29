@@ -18,8 +18,11 @@
 
 package com.russoviller.petlib
 
+import android.graphics.PixelFormat
 import android.graphics.SurfaceTexture
 import android.view.Surface
+import android.view.SurfaceHolder
+import android.view.SurfaceView
 import android.view.TextureView
 import android.view.View
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -29,6 +32,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
@@ -65,16 +69,27 @@ fun PetPreview(
      * TextureView amplia a imagem na tela: bem mais leve em prévias grandes.
      */
     renderScale: Float = 1f,
+    /**
+     * Desenha numa camada só dela, por cima da janela (SurfaceView): o personagem se mexe sem a interface ser redesenhada, e a
+     * interface rola sem esperar por ele. Só serve onde nada da interface passa na frente do personagem.
+     */
+    onTop: Boolean = false,
+    /** Onde fica o quadrado do modelo dentro da prévia (esquerda, topo, lado), em pixels; null = a prévia inteira. */
+    area: ((width: Int, height: Int) -> Triple<Int, Int, Int>)? = null,
 ) {
+    val place by rememberUpdatedState(area)
+    //do ponto tocado para o quadrado do modelo (0 a 1)
+    fun inModel(x: Float, y: Float, w: Int, h: Int): Pair<Float, Float> {
+        val (left, top, side) = place?.invoke(w, h) ?: return x / w to y / h
+        return (x - left) / side to (y - top) / side
+    }
     val gestureModifier = Modifier.let {
         if (tapReaction != PetTapReaction.None) it.then(Modifier.pointerInput(controller, tapReaction) {
             detectTapGestures(
                 onPress = { offset ->
                     if (size.width > 0 && size.height > 0) {
-                        controller.hitTest(
-                            offset.x / size.width,
-                            offset.y / size.height
-                        ) { hit ->
+                        val (x, y) = inModel(offset.x, offset.y, size.width, size.height)
+                        controller.hitTest(x, y) { hit ->
                             if (hit) {
                                 when (tapReaction) {
                                     PetTapReaction.Squash -> controller.squashTap(System.nanoTime() / 1_000_000_000f)
@@ -92,11 +107,17 @@ fun PetPreview(
             // 整宽水平拖拽对应一整圈偏航
             detectDragGestures { change, dragAmount ->
                 change.consume()
-                if (size.width > 0) {
-                    controller.rotateYaw(dragAmount.x / size.width * 2f * PI.toFloat())
+                val turn = place?.invoke(size.width, size.height)?.third ?: size.width
+                if (turn > 0) {
+                    controller.rotateYaw(dragAmount.x / turn * 2f * PI.toFloat())
                 }
             }
         }) else it
+    }
+
+    if (onTop) {
+        OnTopLayer(controller, modifier.then(gestureModifier)) { w, h -> place?.invoke(w, h) }
+        return
     }
 
     var textureView by remember { mutableStateOf<TextureView?>(null) }
@@ -167,6 +188,29 @@ fun PetPreview(
             lifecycleOwner.lifecycle.removeObserver(observer)
         }
     }
+}
+
+@Composable
+private fun OnTopLayer(controller: PetController, modifier: Modifier, area: (Int, Int) -> Triple<Int, Int, Int>?) {
+    AndroidView(
+        modifier = modifier,
+        factory = { context ->
+            SurfaceView(context).apply {
+                setZOrderOnTop(true)
+                holder.setFormat(PixelFormat.TRANSLUCENT)
+                holder.addCallback(object : SurfaceHolder.Callback {
+                    override fun surfaceCreated(holder: SurfaceHolder) = Unit
+
+                    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+                        area(width, height)?.let { (left, top, side) -> controller.setArea(left, top, side) }
+                        controller.attachSurface(holder.surface, width, height)
+                    }
+
+                    override fun surfaceDestroyed(holder: SurfaceHolder) = controller.detachSurface(wait = true)
+                })
+            }
+        }
+    )
 }
 
 private class TextureLifecycle(

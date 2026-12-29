@@ -77,6 +77,10 @@ import com.russoviller.cryogenic.bridge.CURSOR_DISABLED
 import com.russoviller.cryogenic.bridge.ZLBridgeStates
 import com.russoviller.cryogenic.bridge.ZLNativeInvoker
 import com.russoviller.cryogenic.game.input.LWJGLCharSender
+import com.russoviller.cryogenic.game.control.zl.ZlControlLayout
+import com.russoviller.cryogenic.game.control.zl.ZlControlRuntime
+import com.russoviller.cryogenic.game.control.zl.ZlControlStore
+import com.russoviller.cryogenic.path.PathManager
 import com.russoviller.cryogenic.game.keycodes.mapToKeycode
 import com.russoviller.cryogenic.game.launch.handler.GameHandler
 import com.russoviller.cryogenic.game.sdl.SdlBridge
@@ -86,7 +90,7 @@ import com.russoviller.cryogenic.game.support.touch_controller.touchControllerTo
 import com.russoviller.cryogenic.game.version.installed.Version
 import com.russoviller.cryogenic.setting.AllSettings
 import com.russoviller.cryogenic.setting.enums.isLauncherInDarkTheme
-import com.russoviller.cryogenic.setting.enums.toAction
+import com.russoviller.cryogenic.cmod.GameAim
 import com.russoviller.cryogenic.ui.components.BackgroundCard
 import com.russoviller.cryogenic.ui.components.MenuState
 import com.russoviller.cryogenic.ui.components.rememberBoxSize
@@ -108,7 +112,9 @@ import com.russoviller.cryogenic.ui.control.gyroscope.isGyroscopeAvailable
 import com.russoviller.cryogenic.ui.control.hotbarPercentage
 import com.russoviller.cryogenic.ui.control.input.TextInputMode
 import com.russoviller.cryogenic.ui.control.mouse.SwitchableMouseLayout
-import com.russoviller.cryogenic.ui.screens.game.elements.DraggableGameBall
+import com.russoviller.cryogenic.setting.enums.FpsDisplayMode
+import com.russoviller.cryogenic.ui.screens.game.elements.CryoHud
+import com.russoviller.cryogenic.ui.screens.game.elements.HudMetrics
 import com.russoviller.cryogenic.ui.screens.game.elements.ForceCloseOperation
 import com.russoviller.cryogenic.ui.screens.game.elements.GameMenuSubscreen
 import com.russoviller.cryogenic.ui.screens.game.elements.GamepadModePromptDialog
@@ -118,7 +124,9 @@ import com.russoviller.cryogenic.ui.screens.game.elements.ReplacementControlOper
 import com.russoviller.cryogenic.ui.screens.game.elements.ReplacementControlState
 import com.russoviller.cryogenic.ui.screens.game.elements.SendKeycodeOperation
 import com.russoviller.cryogenic.ui.screens.game.elements.SendKeycodeState
+import com.russoviller.cryogenic.ui.screens.game.elements.ZlControlOverlay
 import com.russoviller.cryogenic.ui.screens.main.control_editor.ControlEditor
+import com.russoviller.cryogenic.ui.screens.main.control_editor.ZlControlEditor
 import com.russoviller.cryogenic.utils.currentGameDisplayLayout
 import com.russoviller.cryogenic.utils.logging.Logger
 import com.russoviller.cryogenic.viewmodel.EditorViewModel
@@ -486,10 +494,7 @@ private class GameViewModel(
             )
             HudAction.Keyboard -> if (pressed) onKeyEvent(ClickEvent(ClickEvent.Type.LauncherEvent, LAUNCHER_EVENT_SWITCH_IME), true)
             HudAction.Menu -> if (pressed) onKeyEvent(ClickEvent(ClickEvent.Type.LauncherEvent, LAUNCHER_EVENT_SWITCH_MENU), true)
-            HudAction.MouseMode -> if (pressed) {
-                val next = if (AllSettings.mouseControlMode.getValue() == MouseControlMode.CLICK) MouseControlMode.SLIDE else MouseControlMode.CLICK
-                AllSettings.mouseControlMode.save(next)
-            }
+            HudAction.MouseMode -> if (pressed) com.russoviller.cryogenic.ui.control.mouse.SpecialMouse.toggle()
             is HudAction.Text -> if (pressed) onKeyEvent(ClickEvent(ClickEvent.Type.SendText, action.text), true)
             is HudAction.Layer, HudAction.HideHud -> {}
         }
@@ -761,6 +766,31 @@ fun GameScreen(
         cursorMode == CURSOR_DISABLED
     }
 
+    val zlControlRuntime = remember(viewModel) {
+        ZlControlRuntime { event, pressed -> viewModel.onKeyEvent(event, pressed) }
+    }
+    var zlControlLayout by remember(viewModel) { mutableStateOf(ZlControlLayout.survival()) }
+    LaunchedEffect(viewModel.hudScheme) {
+        if (viewModel.hudScheme == HudScheme.CRYOGENIC) {
+            val profile = File(PathManager.DIR_CONTROL_LAYOUTS, "zl1-controls/primary.json")
+            val loaded = withContext(Dispatchers.IO) { ZlControlStore.loadOrCreate(profile) }
+            zlControlLayout = loaded
+            zlControlRuntime.setLayout(loaded)
+        } else {
+            zlControlRuntime.releaseAll()
+        }
+    }
+    DisposableEffect(zlControlRuntime) {
+        onDispose { zlControlRuntime.releaseAll() }
+    }
+
+    //CryoMod pediu para abrir o menu Cryo-Mode (API 4: openMenu)
+    LaunchedEffect(com.russoviller.cryogenic.cmod.CmodMenuOverride.openRequest) {
+        if (com.russoviller.cryogenic.cmod.CmodMenuOverride.openRequest != null && !viewModel.isEditingAny) {
+            viewModel.gameMenuState = MenuState.SHOW
+        }
+    }
+
     //player de música flutuante pediu para abrir o painel "Música"
     LaunchedEffect(CryoMusicUi.openMenuPending) {
         if (CryoMusicUi.openMenuPending) {
@@ -778,6 +808,20 @@ fun GameScreen(
         eventViewModel.sendEvent(EventViewModel.Event.Game.KeyHandle(allowKeyHandle))
     }
 
+    //Multiplayer Terracotta: menu da sala (criar/entrar) dentro do jogo
+    val terracottaViewModel = com.russoviller.cryogenic.ui.screens.game.multiplayer.rememberTerracottaViewModel(
+        keyTag = gameHandler.toString() + "_Terracotta",
+        gameHandler = gameHandler,
+        eventViewModel = eventViewModel,
+        getUserName = getAccountName
+    )
+    com.russoviller.cryogenic.ui.screens.game.multiplayer.TerracottaOperation(
+        viewModel = terracottaViewModel,
+        onShowToast = { text, duration ->
+            eventViewModel.sendToast(text, duration)
+        }
+    )
+
     SendKeycodeOperation(
         operation = viewModel.sendKeycodeState,
         onChange = { viewModel.sendKeycodeState = it },
@@ -788,9 +832,11 @@ fun GameScreen(
         operation = viewModel.forceCloseState,
         onChange = { viewModel.forceCloseState = it },
         onForceClose = {
+            com.russoviller.cryogenic.terracotta.Terracotta.setWaiting(false)
             ZLNativeInvoker.jvmExit(0, false)
         },
-        text = stringResource(R.string.game_menu_option_force_close_text)
+        text = stringResource(R.string.game_dialog_force_close_message),
+        warning = stringResource(R.string.game_menu_option_force_close_text)
     )
 
     ReplacementControlOperation(
@@ -825,6 +871,9 @@ fun GameScreen(
         modifier = Modifier.fillMaxSize()
     ) {
         val screenSize = rememberBoxSize()
+
+        //wallpaper da tela inicial enquanto o jogo ainda não desenhou nada (por baixo dos controles)
+        GameLoadingWallpaper(gameRendering = gameRendering, modifier = Modifier.fillMaxSize())
 
         if (!viewModel.isEditingAny) {
             if (AllSettings.gamepadControl.state) {
@@ -883,19 +932,13 @@ fun GameScreen(
             }
 
             if (viewModel.hudScheme == HudScheme.CRYOGENIC) {
-                //控制布局层
-                ControlBoxLayout(
+                ZlControlOverlay(
                     modifier = Modifier.fillMaxSize(),
-                    observedLayout = viewModel.observableLayout,
-                    eventHandler = viewModel.eventHandler,
-                    checkOccupiedPointers = { viewModel.occupiedPointers.contains(it) },
-                    opacity = { (AllSettings.controlsOpacity.state.toFloat() / 100f).coerceIn(0f, 1f) },
-                    markPointerAsMoveOnly = { viewModel.moveOnlyPointers.add(it) },
-                    onOccupiedPointer = { viewModel.occupiedPointers.add(it) },
-                    onReleasePointer = { viewModel.occupiedPointers.remove(it) },
-                    isCursorGrabbing = isGrabbing,
-                    hideLayerWhen = viewModel.controlLayerHideState,
-                    isDark = isLauncherInDarkTheme()
+                    layout = zlControlLayout,
+                    runtime = zlControlRuntime,
+                    opacity = (AllSettings.controlsOpacity.state.toFloat() / 100f).coerceIn(0f, 1f),
+                    enabled = viewModel.controlLayerHideState == HideLayerWhen.None &&
+                        viewModel.gameMenuState != MenuState.SHOW && !viewModel.isEditingAny
                 ) {
                     mouseLayer()
                 }
@@ -991,16 +1034,22 @@ fun GameScreen(
             },
             onEditLayout = {
                 viewModel.gameMenuState = MenuState.HIDE
-                viewModel.startHudEditor(
-                    //se o HUD não abrir no editor novo, usa o clássico
-                    onFail = { viewModel.startControlEditor(editorVM = editorViewModel) }
-                )
+                if (viewModel.hudScheme == HudScheme.CRYOGENIC) {
+                    viewModel.startControlEditor(editorViewModel)
+                } else {
+                    viewModel.startHudEditor()
+                }
             },
             onShowToast = { text, duration ->
                 eventViewModel.sendToast(text, duration)
             },
-            controlLayout = viewModel.observableLayout.takeIf { viewModel.hudScheme == HudScheme.CRYOGENIC },
-            version = version
+            controlLayout = null,
+            version = version,
+            enableTerracotta = AllSettings.enableTerracotta.state,
+            onOpenTerracottaMenu = {
+                viewModel.gameMenuState = MenuState.HIDE
+                terracottaViewModel.openMenu()
+            }
         )
 
         if (AllSettings.gamepadControl.state) {
@@ -1032,22 +1081,39 @@ fun GameScreen(
                 )
             }
         } else if (viewModel.isEditingLayout) {
-            viewModel.currentControlFile?.let {
-                ControlEditor(
-                    viewModel = editorViewModel,
-                    targetFile = it,
-                    exit = {
-                        viewModel.exitControlEditor()
+            if (viewModel.hudScheme == HudScheme.CRYOGENIC) {
+                ZlControlEditor(
+                    layout = zlControlLayout,
+                    onLayoutChange = { zlControlLayout = it },
+                    screenWidthPx = screenSize.width,
+                    screenHeightPx = screenSize.height,
+                    onSave = {
+                        val profile = File(PathManager.DIR_CONTROL_LAYOUTS, "zl1-controls/primary.json")
+                        runCatching {
+                            ZlControlStore.save(profile, zlControlLayout)
+                            zlControlRuntime.setLayout(zlControlLayout)
+                        }.onFailure { error ->
+                            Logger.warning(TAG, "Failed to save ZL controls", error)
+                        }.onSuccess {
+                            viewModel.exitControlEditor()
+                        }
                     },
-                    menuExit = {
-                        editorViewModel.showExitEditorDialog(
-                            context = context,
-                            onExit = {
-                                viewModel.exitControlEditor()
-                            }
-                        )
-                    }
+                    onExit = { viewModel.exitControlEditor() }
                 )
+            } else {
+                viewModel.currentControlFile?.let {
+                    ControlEditor(
+                        viewModel = editorViewModel,
+                        targetFile = it,
+                        exit = { viewModel.exitControlEditor() },
+                        menuExit = {
+                            editorViewModel.showExitEditorDialog(
+                                context = context,
+                                onExit = { viewModel.exitControlEditor() }
+                            )
+                        }
+                    )
+                }
             }
         } else {
             if (AllSettings.showMenuBall.state) {
@@ -1060,7 +1126,7 @@ fun GameScreen(
                     }
                 }
 
-                DraggableGameBall(
+                CryoHud(
                     position = AllSettings.menuBallPos.state,
                     onPositionChanged = {
                         AllSettings.menuBallPos.updateState(it)
@@ -1068,16 +1134,17 @@ fun GameScreen(
                     onSavePos = {
                         AllSettings.menuBallPos.save()
                     },
-                    gameFps = { if (showFps) viewModel.gameFps else null },
-                    fpsDisplayMode = AllSettings.fpsDisplayMode.state,
-                    fpsHistory = { viewModel.fpsHistory },
-                    fpsMax = { viewModel.fpsMax },
-                    fpsMin = { viewModel.fpsMin },
-                    showMemory = AllSettings.showMemory.state,
                     opened = viewModel.gameMenuState == MenuState.SHOW,
-                    showCpu = AllSettings.showCpuUsage.state,
-                    showGpu = AllSettings.showGpuUsage.state,
                     alpha = AllSettings.menuBallOpacity.state / 100f,
+                    metrics = HudMetrics(
+                        cpu = AllSettings.showCpuUsage.state,
+                        gpu = AllSettings.showGpuUsage.state,
+                        ram = AllSettings.showMemory.state,
+                        temperature = AllSettings.showTemperature.state
+                    ),
+                    fps = { if (showFps) viewModel.gameFps else null },
+                    chart = AllSettings.fpsDisplayMode.state == FpsDisplayMode.CHART,
+                    history = { viewModel.fpsHistory },
                     onClick = {
                         viewModel.switchMenu()
                     }
@@ -1095,13 +1162,14 @@ fun GameScreen(
                         if (viewModel.isEditingHud) {
                             viewModel.hudBackSignal++
                         } else if (viewModel.isEditingLayout) {
-                            //处于控制布局编辑模式
-                            editorViewModel.onBackPressed(
-                                context = context,
-                                onExit = {
-                                    viewModel.exitControlEditor()
-                                }
-                            )
+                            if (viewModel.hudScheme == HudScheme.CRYOGENIC) {
+                                viewModel.exitControlEditor()
+                            } else {
+                                editorViewModel.onBackPressed(
+                                    context = context,
+                                    onExit = { viewModel.exitControlEditor() }
+                                )
+                            }
                         } else if (!AllSettings.showMenuBall.getValue()) {
                             viewModel.switchMenu()
                         } else {
@@ -1116,6 +1184,7 @@ fun GameScreen(
                         }
                     }
                     is EventViewModel.Event.Game.OnResume -> {
+                        zlControlRuntime.releaseAll()
                         viewModel.clearState()
                     }
                     else -> { /*忽略*/ }
@@ -1250,8 +1319,10 @@ private fun MouseControlLayout(
     ) {
 
         val capturedSpeedFactor = AllSettings.mouseCaptureSensitivity.state / 100f
-        val capturedTapMouseAction = AllSettings.gestureTapMouseAction.state.toAction()
-        val capturedLongPressMouseAction = AllSettings.gestureLongPressMouseAction.state.toAction()
+        val capturedTapMouseAction = AllSettings.gestureTapMouseAction.state
+        val capturedLongPressMouseAction = AllSettings.gestureLongPressMouseAction.state
+        //o botão que está sendo segurado: a mira pode mudar no meio, e quem solta é o mesmo que apertou
+        val heldButton = remember { mutableStateOf<Int?>(null) }
 
         SwitchableMouseLayout(
             modifier = Modifier.fillMaxSize(),
@@ -1266,7 +1337,7 @@ private fun MouseControlLayout(
             },
             onCapturedTap = {
                 if (AllSettings.gestureControl.state) {
-                    CallbackBridge.putMouseEvent(capturedTapMouseAction)
+                    CallbackBridge.putMouseEvent(GameAim.tap(capturedTapMouseAction))
                 }
             },
             onLongPress = {
@@ -1277,13 +1348,14 @@ private fun MouseControlLayout(
             },
             onCapturedLongPress = {
                 if (AllSettings.gestureControl.state) {
-                    CallbackBridge.putMouseEvent(capturedLongPressMouseAction, true)
+                    val button = GameAim.hold(capturedLongPressMouseAction)
+                    heldButton.value = button
+                    CallbackBridge.putMouseEvent(button, true)
                 }
             },
             onCapturedLongPressEnd = {
-                if (AllSettings.gestureControl.state) {
-                    CallbackBridge.putMouseEvent(capturedLongPressMouseAction, false)
-                }
+                heldButton.value?.let { CallbackBridge.putMouseEvent(it, false) }
+                heldButton.value = null
             },
             onPointerMove = { pos ->
                 pos.sendPosition(screenSize)

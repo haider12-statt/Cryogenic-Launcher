@@ -1,3 +1,22 @@
+/*
+ * Cryogenic Launcher
+ * Copyright (C) 2026 RussoViller
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/gpl-3.0.txt>.
+ *
+ * Additional terms under Section 7 of the License: see RVCLapk1.2.md, Section 3.
+ */
+
 package com.russoviller.cryogenic.ui.components
 
 import androidx.compose.animation.animateColorAsState
@@ -91,29 +110,31 @@ fun CryoMenuPanel(modifier: Modifier = Modifier, content: @Composable ColumnScop
         modifier = modifier
             .padding(horizontal = 6.dp)
             .widthIn(min = 210.dp, max = 340.dp)
-            .clip(MenuShape)
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        CryoGlassColors.Navy.copy(alpha = 0.97f),
-                        CryoGlassColors.Deep.copy(alpha = 0.98f)
+            .glassPanelOr(22.dp, depth = 1.7f) {
+                clip(MenuShape)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                CryoGlassColors.Navy.copy(alpha = 0.97f),
+                                CryoGlassColors.Deep.copy(alpha = 0.98f)
+                            )
+                        )
                     )
-                )
-            )
-            .border(
-                width = 1.dp,
-                brush = Brush.linearGradient(
-                    listOf(
-                        CryoGlassColors.Ice.copy(alpha = 0.75f),
-                        CryoGlassColors.Aurora.copy(alpha = 0.25f),
-                        CryoGlassColors.Ice.copy(alpha = 0.45f)
+                    .border(
+                        width = 1.dp,
+                        brush = Brush.linearGradient(
+                            listOf(
+                                CryoGlassColors.Ice.copy(alpha = 0.75f),
+                                CryoGlassColors.Aurora.copy(alpha = 0.25f),
+                                CryoGlassColors.Ice.copy(alpha = 0.45f)
+                            )
+                        ),
+                        shape = MenuShape
                     )
-                ),
-                shape = MenuShape
-            )
+            }
     ) {
-        //faixa de destaque
-        Box(
+        //faixa de destaque (no Liquid Glass o aro de vidro já faz esse papel)
+        if (!cryoLiquid) Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(3.dp)

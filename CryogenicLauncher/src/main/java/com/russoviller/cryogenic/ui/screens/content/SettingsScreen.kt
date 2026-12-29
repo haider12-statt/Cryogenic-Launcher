@@ -60,6 +60,7 @@ import com.russoviller.cryogenic.ui.screens.TitledNavKey
 import com.russoviller.cryogenic.ui.screens.content.elements.CategoryIcon
 import com.russoviller.cryogenic.ui.screens.content.elements.CategoryItem
 import com.russoviller.cryogenic.ui.screens.content.settings.AboutInfoScreen
+import com.russoviller.cryogenic.ui.screens.content.settings.GameClipSettingsScreen
 import com.russoviller.cryogenic.ui.screens.content.settings.ControlManageScreen
 import com.russoviller.cryogenic.ui.screens.content.settings.ControlSettingsScreen
 import com.russoviller.cryogenic.ui.screens.content.settings.GameSettingsScreen
@@ -112,6 +113,7 @@ fun SettingsScreen(
 }
 
 private val settingItems = listOf(
+    CategoryItem(NormalNavKey.Settings.GameClip, { CategoryIcon(R.drawable.ic_video_settings, R.string.cryo_gameclip_title) }, R.string.cryo_gameclip_title),
     CategoryItem(NormalNavKey.Settings.Launcher, { CategoryIcon(R.drawable.ic_setting_launcher, R.string.settings_tab_launcher) }, R.string.settings_tab_launcher),
     CategoryItem(NormalNavKey.Settings.Game, { CategoryIcon(R.drawable.ic_rocket_launch_filled, R.string.settings_tab_game) }, R.string.settings_tab_game),
     CategoryItem(NormalNavKey.Settings.LauncherExtras, { CategoryIcon(R.drawable.ic_extension_outlined, R.string.settings_tab_launcher_extras) }, R.string.settings_tab_launcher_extras),
@@ -172,14 +174,17 @@ private fun NavigationUI(
             transitionSpec = rememberTransitionSpec(),
             popTransitionSpec = rememberTransitionSpec(),
             entryProvider = entryProvider {
-                entry<NormalNavKey.Settings.Renderer> {
+                entry<NormalNavKey.Settings.GameClip> {
+                GameClipSettingsScreen(key, settingsScreenKey, mainScreenKey)
+            }
+            entry<NormalNavKey.Settings.Renderer> {
                     RendererSettingsScreen(key, settingsScreenKey, mainScreenKey, eventViewModel)
                 }
                 entry<NormalNavKey.Settings.Game> {
                     GameSettingsScreen(key, settingsScreenKey, mainScreenKey, eventViewModel)
                 }
                 entry<NormalNavKey.Settings.LauncherExtras> {
-                    com.russoviller.cryogenic.cmod.LauncherExtrasSettingsScreen(key, settingsScreenKey, mainScreenKey, submitError)
+                    com.russoviller.cryogenic.cmod.LauncherExtrasSettingsScreen(key, settingsScreenKey, mainScreenKey)
                 }
                 entry<NormalNavKey.Settings.Control> {
                     ControlSettingsScreen(key, settingsScreenKey, mainScreenKey, eventViewModel, submitError)
@@ -208,9 +213,6 @@ private fun NavigationUI(
                         mainScreenKey = mainScreenKey,
                         checkUpdate = {
                             eventViewModel.sendEvent(EventViewModel.Event.CheckUpdate)
-                        },
-                        onViewSponsors = {
-                            com.russoviller.cryogenic.sponsor.CryoSponsors.requestOpen()
                         },
                         openLicense = openLicenseScreen,
                         openLink = { url ->

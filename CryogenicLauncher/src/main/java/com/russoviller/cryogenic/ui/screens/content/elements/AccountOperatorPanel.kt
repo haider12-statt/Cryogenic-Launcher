@@ -55,7 +55,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -72,7 +71,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
@@ -108,9 +106,9 @@ import com.russoviller.petlib.PetTapReaction
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
-import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import com.russoviller.cryogenic.ui.components.rememberCryoClock
 import com.russoviller.cryogenic.ui.components.safeRadialGradient
 
 class AccountPanelDrag {
@@ -262,68 +260,55 @@ fun OperatorSkinStage(
     cape: ByteArray?,
     arm: ArmModel?,
     dragging: Boolean,
-    /** false: sem caixa própria (o palco fica solto dentro do painel) */
-    framed: Boolean = true
+    paused: Boolean = false,
+    /** onde a cabeça pode chegar (de cima) e onde ficam os pés (de baixo): o resto é do nome e dos botões */
+    headInset: Dp = 2.dp,
+    feetInset: Dp = 22.dp
 ) {
-    //uma única animação lenta: girar a luz do pedestal e subir as partículas
-    val transition = rememberInfiniteTransition(label = "stage")
-    val time by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(12000, easing = LinearEasing)),
-        label = "time"
-    )
+    //uma única animação lenta: girar a luz do pedestal e subir as partículas (30 quadros por segundo; para com o guarda-roupa aberto)
+    val time by rememberCryoClock(12_000, enabled = !paused, ambient = true)
     val ice = CryoGlassColors.Ice
     val aurora = CryoGlassColors.Aurora
-    val shape = RoundedCornerShape(26.dp)
 
-    Box(
-        modifier = modifier
-            .clip(shape)
-            .then(
-                if (framed) Modifier
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(CryoGlassColors.Navy.copy(alpha = 0.35f), CryoGlassColors.Deep.copy(alpha = 0.9f))
-                        )
-                    )
-                    .border(1.dp, cryoBorderBrush(if (dragging) 1.4f else 0.6f), shape)
-                else Modifier
-            )
-    ) {
+    Box(modifier = modifier) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
             val cx = w / 2f
-            val floorY = h - 22.dp.toPx()
+            val floorY = h - feetInset.toPx()
+            val middle = (headInset.toPx() + floorY) / 2f
 
             //aura atrás do personagem
             drawCircle(
                 brush = safeRadialGradient(
                     listOf(aurora.copy(alpha = 0.30f), ice.copy(alpha = 0.10f), Color.Transparent),
-                    center = Offset(cx, h * 0.48f),
+                    center = Offset(cx, middle),
                     radius = h * 0.55f
                 ),
                 radius = h * 0.55f,
-                center = Offset(cx, h * 0.48f)
+                center = Offset(cx, middle)
             )
 
-            //cone de luz vindo de cima (holofote)
-            val beam = Path().apply {
-                moveTo(cx - w * 0.07f, 0f)
-                lineTo(cx + w * 0.07f, 0f)
-                lineTo(cx + w * 0.34f, floorY)
-                lineTo(cx - w * 0.34f, floorY)
-                close()
-            }
-            drawPath(
-                beam,
-                brush = Brush.verticalGradient(
-                    listOf(Color.White.copy(alpha = 0.16f), ice.copy(alpha = 0.06f), Color.Transparent),
-                    startY = 0f,
-                    endY = floorY
+            //luz vindo de cima: vários cones um dentro do outro, para a borda ficar macia
+            for (k in 0 until 6) {
+                val top = w * (0.03f + 0.022f * k)
+                val base = w * (0.17f + 0.045f * k)
+                val beam = Path().apply {
+                    moveTo(cx - top, 0f)
+                    lineTo(cx + top, 0f)
+                    lineTo(cx + base, floorY)
+                    lineTo(cx - base, floorY)
+                    close()
+                }
+                drawPath(
+                    beam,
+                    brush = Brush.verticalGradient(
+                        listOf(Color.White.copy(alpha = 0.026f), ice.copy(alpha = 0.014f), Color.Transparent),
+                        startY = 0f,
+                        endY = floorY
+                    )
                 )
-            )
+            }
 
             //partículas de luz subindo devagar dentro do feixe
             for (i in 0 until 16) {
@@ -336,62 +321,13 @@ fun OperatorSkinStage(
                 val fade = sin(prog * 3.14159f)
                 drawCircle(Color.White.copy(alpha = 0.55f * fade), (1.2f + (i % 3) * 0.7f).dp.toPx(), Offset(x, y))
             }
-
-            //pedestal de vidro: elipse com topo brilhante, borda clara e uma luz percorrendo a borda
-            val rw = w * 0.34f
-            val rh = rw * 0.22f
-            //sombra no chão
-            drawOval(
-                brush = safeRadialGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent), center = Offset(cx, floorY + rh * 0.6f), radius = rw * 1.1f),
-                topLeft = Offset(cx - rw * 1.1f, floorY - rh * 0.3f),
-                size = Size(rw * 2.2f, rh * 1.9f)
-            )
-            //lateral do disco (espessura)
-            val thick = 7.dp.toPx()
-            drawOval(
-                brush = Brush.verticalGradient(listOf(ice.copy(alpha = 0.45f), aurora.copy(alpha = 0.25f)), startY = floorY - rh, endY = floorY + rh + thick),
-                topLeft = Offset(cx - rw, floorY - rh + thick),
-                size = Size(rw * 2f, rh * 2f)
-            )
-            //topo
-            drawOval(
-                brush = Brush.verticalGradient(
-                    listOf(Color.White.copy(alpha = 0.30f), ice.copy(alpha = 0.14f), CryoGlassColors.Deep.copy(alpha = 0.6f)),
-                    startY = floorY - rh,
-                    endY = floorY + rh
-                ),
-                topLeft = Offset(cx - rw, floorY - rh),
-                size = Size(rw * 2f, rh * 2f)
-            )
-            //anel interno (onde o personagem pisa)
-            drawOval(
-                color = ice.copy(alpha = 0.35f),
-                topLeft = Offset(cx - rw * 0.62f, floorY - rh * 0.62f),
-                size = Size(rw * 1.24f, rh * 1.24f),
-                style = Stroke(1.2.dp.toPx())
-            )
-            //borda clara
-            drawOval(
-                color = Color.White.copy(alpha = 0.55f),
-                topLeft = Offset(cx - rw, floorY - rh),
-                size = Size(rw * 2f, rh * 2f),
-                style = Stroke(1.5.dp.toPx())
-            )
-            //luz que percorre a borda: um brilho único e suave (sem tracejado girando)
-            val angle = time * 6.2832f
-            val gx = cx + cos(angle) * rw
-            val gy = floorY + sin(angle) * rh
-            val front = (sin(angle) + 1f) / 2f // mais forte na frente do disco
-            drawCircle(
-                brush = safeRadialGradient(listOf(Color.White.copy(alpha = 0.9f * (0.35f + 0.65f * front)), ice.copy(alpha = 0.4f * front), Color.Transparent), center = Offset(gx, gy), radius = 22.dp.toPx()),
-                radius = 22.dp.toPx(),
-                center = Offset(gx, gy)
-            )
         }
 
+        OperatorPedestal(feetInset) { time }
+
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val feetY = maxHeight - STAGE_FEET_INSET
-            val viewSize = ((feetY - STAGE_HEAD_INSET) / MODEL_HEIGHT_FRACTION)
+            val feetY = maxHeight - feetInset
+            val viewSize = ((feetY - headInset) / MODEL_HEIGHT_FRACTION)
                 .coerceAtMost(maxWidth / MODEL_WIDTH_FRACTION)
             val viewTop = feetY - viewSize * MODEL_FEET_FRACTION
             PetModelView(
@@ -403,16 +339,21 @@ fun OperatorSkinStage(
                 cape = cape,
                 arm = arm,
                 yaw = Math.toRadians(35.0).toFloat(),
-                animation = null,
+                animation = PetAnimation.Idle,
                 tapReaction = PetTapReaction.Squash,
-                dragYaw = !dragging
+                dragYaw = !dragging,
+                //grande assim, os pixels da skin já saem nítidos sem desenhar em dobro
+                superSample = 1f,
+                maxFps = 40,
+                threadCap = 2,
+                paused = paused
             )
         }
+
+        OperatorPedestalFront(feetInset) { time }
     }
 }
 
-private val STAGE_FEET_INSET = 22.dp
-private val STAGE_HEAD_INSET = 2.dp
 private const val MODEL_HEIGHT_FRACTION = 0.75f
 private const val MODEL_FEET_FRACTION = 0.85f
 private const val MODEL_WIDTH_FRACTION = 0.40f

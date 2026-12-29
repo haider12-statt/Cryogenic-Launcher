@@ -105,7 +105,6 @@ import com.russoviller.cryogenic.ui.code_editor.SoraEditor
 import com.russoviller.cryogenic.ui.code_editor.TextMateRegistry
 import com.russoviller.cryogenic.ui.code_editor.scheme.SchemeIDEADark
 import com.russoviller.cryogenic.ui.code_editor.scheme.SchemeIDEALight
-import com.russoviller.cryogenic.ui.components.ButtonPosition
 import com.russoviller.cryogenic.ui.components.PositionButton
 import com.russoviller.cryogenic.ui.components.PositionFilledTonalButton
 import com.russoviller.cryogenic.ui.components.SmallOutlinedEditField
@@ -596,11 +595,10 @@ fun FmEditorScreen(
             )
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 PositionButton(
                     modifier = Modifier.fillMaxWidth(),
-                    position = ButtonPosition.Top,
                     onClick = {
                         vm.editorSave { success ->
                             // 保存成功后才退出
@@ -615,7 +613,6 @@ fun FmEditorScreen(
                 }
                 PositionFilledTonalButton(
                     modifier = Modifier.fillMaxWidth(),
-                    position = ButtonPosition.Middle,
                     onClick = {
                         vm.editorCancelExitConfirm()
                         onBack()
@@ -625,7 +622,6 @@ fun FmEditorScreen(
                 }
                 PositionFilledTonalButton(
                     modifier = Modifier.fillMaxWidth(),
-                    position = ButtonPosition.Bottom,
                     onClick = {
                         vm.editorCancelExitConfirm()
                     }

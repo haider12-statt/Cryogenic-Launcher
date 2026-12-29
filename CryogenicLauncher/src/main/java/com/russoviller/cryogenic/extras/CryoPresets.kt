@@ -1,3 +1,22 @@
+/*
+ * Cryogenic Launcher
+ * Copyright (C) 2026 RussoViller
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/gpl-3.0.txt>.
+ *
+ * Additional terms under Section 7 of the License: see RVCLapk1.2.md, Section 3.
+ */
+
 package com.russoviller.cryogenic.extras
 
 import android.content.Context
@@ -163,6 +182,8 @@ object CryoPresets {
         if (preset.hasFm) FmWallpaperStore.refresh()
         background?.reload()
         withContext(Dispatchers.Main) { markActive(preset.id) }
+        SavedWallpapers.applied(preset)
+        Unit
     }
 
     suspend fun rename(id: String, name: String) = lock.withLock {
@@ -243,8 +264,21 @@ object CryoPresets {
         }
     }
 
-    /** Importa um .cryo: guarda os wallpapers na biblioteca e adiciona a predefinição à lista (sem aplicar). */
-    suspend fun import(context: Context, uri: Uri): CryoPreset = lock.withLock {
+    /** [input] começa como um arquivo .cryo? (lê os primeiros bytes) */
+    fun looksLikePreset(input: InputStream): Boolean {
+        val head = ByteArray(MAGIC.size); var got = 0
+        while (got < head.size) { val r = input.read(head, got, head.size - got); if (r < 0) break; got += r }
+        return got == MAGIC.size && head.contentEquals(MAGIC)
+    }
+
+    /** Importa o .cryo que a pessoa escolheu. */
+    suspend fun import(context: Context, uri: Uri): CryoPreset = import(context, once = false) { context.contentResolver.openInputStream(uri) }
+
+    /**
+     * Importa um .cryo: guarda os wallpapers na biblioteca e adiciona a predefinição à lista (sem aplicar). [once] = se ela já está
+     * na lista, igualzinha, fica a que já estava.
+     */
+    suspend fun import(context: Context, once: Boolean, open: () -> InputStream?): CryoPreset = lock.withLock {
         val tempDir = File(context.cacheDir, "preset_import")
         val imported = withContext(Dispatchers.IO) {
             FileUtils.deleteQuietly(tempDir)
@@ -253,16 +287,9 @@ object CryoPresets {
                 var theme: CryoPreset? = null
                 val refs = HashMap<String, WallpaperRef?>()
                 val known = slotEntries().map { it.first }.toSet()
-                val input = context.contentResolver.openInputStream(uri) ?: throw InvalidCryoFile()
+                val input = open() ?: throw InvalidCryoFile()
                 input.buffered().use { raw ->
-                    val head = ByteArray(MAGIC.size)
-                    var got = 0
-                    while (got < head.size) {
-                        val r = raw.read(head, got, head.size - got)
-                        if (r < 0) break
-                        got += r
-                    }
-                    if (got != MAGIC.size || !head.contentEquals(MAGIC)) throw InvalidCryoFile()
+                    if (!looksLikePreset(raw)) throw InvalidCryoFile()
                     ZipInputStream(raw).use { zip ->
                         while (true) {
                             val entry = zip.nextEntry ?: break
@@ -307,9 +334,12 @@ object CryoPresets {
                 FileUtils.deleteQuietly(tempDir)
             }
         }
+        fun same(p: CryoPreset) = p.copy(id = "", name = "", createdAt = 0L)
+        if (once) presets.firstOrNull { same(it) == same(imported) }?.let { return@withLock it }
         val updated = listOf(imported) + presets
         persist(updated)
         withContext(Dispatchers.Main) { presets = updated }
+        SavedWallpapers.keep(imported)
         imported
     }
 

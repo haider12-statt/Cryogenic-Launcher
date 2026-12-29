@@ -47,7 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
+import com.russoviller.cryogenic.ui.components.CryoDialog as Dialog
 import com.russoviller.layer_controller.event.ClickEvent
 import com.russoviller.layer_controller.observable.ObservableClickEventsProvider
 import com.russoviller.layer_controller.observable.ObservableControlLayer

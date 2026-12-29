@@ -56,6 +56,7 @@ import com.russoviller.cryogenic.setting.enums.MouseControlMode
 import com.russoviller.cryogenic.setting.enums.MouseTouchBlockMode
 import com.russoviller.cryogenic.ui.components.FocusableBox
 import com.russoviller.cryogenic.ui.control.input.TouchCharInput
+import com.russoviller.cryogenic.ui.control.input.TypedText
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -168,6 +169,7 @@ fun TouchpadLayout(
     requestFocusKey: Any? = null
 ) {
     val interactionSource = remember { MutableInteractionSource() }
+    val focusContext = androidx.compose.ui.platform.LocalContext.current
 
     val composeFocusCount by SdlBridge.composeFocus.collectAsStateWithLifecycle()
 
@@ -490,7 +492,7 @@ fun TouchpadLayout(
                 )
             ),
         requestKey = requestFocusKey to composeFocusCount,
-        canRequestFocus = { !SDLActivity.isUsingSDLTextEdit() && !TouchCharInput.isActive() }
+        canRequestFocus = { !SDLActivity.isUsingSDLTextEdit() && !TouchCharInput.isActive() && !TypedText.launcherIsTyping(focusContext) }
     )
 
     SimpleMouseCapture(

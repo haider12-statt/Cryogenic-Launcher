@@ -1,3 +1,22 @@
+/*
+ * Cryogenic Launcher
+ * Copyright (C) 2026 RussoViller
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/gpl-3.0.txt>.
+ *
+ * Additional terms under Section 7 of the License: see RVCLapk1.2.md, Section 3.
+ */
+
 package com.russoviller.cryogenic.live
 
 import android.content.ComponentName
@@ -16,6 +35,8 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.russoviller.cryogenic.streamer.StreamExtrasStore
+import com.russoviller.cryogenic.streamer.StreamOverlayStore
 
 /** Estado da transmissão. */
 enum class LiveStatus { IDLE, CONNECTING, LIVE, RECONNECTING, ERROR }
@@ -28,6 +49,7 @@ internal object LiveProtocol {
     const val MSG_SET_MIC = 3
     const val MSG_SET_MIC_VOLUME = 4
     const val MSG_SET_INTERNAL_VOLUME = 5
+    /** arg1 = 1 com a tela bloqueada; arg2 = tela de bloqueio escolhida + 1, ou 0 (o serviço decide) */
     const val MSG_SET_PRIVACY = 6
     const val MSG_STOP = 7
     const val MSG_FOREGROUND = 8
@@ -37,6 +59,8 @@ internal object LiveProtocol {
     const val MSG_VOICE_PCM = 11
     /** prévia da live numa tela de outro processo (painel da live dentro do jogo) */
     const val MSG_PREVIEW = 12
+    /** os overlays mudaram (arg1 = página para abrir de novo + 1, ou 0; arg2 = 1 enquanto a pessoa põe eles no lugar) */
+    const val MSG_OVERLAYS = 13
 
     // serviço -> cliente
     const val MSG_STATE = 100
@@ -49,6 +73,8 @@ internal object LiveProtocol {
     const val KEY_MIC_VOLUME = "micVolume"
     const val KEY_INTERNAL_VOLUME = "internalVolume"
     const val KEY_PRIVACY = "privacy"
+    /** a tela de bloqueio da vez (nome do [LiveLock]) */
+    const val KEY_LOCK = "lock"
     const val KEY_BITRATE = "bitrate"
     const val KEY_STARTED_AT = "startedAt"
     const val KEY_CHAT_STATE = "chatState"
@@ -68,6 +94,8 @@ internal object LiveProtocol {
     const val KEY_SURFACE = "surface"
     const val KEY_WIDTH = "width"
     const val KEY_HEIGHT = "height"
+    const val KEY_TALL = "tall"
+    const val KEY_OVERLAYS_BROKEN = "overlaysBroken"
 }
 
 /**
@@ -89,6 +117,9 @@ object LiveClient {
     var internalVolume by mutableStateOf(100)
         private set
     var privacy by mutableStateOf(false)
+        private set
+    /** a tela que aparece ao bloquear agora */
+    var lock by mutableStateOf(LiveLock.START)
         private set
     var bitrateKbps by mutableLongStateOf(0L)
         private set
@@ -140,7 +171,7 @@ object LiveClient {
             if (binder == null) return
             service = Messenger(binder)
             send(LiveProtocol.MSG_REGISTER)
-            send(LiveProtocol.MSG_FOREGROUND, if (foreground) 1 else 0)
+            send(LiveProtocol.MSG_FOREGROUND, if (foreground) 1 else 0, if (gameProcess) 1 else 0)
             // prévia aberta antes da ligação (ou de um serviço novo): manda de novo
             LivePreview.resendRemote()
         }
@@ -188,13 +219,17 @@ object LiveClient {
     }
 
     private fun applyState(b: Bundle) {
+        val wasActive = active
         status = runCatching { LiveStatus.valueOf(b.getString(LiveProtocol.KEY_STATUS) ?: "IDLE") }.getOrDefault(LiveStatus.IDLE)
+        //acabou: daqui em diante o formato vem do que está guardado, e o outro processo pode ter mudado ele
+        if (wasActive && !active) appContext?.let(LiveConfigStore::reload)
         error = b.getString(LiveProtocol.KEY_ERROR)
         micOn = b.getBoolean(LiveProtocol.KEY_MIC, micOn)
         hasMic = b.getBoolean(LiveProtocol.KEY_HAS_MIC, false)
         micVolume = b.getInt(LiveProtocol.KEY_MIC_VOLUME, micVolume)
         internalVolume = b.getInt(LiveProtocol.KEY_INTERNAL_VOLUME, internalVolume)
         privacy = b.getBoolean(LiveProtocol.KEY_PRIVACY, privacy)
+        lock = runCatching { LiveLock.valueOf(b.getString(LiveProtocol.KEY_LOCK) ?: "") }.getOrDefault(LiveLock.START)
         bitrateKbps = b.getLong(LiveProtocol.KEY_BITRATE, 0L)
         startedAt = b.getLong(LiveProtocol.KEY_STARTED_AT, 0L)
         chatState = b.getString(LiveProtocol.KEY_CHAT_STATE) ?: ""
@@ -203,15 +238,20 @@ object LiveClient {
         voiceShared = b.getBoolean(LiveProtocol.KEY_VOICE_SHARED, false)
         voiceService = b.getBinder(LiveProtocol.KEY_VOICE_BINDER)?.let { Messenger(it) }
         micNote = b.getString(LiveProtocol.KEY_MIC_NOTE) ?: ""
+        tall = b.getBoolean(LiveProtocol.KEY_TALL, false)
+        overlaysBroken = b.getBoolean(LiveProtocol.KEY_OVERLAYS_BROKEN, false)
         voiceTeeWanted = active && micOn && hasMic
     }
 
     /** Só para testes/prévias de UI. */
     @androidx.annotation.VisibleForTesting
-    internal fun applyTestState(status: LiveStatus, startedAt: Long, privacy: Boolean, micOn: Boolean, messages: List<LiveChatMessage>) {
+    internal fun applyTestState(status: LiveStatus, startedAt: Long, privacy: Boolean, micOn: Boolean, messages: List<LiveChatMessage>, tall: Boolean = false, overlaysBroken: Boolean = false, lock: LiveLock = LiveLock.START) {
+        this.tall = tall
+        this.overlaysBroken = overlaysBroken
         this.status = status
         this.startedAt = startedAt
         this.privacy = privacy
+        this.lock = lock
         this.micOn = micOn
         this.hasMic = true
         chat.clear()
@@ -238,7 +278,9 @@ object LiveClient {
     /** Avisa se alguma tela do app está visível (o botão flutuante só aparece fora do app). */
     fun setForeground(value: Boolean) {
         foreground = value
-        send(LiveProtocol.MSG_FOREGROUND, if (value) 1 else 0)
+        //voltou para esta tela: o outro processo pode ter mudado os overlays
+        if (value) { appContext?.let(LiveConfigStore::reload); StreamOverlayStore.refresh(); StreamExtrasStore.refresh() }
+        send(LiveProtocol.MSG_FOREGROUND, if (value) 1 else 0, if (gameProcess) 1 else 0)
     }
 
     fun setMic(on: Boolean) {
@@ -256,9 +298,11 @@ object LiveClient {
         send(LiveProtocol.MSG_SET_INTERNAL_VOLUME, value)
     }
 
-    fun changePrivacy(on: Boolean) {
+    /** Bloqueia ou abre a tela para quem assiste; [screen] escolhe a tela de bloqueio (null = a da vez). */
+    fun changePrivacy(on: Boolean, screen: LiveLock? = null) {
         privacy = on
-        send(LiveProtocol.MSG_SET_PRIVACY, if (on) 1 else 0)
+        lock = LiveLock.next(lock, on, screen)
+        send(LiveProtocol.MSG_SET_PRIVACY, if (on) 1 else 0, if (screen == null) 0 else screen.ordinal + 1)
     }
 
     fun configChanged() = send(LiveProtocol.MSG_CONFIG_CHANGED)
@@ -280,6 +324,26 @@ object LiveClient {
             service = null
         } catch (e: RuntimeException) {
         }
+    }
+
+    // ---------------------------------------------------------------- overlays
+
+    /** Os overlays, a posição deles ou o volume mudaram: o serviço lê de novo. [reload] = página para abrir de novo. */
+    fun overlaysChanged(reload: Int = -1) { send(LiveProtocol.MSG_OVERLAYS, reload + 1, if (com.russoviller.cryogenic.streamer.StreamOverlayStore.editing) 1 else 0) }
+
+    /** A live de agora é em pé (9:16)? */
+    var tall by mutableStateOf(false)
+        private set
+    /** o aparelho não aceitou desenhar os overlays no vídeo */
+    var overlaysBroken by mutableStateOf(false)
+        private set
+
+    /** Este processo é o do jogo? */
+    val gameProcess: Boolean by lazy {
+        runCatching {
+            if (android.os.Build.VERSION.SDK_INT >= 28) android.app.Application.getProcessName()
+            else java.io.File("/proc/self/cmdline").readText().trimEnd('\u0000')
+        }.getOrNull().orEmpty().contains(":game")
     }
 
     /** Reabre a página do chat (depois de entrar na conta / resolver a verificação). */
@@ -324,10 +388,10 @@ object LiveClient {
     @Volatile
     private var voiceService: Messenger? = null
 
-    private fun send(what: Int, arg1: Int = 0): Boolean {
+    private fun send(what: Int, arg1: Int = 0, arg2: Int = 0): Boolean {
         val target = service ?: return false
         return try {
-            target.send(Message.obtain(null, what, arg1, 0).apply {
+            target.send(Message.obtain(null, what, arg1, arg2).apply {
                 replyTo = incoming
                 data = Bundle().apply { putString(LiveProtocol.KEY_CLIENT, clientId) }
             })

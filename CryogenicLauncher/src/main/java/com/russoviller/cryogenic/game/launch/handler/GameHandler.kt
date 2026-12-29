@@ -38,7 +38,6 @@ import com.russoviller.cryogenic.game.launch.MCOptions
 import com.russoviller.cryogenic.game.launch.loadLanguage
 import com.russoviller.cryogenic.game.sdl.SdlBridge
 import com.russoviller.cryogenic.game.sdl.handleGamepadKeyEvent
-import com.russoviller.cryogenic.game.version.installed.GraphicsApi
 import com.russoviller.cryogenic.game.version.installed.utils.isLowerVer
 import com.russoviller.cryogenic.setting.AllSettings
 import com.russoviller.cryogenic.setting.enums.GamepadInputMode
@@ -115,16 +114,11 @@ class GameHandler(
             set("overrideWidth", screenSize.width.toString())
             set("overrideHeight", screenSize.height.toString())
 
-            val graphicsApi = version.getGraphicsApi()
-            val graphicsOption = "preferredGraphicsBackend"
-            when (graphicsApi) {
-                GraphicsApi.DEFAULT, GraphicsApi.DEFAULT_OPENGL -> {
-                    if (!containsKey(graphicsOption)) {
-                        set(graphicsOption, graphicsApi.option)
-                    }
-                }
-                else -> set(graphicsOption, graphicsApi.option)
-            }
+            //26.4+: "default" virou Vulkan; "Padrão (OpenGL)" continua no OpenGL (GraphicsBackendRule)
+            val graphicsOption = com.russoviller.cryogenic.game.launch.GraphicsBackendRule.OPTION
+            com.russoviller.cryogenic.game.launch.GraphicsBackendRule.optionValue(
+                version.getGraphicsApi(), version.getVersionInfo()?.minecraftVersion, get(graphicsOption)
+            )?.let { set(graphicsOption, it) }
 
             loadLanguage(version.getVersionInfo()!!.minecraftVersion)
             save()
@@ -142,6 +136,7 @@ class GameHandler(
     }
 
     override fun onDestroy() {
+        com.russoviller.cryogenic.terracotta.Terracotta.setWaiting(false)
     }
 
     override fun onGraphicOutput() {

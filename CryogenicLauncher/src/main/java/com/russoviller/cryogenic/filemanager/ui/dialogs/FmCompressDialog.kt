@@ -50,7 +50,6 @@ import com.russoviller.cryogenic.filemanager.ui.components.ExposedDropdown
 import com.russoviller.cryogenic.filemanager.ui.components.FmDialogButtons
 import com.russoviller.cryogenic.filemanager.ui.components.FmDialogSurface
 import com.russoviller.cryogenic.filemanager.ui.theme.fmErrorColor
-import com.russoviller.cryogenic.ui.components.ButtonPosition
 import com.russoviller.cryogenic.ui.components.IndicatorSlider
 import com.russoviller.cryogenic.ui.components.OwnOutlinedTextField
 import com.russoviller.cryogenic.ui.components.PositionButton
@@ -227,14 +226,13 @@ fun FmCompressOutputChoiceDialog(
 
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             PositionButton(
                 onClick = {
                     onDismiss()
                     onCurrentDir()
                 },
-                position = ButtonPosition.Top,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(stringResource(R.string.fm_compress_output_current_dir))
@@ -245,7 +243,6 @@ fun FmCompressOutputChoiceDialog(
                     onDismiss()
                     onSaf()
                 },
-                position = ButtonPosition.Middle,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(stringResource(R.string.fm_compress_output_saf))
@@ -253,7 +250,6 @@ fun FmCompressOutputChoiceDialog(
 
             PositionFilledTonalButton(
                 onClick = onDismiss,
-                position = ButtonPosition.Bottom,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(stringResource(R.string.generic_cancel))

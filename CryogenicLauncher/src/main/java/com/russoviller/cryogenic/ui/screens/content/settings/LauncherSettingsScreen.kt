@@ -77,7 +77,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
+import com.russoviller.cryogenic.ui.components.CryoDialog as Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.materialkolor.PaletteStyle
 import com.russoviller.colorpicker.ColorPickerController
@@ -98,12 +98,10 @@ import com.russoviller.cryogenic.setting.unit.floatRange
 import com.russoviller.cryogenic.ui.androidText
 import com.russoviller.cryogenic.ui.base.BaseScreen
 import com.russoviller.cryogenic.ui.components.AnimatedColumn
-import com.russoviller.cryogenic.ui.components.IconTextButton
 import com.russoviller.cryogenic.ui.components.MarqueeText
 import com.russoviller.cryogenic.ui.components.RadioCard
 import com.russoviller.cryogenic.ui.components.SimpleAlertDialog
 import com.russoviller.cryogenic.ui.components.SimpleEditDialog
-import com.russoviller.cryogenic.ui.components.TitleAndSummary
 import com.russoviller.cryogenic.ui.components.animated
 import com.russoviller.cryogenic.ui.components.fadeEdge
 import com.russoviller.cryogenic.ui.components.rememberDialogMaxHeight
@@ -284,24 +282,18 @@ fun LauncherSettingsScreen(
     }
 }
 
-/** Estúdio de temas (aba Launcher). */
+/** O Estúdio de temas, com a janela da cor personalizada por cima dele. */
 @Composable
-internal fun ThemeStudioBlock(modifier: Modifier = Modifier) {
-    SettingsCardColumn(modifier = modifier.fillMaxWidth()) {
-        var customColorOperation by remember { mutableStateOf<CustomColorOperation>(CustomColorOperation.None) }
-        CustomColorOperation(
-            customColorOperation = customColorOperation,
-            updateOperation = { customColorOperation = it }
-        )
-        var showThemeStudio by remember { mutableStateOf(false) }
-        ThemeStudioCard(onOpen = { showThemeStudio = true })
-        if (showThemeStudio) {
-            ThemeStudioDialog(
-                onDismiss = { showThemeStudio = false },
-                onEditCustomColor = { customColorOperation = CustomColorOperation.Dialog }
-            )
-        }
-    }
+internal fun ThemeStudioWindow(onDismiss: () -> Unit) {
+    var customColorOperation by remember { mutableStateOf<CustomColorOperation>(CustomColorOperation.None) }
+    CustomColorOperation(
+        customColorOperation = customColorOperation,
+        updateOperation = { customColorOperation = it }
+    )
+    ThemeStudioDialog(
+        onDismiss = onDismiss,
+        onEditCustomColor = { customColorOperation = CustomColorOperation.Dialog }
+    )
 }
 
 /** Modo descanso (aba Launcher). */
@@ -311,29 +303,6 @@ internal fun IdleModeBlock(modifier: Modifier = Modifier) {
     IdleModeCard(modifier = modifier, onOpen = { showIdleMode = true })
     if (showIdleMode) {
         IdleModeDialog(onDismiss = { showIdleMode = false })
-    }
-}
-
-/** Wallpaper principal e outros (aba Launcher): wallpaper, brilho e animações em uma janela própria. */
-@Composable
-internal fun WallpaperBlock(
-    modifier: Modifier = Modifier,
-    submitError: (ErrorViewModel.ThrowableMessage) -> Unit
-) {
-    var showAppearance by remember { mutableStateOf(false) }
-    CryoSettingsEntryCard(
-        modifier = modifier,
-        iconRes = R.drawable.ic_image_outlined,
-        title = stringResource(R.string.cryo_tab_appearance),
-        summary = listOf(
-            stringResource(R.string.cryo_cat_wallpaper),
-            stringResource(R.string.cryo_cat_glow),
-            stringResource(R.string.cryo_cat_transitions)
-        ).joinToString(" · "),
-        onOpen = { showAppearance = true }
-    )
-    if (showAppearance) {
-        AppearanceSettingsDialog(onDismiss = { showAppearance = false }, submitError = submitError)
     }
 }
 
@@ -815,7 +784,7 @@ internal fun CryoSettingsEntryCard(
 
 /** Janela opaca (igual à do Modo inativo) com título, botão de fechar e conteúdo rolável. */
 @Composable
-private fun CryoSettingsDialog(
+internal fun CryoSettingsDialog(
     iconRes: Int,
     title: String,
     onDismiss: () -> Unit,
@@ -903,7 +872,7 @@ private fun CryoSettingsDialog(
 }
 
 @Composable
-private fun CryoSettingsHeader(text: String, modifier: Modifier = Modifier) {
+internal fun CryoSettingsHeader(text: String, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -1231,38 +1200,20 @@ private fun CustomBackground(
         }
     }
 
-    Row(
-        modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .clickable { filePicker.launch(Unit) }
-                .padding(all = 16.dp),
-        ) {
-            TitleAndSummary(
-                title = stringResource(R.string.settings_launcher_background_title),
-                summary = stringResource(R.string.settings_launcher_background_summary),
-            )
-        }
+    var showSaved by remember { mutableStateOf(false) }
+    if (showSaved) SavedMainWallpapersDialog(onDismiss = { showSaved = false })
 
-        AnimatedVisibility(
-            modifier = Modifier.padding(horizontal = 16.dp),
-            visible = backgroundViewModel.isValid
-        ) {
-            IconTextButton(
-                painter = painterResource(R.drawable.ic_restart_alt),
-                text = stringResource(R.string.generic_reset),
-                onClick = {
-                    if (operation == BackgroundOperation.None) {
-                        operation = BackgroundOperation.PreReset
-                    }
-                }
-            )
-        }
-    }
+    MainWallpaperCard(
+        modifier = modifier,
+        canReset = backgroundViewModel.isValid,
+        onPick = { filePicker.launch(Unit) },
+        onReset = {
+            if (operation == BackgroundOperation.None) {
+                operation = BackgroundOperation.PreReset
+            }
+        },
+        onOpenSaved = { showSaved = true }
+    )
 }
 
 @Composable

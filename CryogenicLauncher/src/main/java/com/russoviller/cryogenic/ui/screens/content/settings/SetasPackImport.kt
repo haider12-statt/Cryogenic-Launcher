@@ -1,3 +1,22 @@
+/*
+ * Cryogenic Launcher
+ * Copyright (C) 2026 RussoViller
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/gpl-3.0.txt>.
+ *
+ * Additional terms under Section 7 of the License: see RVCLapk1.2.md, Section 3.
+ */
+
 package com.russoviller.cryogenic.ui.screens.content.settings
 
 import com.russoviller.cryogenic.ui.components.cryoBackground
@@ -36,7 +55,7 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
+import com.russoviller.cryogenic.ui.components.CryoDialog as Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
 import com.russoviller.cryogenic.R
@@ -77,26 +96,27 @@ private val keywordRules: List<Pair<CursorShape, List<String>>> = listOf(
 
 private val imageExtensions = setOf("png", "gif", "webp", "jpg", "jpeg", "bmp")
 
-fun readSetasZip(context: Context, uri: Uri): List<SetasEntry> {
+fun readSetasZip(context: Context, uri: Uri): List<SetasEntry> =
+    context.contentResolver.openInputStream(uri)?.use { readSetasZip(it) }.orEmpty()
+
+fun readSetasZip(input: java.io.InputStream): List<SetasEntry> {
     val result = mutableListOf<SetasEntry>()
-    context.contentResolver.openInputStream(uri)?.use { input ->
-        ZipInputStream(input).use { zip ->
-            var entry = zip.nextEntry
-            while (entry != null) {
-                val path = entry.name.replace('\\', '/')
-                val name = path.substringAfterLast('/')
-                val ext = name.substringAfterLast('.', "").lowercase()
-                if (!entry.isDirectory && !path.contains("__MACOSX") && !name.startsWith(".") && ext in imageExtensions) {
-                    val bytes = zip.readBytes()
-                    val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
-                    if (options.outWidth > 0 && options.outHeight > 0) {
-                        result.add(SetasEntry(path, bytes))
-                    }
+    ZipInputStream(input).use { zip ->
+        var entry = zip.nextEntry
+        while (entry != null) {
+            val path = entry.name.replace('\\', '/')
+            val name = path.substringAfterLast('/')
+            val ext = name.substringAfterLast('.', "").lowercase()
+            if (!entry.isDirectory && !path.contains("__MACOSX") && !name.startsWith(".") && ext in imageExtensions) {
+                val bytes = zip.readBytes()
+                val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+                if (options.outWidth > 0 && options.outHeight > 0) {
+                    result.add(SetasEntry(path, bytes))
                 }
-                zip.closeEntry()
-                entry = zip.nextEntry
             }
+            zip.closeEntry()
+            entry = zip.nextEntry
         }
     }
     return result

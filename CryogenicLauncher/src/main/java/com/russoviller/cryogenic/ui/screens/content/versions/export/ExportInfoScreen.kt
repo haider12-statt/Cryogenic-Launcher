@@ -41,6 +41,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -79,6 +80,9 @@ import com.russoviller.cryogenic.ui.components.CryoSectionHeader
 import com.russoviller.cryogenic.ui.components.CryoSlider
 import com.russoviller.cryogenic.ui.components.CryoToggleTile
 import com.russoviller.cryogenic.ui.components.CryoTag
+import com.russoviller.cryogenic.ui.components.cryoGlassGem
+import com.russoviller.cryogenic.ui.components.cryoGlassTile
+import com.russoviller.cryogenic.ui.components.cryoSmokedGlass
 import com.russoviller.cryogenic.ui.components.lazyScrollWithBar
 import com.russoviller.cryogenic.ui.components.safeRadialGradient
 import com.russoviller.cryogenic.ui.screens.NestedNavKey
@@ -89,21 +93,13 @@ import com.russoviller.cryogenic.utils.string.isEmptyOrBlank
 import com.russoviller.cryogenic.utils.string.isNotEmptyOrBlank
 import com.russoviller.cryogenic.utils.string.toSingleLine
 
-/*
- * Fundos com opacidade fixa: esta tela não segue a opacidade do fundo do launcher,
- * para os textos e os quadros ficarem sempre legíveis, com qualquer papel de parede.
- */
-private val PanelShape = RoundedCornerShape(18.dp)
+/** Os painéis e os campos: vidro fumê no Liquid Glass, fechados sem ele (os textos precisam aparecer com qualquer papel de parede). */
+private fun Modifier.exportPanel(depth: Float): Modifier = this.cryoSmokedGlass(22.dp, depth)
 
-private fun Modifier.exportPanel(): Modifier = this
-    .clip(PanelShape)
-    .background(Brush.verticalGradient(listOf(Color(0xFF0E1A2C), Color(0xFF080F1B))))
-    .border(1.dp, Brush.linearGradient(listOf(CryoGlassColors.Ice.copy(alpha = 0.6f), CryoGlassColors.Ice.copy(alpha = 0.12f), CryoGlassColors.Aurora.copy(alpha = 0.35f))), PanelShape)
+/** A cor do tema mais clara, para títulos pequenos escritos direto no vidro. */
+private fun clearIce(): Color = androidx.compose.ui.graphics.lerp(CryoGlassColors.Ice, Color.White, 0.45f)
 
-private fun Modifier.exportTile(active: Boolean = false, accent: Color = CryoGlassColors.Ice): Modifier = this
-    .clip(PanelShape)
-    .background(if (active) Color(0xFF16304A) else Color(0xFF132238))
-    .border(1.dp, accent.copy(alpha = if (active) 0.85f else 0.3f), PanelShape)
+private fun Modifier.exportTile(active: Boolean = false, accent: Color = Color.Unspecified): Modifier = this.cryoGlassTile(18.dp, active, accent)
 
 /** Visual de cada formato de exportação (vale para todos: MCBBS, Modrinth e CurseForge). */
 private class PackStyle(val iconRes: Int, val titleRes: Int, val extension: String)
@@ -172,7 +168,7 @@ private fun ExportInfoContent(
             //prévia + checklist + botão
             PackPreview(
                 modifier = Modifier
-                    .weight(0.36f)
+                    .weight(0.41f)
                     .fillMaxHeight(),
                 info = info,
                 isNameEmpty = isNameEmpty,
@@ -187,19 +183,19 @@ private fun ExportInfoContent(
             val listState = rememberLazyListState()
             LazyColumn(
                 modifier = Modifier
-                    .weight(0.64f)
+                    .weight(0.59f)
                     .fillMaxHeight()
-                    .exportPanel()
+                    .exportPanel(0.92f)
                     .lazyScrollWithBar(listState),
                 state = listState,
-                contentPadding = PaddingValues(start = 12.dp, top = 8.dp, bottom = 16.dp, end = 16.dp),
+                contentPadding = PaddingValues(start = 14.dp, top = 10.dp, bottom = 16.dp, end = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                item { CryoSectionHeader(stringResource(R.string.cryo_export_section_identity)) }
+                item { CryoSectionHeader(stringResource(R.string.cryo_export_section_identity), color = clearIce()) }
                 item {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         CryoField(
-                            modifier = Modifier.weight(0.62f),
+                            modifier = Modifier.weight(0.56f),
                             iconRes = R.drawable.ic_edit_outlined,
                             label = stringResource(R.string.versions_export_pack_name),
                             value = info.name,
@@ -213,7 +209,7 @@ private fun ExportInfoContent(
                             }
                         )
                         CryoField(
-                            modifier = Modifier.weight(0.38f),
+                            modifier = Modifier.weight(0.44f),
                             iconRes = R.drawable.ic_code,
                             label = stringResource(R.string.versions_export_pack_version),
                             value = info.version,
@@ -237,7 +233,7 @@ private fun ExportInfoContent(
                 }
 
                 if (options.requireSummary || options.requireWebsiteUrl) {
-                    item { CryoSectionHeader(stringResource(R.string.cryo_export_section_details)) }
+                    item { CryoSectionHeader(stringResource(R.string.cryo_export_section_details), color = clearIce()) }
                 }
                 if (options.requireSummary) {
                     item {
@@ -263,7 +259,7 @@ private fun ExportInfoContent(
                 }
 
                 if (options.requireMinMemory || options.requireGameArgs || options.requireJavaArgs) {
-                    item { CryoSectionHeader(stringResource(R.string.cryo_export_section_launch)) }
+                    item { CryoSectionHeader(stringResource(R.string.cryo_export_section_launch), color = clearIce()) }
                 }
                 if (options.requireMinMemory) {
                     item {
@@ -305,7 +301,7 @@ private fun ExportInfoContent(
                 val showModrinth = options.requirePackModrinth
                 val showCurseForge = Platform.CURSEFORGE.isEnabled && options.requirePackCurseForge
                 if (showModrinth || showCurseForge) {
-                    item { CryoSectionHeader(stringResource(R.string.cryo_export_section_remote)) }
+                    item { CryoSectionHeader(stringResource(R.string.cryo_export_section_remote), color = clearIce()) }
                 }
                 if (showModrinth) {
                     item {
@@ -358,7 +354,7 @@ private fun PackPreview(
     val options = info.packType.options
     Column(
         modifier = modifier
-            .exportPanel()
+            .exportPanel(1.10f)
             .padding(start = 18.dp, end = 14.dp, top = 14.dp, bottom = 14.dp)
     ) {
         Column(
@@ -401,7 +397,9 @@ private fun PackPreview(
                         ),
                         fontWeight = FontWeight.Black,
                         maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        //o nome inteiro aparece: diminui antes de cortar
+                        autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = MaterialTheme.typography.titleLarge.fontSize, stepSize = 0.5.sp)
                     )
                     val sub = buildList {
                         if (info.version.isNotBlank()) add("v" + info.version.removePrefix("v"))
@@ -422,7 +420,7 @@ private fun PackPreview(
                 Text(
                     text = info.summary?.takeIf { it.isNotBlank() } ?: stringResource(R.string.cryo_export_no_summary),
                     style = MaterialTheme.typography.bodySmall,
-                    color = CryoGlassColors.Frost.copy(alpha = if (info.summary.isNullOrBlank()) 0.5f else 0.85f),
+                    color = CryoGlassColors.Frost.copy(alpha = if (info.summary.isNullOrBlank()) 0.75f else 0.95f),
                     maxLines = 4,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -476,7 +474,7 @@ private fun PackPreview(
             modifier = Modifier.padding(bottom = 6.dp),
             text = stringResource(if (canFinish) R.string.cryo_export_ready else R.string.cryo_export_missing),
             style = MaterialTheme.typography.labelSmall,
-            color = if (canFinish) CryoGlassColors.Ice else CryoDanger
+            color = if (canFinish) clearIce() else CryoDanger
         )
         CryoButton(
             modifier = Modifier.fillMaxWidth(),
@@ -489,7 +487,7 @@ private fun PackPreview(
             ) {
                 val text = stringResource(R.string.versions_export_pack_select_files)
                 Icon(painter = painterResource(R.drawable.ic_select_all), contentDescription = text)
-                Text(text = text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(text = text, maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = MaterialTheme.typography.labelLarge.fontSize, stepSize = 0.5.sp))
             }
         }
     }
@@ -500,8 +498,7 @@ private fun PreviewStat(iconRes: Int, label: String, value: String) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(Color.White.copy(alpha = 0.05f))
+            .cryoGlassTile(12.dp)
             .padding(horizontal = 10.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -527,10 +524,8 @@ private fun CheckLine(label: String, ok: Boolean) {
     ) {
         Box(
             modifier = Modifier
-                .size(16.dp)
-                .clip(CircleShape)
-                .background(if (ok) CryoGlassColors.Ice else Color.Transparent)
-                .border(1.dp, if (ok) CryoGlassColors.Ice else CryoDanger, CircleShape),
+                .size(18.dp)
+                .then(if (ok) Modifier.cryoGlassGem(9.dp) else Modifier.border(1.5.dp, CryoDanger, CircleShape)),
             contentAlignment = Alignment.Center
         ) {
             if (ok) Icon(modifier = Modifier.size(11.dp), painter = painterResource(R.drawable.ic_check), contentDescription = null, tint = CryoGlassColors.Deep)
@@ -576,9 +571,7 @@ private fun MemoryTile(value: Int, max: Int, onValueChange: (Int) -> Unit, onVal
             )
             Text(
                 modifier = Modifier
-                    .clip(CircleShape)
-                    .background(CryoGlassColors.Ice.copy(alpha = 0.14f))
-                    .border(1.dp, CryoGlassColors.Ice.copy(alpha = 0.5f), CircleShape)
+                    .cryoGlassTile(20.dp)
                     .clickable { typing = true }
                     .padding(horizontal = 10.dp, vertical = 3.dp),
                 text = memoryText(value) + "  ✎",
@@ -627,8 +620,7 @@ private fun CryoField(
     val accent = if (isError) CryoDanger else CryoGlassColors.Ice
     Column(
         modifier = modifier
-            .exportTile(accent = accent)
-            .border(1.dp, accent.copy(alpha = if (isError) 0.8f else 0f), RoundedCornerShape(18.dp))
+            .exportTile(accent = if (isError) accent else Color.Unspecified)
             .padding(horizontal = 12.dp, vertical = 9.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
@@ -641,7 +633,8 @@ private fun CryoField(
                 fontWeight = FontWeight.Bold,
                 color = accent,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = MaterialTheme.typography.labelMedium.fontSize, stepSize = 0.5.sp)
             )
             if (required) {
                 Text(
@@ -672,7 +665,7 @@ private fun CryoField(
             Text(
                 text = hint,
                 style = MaterialTheme.typography.labelSmall,
-                color = CryoGlassColors.Frost.copy(alpha = 0.55f)
+                color = CryoGlassColors.Frost.copy(alpha = 0.80f)
             )
         }
     }

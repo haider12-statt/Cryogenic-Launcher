@@ -24,7 +24,6 @@ import com.russoviller.cryogenic.ui.components.XModeButton
 import com.russoviller.cryogenic.ui.components.XModeMenu
 import com.russoviller.cryogenic.ui.components.cryoChamferTile
 import com.russoviller.cryogenic.ui.components.cryoGlow
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -75,7 +74,6 @@ import com.russoviller.cryogenic.bridge.CURSOR_DISABLED
 import com.russoviller.cryogenic.bridge.CURSOR_ENABLED
 import com.russoviller.cryogenic.setting.AllSettings
 import com.russoviller.cryogenic.ui.components.DualMenuSubscreen
-import com.russoviller.cryogenic.ui.components.FloatingBall
 import com.russoviller.cryogenic.ui.components.MarqueeText
 import com.russoviller.cryogenic.ui.components.MenuListLayout
 import com.russoviller.cryogenic.ui.components.MenuState
@@ -145,33 +143,7 @@ fun MenuBox(
     opened: Boolean,
     onClick: () -> Unit
 ) {
-    FloatingBall(
-        modifier = modifier,
-        position = position,
-        onPositionChanged = onPositionChanged,
-        onClick = onClick
-    ) {
-        Box(
-            modifier = Modifier
-                .padding(all = 2.dp)
-                .size(28.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Crossfade(opened) { state ->
-                Icon(
-                    modifier = Modifier.size(24.dp),
-                    painter = painterResource(
-                        if (state) {
-                            R.drawable.ic_cryo_menu_open
-                        } else {
-                            R.drawable.ic_cryo_menu
-                        }
-                    ),
-                    contentDescription = null
-                )
-            }
-        }
-    }
+    com.russoviller.cryogenic.ui.screens.game.elements.CryoHud(modifier = modifier, position = position, onPositionChanged = onPositionChanged, opened = opened, onClick = onClick)
 }
 
 @Composable
@@ -210,6 +182,8 @@ fun EditorMenu(
         topLabel = stringResource(R.string.cryo_xmode_exit_editor),
         onTopAction = onExit,
         modeLabel = "CRYO-EDITOR",
+        //o editor de controles não usa as skins dos CryoMods
+        allowMods = false,
         leftButtons = listOf(
             XModeButton(R.drawable.ic_add, stringResource(R.string.cryo_xmode_add_button), enabled = isPreviewMode.not(), onClick = addNewButton),
             XModeButton(R.drawable.ic_sports_esports_filled, stringResource(R.string.cryo_xmode_add_joystick), enabled = isPreviewMode.not(), onClick = addNewJoystick),

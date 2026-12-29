@@ -38,6 +38,8 @@ pub(crate) struct BoxPart {
     pub inflate: f32,
     pub mirror: bool,
     pub tex: Tex,
+    /// 贴图高只有宽的一半（旧版 64×32 皮肤、披风）
+    pub legacy: bool,
 }
 
 pub struct SceneParams<'a> {
@@ -83,6 +85,7 @@ pub(crate) fn parts_into(pose: &Skeleton, scene: &SceneParams, v: &mut Vec<BoxPa
                 inflate: 0.,
                 mirror,
                 tex: Tex::Skin,
+                legacy: skin.legacy,
             });
             if scene.outer_layer && (!skin.legacy || hat) {
                 v.push(BoxPart {
@@ -92,6 +95,7 @@ pub(crate) fn parts_into(pose: &Skeleton, scene: &SceneParams, v: &mut Vec<BoxPa
                     inflate: if hat { 1. } else { 0.5 },
                     mirror,
                     tex: Tex::Skin,
+                    legacy: skin.legacy,
                 });
             }
         };
@@ -183,6 +187,7 @@ pub(crate) fn parts_into(pose: &Skeleton, scene: &SceneParams, v: &mut Vec<BoxPa
             inflate: 0.,
             mirror: false,
             tex: Tex::Cape,
+            legacy: true,
         });
     }
     // 压扁以脚底为锚，双脚下沉为零，头顶随脉冲下压。
@@ -472,77 +477,151 @@ fn read_sysfs_f32(path: String) -> Option<f32> {
 }
 
 fn draw_box(band: &mut Band, b: &BoxPart, tex: &Texture, light: &Lighting) {
-        let Vec3 { x: w, y: h, z: d } = b.size;
-        let u = b.uv.x;
-        let v = b.uv.y;
-        let regions = [
-            // +X 为角色左侧。展开条带顺序为 角色-右 / 前 / 角色-左 / 后。
-            (u + d + w, v + d, d, h),
-            (u, v + d, d, h),
-            (u + d, v, w, d),
-            (u + d + w, v, w, d),
-            (u + d, v + d, w, h),
-            (u + 2. * d + w, v + d, w, h),
-        ];
-        let sz = b.size + Vec3::splat(b.inflate);
-        let planes = [
-            (2, 1, 0, -1., -1., sz.z, sz.y, sz.x),
-            (2, 1, 0, 1., -1., sz.z, sz.y, -sz.x),
-            (0, 2, 1, 1., 1., sz.x, sz.z, sz.y),
-            (0, 2, 1, 1., -1., sz.x, sz.z, -sz.y),
-            (0, 1, 2, 1., -1., sz.x, sz.y, sz.z),
-            (0, 1, 2, -1., -1., sz.x, sz.y, -sz.z),
-        ];
-        let normals = [Vec3::X, -Vec3::X, Vec3::Y, -Vec3::Y, Vec3::Z, -Vec3::Z];
-        for (f, &(uax, vax, wax, ud, vd, ww, hh, dd)) in planes.iter().enumerate() {
-            let mut lit = normals[f];
-            if b.mirror {
-                lit.x = -lit.x;
-            }
-            let shade = light.shade(b.transform.transform_vector3(lit).normalize());
-            let lut = light.lut(shade);
-            let mut pos = [Vec3::ZERO; 4];
-            let mut uv = [Vec2::ZERO; 4];
-            let (x, y, tw, th) = regions[f];
-            for iy in 0..2 {
-                for ix in 0..2 {
-                    let i = iy * 2 + ix;
-                    let mut a = Vec3::ZERO;
-                    a[uax] = (ix as f32 * ww - ww / 2.) * ud;
-                    a[vax] = (iy as f32 * hh - hh / 2.) * vd;
-                    a[wax] = dd / 2.;
-                    if b.mirror {
-                        a.x = -a.x;
-                    }
-                    pos[i] = project(
-                        b.transform.transform_point3(a),
-                        band.width as f32,
-                        band.height as f32,
-                    );
-                    uv[i] = Vec2::new(
-                        x + ix as f32 * tw,
-                        y + if f == 3 {
-                            (1 - iy) as f32 * th
-                        } else {
-                            iy as f32 * th
-                        },
-                    );
+    let (w, h) = (band.width as f32, band.height as f32);
+    box_triangles(b, light, w, h, |p, uv, shade| triangle(band, p, uv, tex, light.lut(shade)));
+}
+
+/// 盒体 → 屏幕空间三角形（位置、皮肤像素坐标、明暗系数），基础层背面已剔除。
+/// 软件光栅与 GPU 网格共用，两条路径的几何逐顶点一致。
+fn box_triangles(
+    b: &BoxPart,
+    light: &Lighting,
+    width: f32,
+    height: f32,
+    mut emit: impl FnMut([Vec3; 3], [Vec2; 3], f32),
+) {
+    let Vec3 { x: w, y: h, z: d } = b.size;
+    let u = b.uv.x;
+    let v = b.uv.y;
+    let regions = [
+        // +X 为角色左侧。展开条带顺序为 角色-右 / 前 / 角色-左 / 后。
+        (u + d + w, v + d, d, h),
+        (u, v + d, d, h),
+        (u + d, v, w, d),
+        (u + d + w, v, w, d),
+        (u + d, v + d, w, h),
+        (u + 2. * d + w, v + d, w, h),
+    ];
+    let sz = b.size + Vec3::splat(b.inflate);
+    let planes = [
+        (2, 1, 0, -1., -1., sz.z, sz.y, sz.x),
+        (2, 1, 0, 1., -1., sz.z, sz.y, -sz.x),
+        (0, 2, 1, 1., 1., sz.x, sz.z, sz.y),
+        (0, 2, 1, 1., -1., sz.x, sz.z, -sz.y),
+        (0, 1, 2, 1., -1., sz.x, sz.y, sz.z),
+        (0, 1, 2, -1., -1., sz.x, sz.y, -sz.z),
+    ];
+    let normals = [Vec3::X, -Vec3::X, Vec3::Y, -Vec3::Y, Vec3::Z, -Vec3::Z];
+    for (f, &(uax, vax, wax, ud, vd, ww, hh, dd)) in planes.iter().enumerate() {
+        let mut lit = normals[f];
+        if b.mirror {
+            lit.x = -lit.x;
+        }
+        let shade = light.shade(b.transform.transform_vector3(lit).normalize());
+        let mut pos = [Vec3::ZERO; 4];
+        let mut uv = [Vec2::ZERO; 4];
+        let (x, y, tw, th) = regions[f];
+        for iy in 0..2 {
+            for ix in 0..2 {
+                let i = iy * 2 + ix;
+                let mut a = Vec3::ZERO;
+                a[uax] = (ix as f32 * ww - ww / 2.) * ud;
+                a[vax] = (iy as f32 * hh - hh / 2.) * vd;
+                a[wax] = dd / 2.;
+                if b.mirror {
+                    a.x = -a.x;
                 }
-            }
-            for ids in [[0, 2, 1], [2, 3, 1]] {
-                let area = edge(pos[ids[0]], pos[ids[1]], pos[ids[2]]);
-                if b.inflate == 0. && ((area >= 0.) != b.mirror) {
-                    continue;
-                }
-                triangle(
-                    band,
-                    [pos[ids[0]], pos[ids[1]], pos[ids[2]]],
-                    [uv[ids[0]], uv[ids[1]], uv[ids[2]]],
-                    tex,
-                    lut,
+                pos[i] = project(b.transform.transform_point3(a), width, height);
+                uv[i] = Vec2::new(
+                    x + ix as f32 * tw,
+                    y + if f == 3 {
+                        (1 - iy) as f32 * th
+                    } else {
+                        iy as f32 * th
+                    },
                 );
             }
         }
+        for ids in [[0, 2, 1], [2, 3, 1]] {
+            let area = edge(pos[ids[0]], pos[ids[1]], pos[ids[2]]);
+            if b.inflate == 0. && ((area >= 0.) != b.mirror) {
+                continue;
+            }
+            emit(
+                [pos[ids[0]], pos[ids[1]], pos[ids[2]]],
+                [uv[ids[0]], uv[ids[1]], uv[ids[2]]],
+                shade,
+            );
+        }
+    }
+}
+
+/// GPU 顶点：裁剪空间 x/y/z、归一化纹理坐标 u/v、明暗增益 k。
+pub const MESH_STRIDE: usize = 6;
+/// 13 个盒体 × 6 面 × 2 三角形 × 3 顶点。
+pub const MESH_MAX_VERTICES: usize = 13 * 36;
+/// 深度归一化：模型离中心最远约 40 像素。
+const MESH_DEPTH: f32 = 64.;
+
+/// 写出一帧的 GPU 网格，返回三段（基础皮肤、披风、外层）的顶点数，按此顺序连续存放。
+///
+/// k = shade^(1/2.4)：sRGB 幂段上“线性空间乘明暗”恰好等于 (c+0.055)·k−0.055，
+/// 片元着色器一次乘加即可复现软件路径的查表着色。
+pub(crate) fn mesh_into(
+    parts: &[BoxPart],
+    light: &Lighting,
+    width: f32,
+    height: f32,
+    out: &mut [f32],
+) -> [usize; 3] {
+    let mut counts = [0usize; 3];
+    let mut at = 0usize;
+    let aspect = width / height;
+    for group in 0..3 {
+        for b in parts {
+            let own = match (b.tex, b.inflate > 0.) {
+                (Tex::Skin, false) => 0,
+                (Tex::Cape, _) => 1,
+                (Tex::Skin, true) => 2,
+            };
+            if own != group {
+                continue;
+            }
+            let sheet = Vec2::new(64., if b.legacy { 32. } else { 64. });
+            box_triangles(b, light, 2., 2., |p, uv, shade| {
+                if at + 3 * MESH_STRIDE > out.len() {
+                    return;
+                }
+                let k = light.level(shade).powf(1. / 2.4);
+                for i in 0..3 {
+                    out[at..at + MESH_STRIDE].copy_from_slice(&[
+                        p[i].x - 1.,
+                        (1. - p[i].y) * aspect,
+                        p[i].z / MESH_DEPTH,
+                        uv[i].x / sheet.x,
+                        uv[i].y / sheet.y,
+                        k,
+                    ]);
+                    at += MESH_STRIDE;
+                }
+                counts[group] += 3;
+            });
+        }
+    }
+    counts
+}
+
+/// 几何命中测试：点（像素坐标）是否落在基础层或披风的任一三角形内。
+pub(crate) fn hit(parts: &[BoxPart], light: &Lighting, width: f32, height: f32, x: f32, y: f32) -> bool {
+    let q = Vec3::new(x, y, 0.);
+    let mut found = false;
+    for b in parts.iter().filter(|b| b.inflate == 0.) {
+        box_triangles(b, light, width, height, |p, _, _| {
+            let e = [edge(p[0], p[1], q), edge(p[1], p[2], q), edge(p[2], p[0], q)];
+            found |= e.iter().all(|&e| e >= 0.) || e.iter().all(|&e| e <= 0.);
+        });
+    }
+    found
 }
 
 fn triangle(band: &mut Band, p: [Vec3; 3], uv: [Vec2; 3], tex: &Texture, lut: &[[u8; 256]; 3]) {

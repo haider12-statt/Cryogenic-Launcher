@@ -63,6 +63,14 @@ sealed interface NormalNavKey : TitledNavKey {
     @Serializable data object TikTokLive : NormalNavKey {
         @Contextual override val title: AndroidStringText = androidText(R.string.cryo_nav_live)
     }
+    /** Aba da personagem (assistente com IA) */
+    @Serializable data object Assistant : NormalNavKey {
+        @Contextual override val title: AndroidStringText = androidText(R.string.cryo_companion_title)
+    }
+    /** Multiplayer (Terracotta) */
+    @Serializable data object Multiplayer : NormalNavKey {
+        @Contextual override val title: AndroidStringText = androidText(R.string.terracotta_terracotta)
+    }
     /** Apagar chunks dos mapas */
     @Serializable data object ChunkEraser : NormalNavKey {
         @Contextual override val title: AndroidStringText = androidText(R.string.cryo_nav_chunks)
@@ -90,6 +98,9 @@ sealed interface NormalNavKey : TitledNavKey {
 
     /** 设置嵌套子屏幕 */
     sealed interface Settings : NormalNavKey {
+        @Serializable data object GameClip : Settings {
+            @Contextual override val title: AndroidStringText = androidText(R.string.cryo_gameclip_title)
+        }
         /** 渲染器设置屏幕 */
         @Serializable data object Renderer : Settings {
             @Contextual override val title: AndroidStringText = androidText(R.string.settings_tab_renderer)
@@ -169,6 +180,10 @@ sealed interface NormalNavKey : TitledNavKey {
         @Serializable data object SchematicsManager : Versions {
             @Contextual override val title: AndroidStringText = androidText(R.string.cryo_schematics)
         }
+        /** Modelos do Yes Steve Model (config/yes_steve_model/custom) */
+        @Serializable data object YsmModelsManager : Versions {
+            @Contextual override val title: AndroidStringText = androidText(R.string.cryo_ysm_models)
+        }
         /** 服务器列表屏幕 */
         @Serializable data object ServerList : Versions {
             @Contextual override val title: AndroidStringText = androidText(R.string.servers_list)
@@ -205,6 +220,10 @@ sealed interface NormalNavKey : TitledNavKey {
     @Serializable data object SearchSaves : NormalNavKey
     /** 搜索光影包屏幕 */
     @Serializable data object SearchShaders : NormalNavKey
+    /** Schematics (The Schematic Index) para a pasta schematics da versão */
+    @Serializable data object Schematics : NormalNavKey {
+        @Contextual override val title: AndroidStringText = androidText(R.string.cryo_schem_title)
+    }
     /** 搜索ID屏幕 */
     @Serializable data object SearchId : NormalNavKey {
         @Contextual override val title: AndroidStringText = androidText(R.string.download_category_by_id)

@@ -298,7 +298,7 @@ fun FmMainPage(
         )
     }
     if (showTools) {
-        androidx.compose.ui.window.Dialog(onDismissRequest = { showTools = false }) {
+        com.russoviller.cryogenic.ui.components.CryoDialog(onDismissRequest = { showTools = false }) {
             androidx.compose.foundation.layout.Column(
                 modifier = Modifier
                     .cryoGlass(shape = androidx.compose.foundation.shape.RoundedCornerShape(22.dp), cornerRadius = 22.dp, opaque = true)

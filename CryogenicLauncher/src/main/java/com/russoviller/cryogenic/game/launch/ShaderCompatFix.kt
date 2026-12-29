@@ -1,3 +1,22 @@
+/*
+ * Cryogenic Launcher
+ * Copyright (C) 2026 RussoViller
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/gpl-3.0.txt>.
+ *
+ * Additional terms under Section 7 of the License: see RVCLapk1.2.md, Section 3.
+ */
+
 package com.russoviller.cryogenic.game.launch
 
 import com.google.gson.JsonArray
@@ -8,45 +27,75 @@ import java.util.zip.ZipFile
 
 /**
  * Minecraft 26.3+: o shader de transparência (OIT, "oit_add_transmittance.glsl") escreve numa
- * saída em array com índice de laço (`coeff[attachmentIndex][i]`). O GLSL ES só aceita índice
- * constante nessas saídas, então GPUs Mali (e outras mais rígidas) recusam o shader e o jogo fecha
- * com "Failed to load required shader programs" (S0015), em qualquer renderizador.
+ * saída em array com índice de laço (26.3: `coeff[attachmentIndex][i]`; 26.4: `bins[attachmentIndex][i]`).
+ * O GLSL ES só aceita índice constante nessas saídas, então GPUs Mali (e outras mais rígidas) recusam
+ * o shader e o jogo fecha com "Failed to load required shader programs" (S0015), em qualquer renderizador.
  *
- * A correção é um pacote de recursos local com o mesmo arquivo, só que com o laço desenrolado
- * (índices constantes, mesmo resultado). Ele é gerado a partir do arquivo do próprio jogo e só
- * entra quando esse trecho existe; versões sem o trecho não são tocadas.
+ * A correção é um pacote de recursos local com o mesmo arquivo, só que com o laço de fora desenrolado:
+ * cada saída recebe um índice constante e o corpo original roda num vec4 local (mesmo resultado).
+ * Ele é gerado a partir do arquivo do próprio jogo e só entra quando esse trecho existe; versões sem o
+ * trecho não são tocadas.
  */
 object ShaderCompatFix {
     private const val TAG = "ShaderCompatFix"
     const val PACK_NAME = "CryogenicShaderFix"
     private const val PACK_ID = "file/$PACK_NAME"
     private const val SHADER_PATH = "assets/minecraft/shaders/include/oit_add_transmittance.glsl"
+    private const val LOCAL = "cryoOitTarget"
+    /** Máximo de saídas de cor do OpenGL ES. */
+    private const val MAX_TARGETS = 8
 
     //sem "}" ou "]" soltos: o regex do Android (ICU) recusa e o Launcher fechava
-    private val LOOP by lazy {
-        Regex(
-        """for\s*\(\s*int\s+attachmentIndex\s*=\s*0\s*;\s*attachmentIndex\s*<\s*OIT_COEFF_ATTACHMENT_COUNT\s*;\s*attachmentIndex\s*\+\+\s*\)\s*\{\s*""" +
-            """for\s*\(\s*int\s+i\s*=\s*0\s*;\s*i\s*<\s*4\s*;\s*i\s*\+\+\s*\)\s*\{\s*""" +
-            """coeff\s*\[\s*attachmentIndex\s*\]\s*\[\s*i\s*\]\s*=\s*coefficients\s*\[\s*attachmentIndex\s*\*\s*4\s*\+\s*i\s*\]\s*;\s*\}\s*\}"""
-        )
+    private val OUTER_LOOP by lazy {
+        Regex("""for\s*\(\s*int\s+attachmentIndex\s*=\s*0\s*;\s*attachmentIndex\s*<\s*([A-Za-z_][A-Za-z0-9_]*)\s*;\s*attachmentIndex\s*\+\+\s*\)\s*\{""")
+    }
+    /** `saida[attachmentIndex][i]` dentro do laço: o nome da saída em array. */
+    private val TARGET_WRITE by lazy {
+        Regex("""\b([A-Za-z_][A-Za-z0-9_]*)\s*\[\s*attachmentIndex\s*\]\s*\[\s*i\s*\]""")
     }
 
-    /** Mesmo efeito do laço original, com índices constantes (até 8 saídas, o máximo do GL). */
-    private fun unrolled(indent: String): String = (0 until 8).joinToString("\n") { a ->
-        val b = a * 4
-        "#if OIT_COEFF_ATTACHMENT_COUNT > $a\n" +
-            "${indent}coeff[$a] = vec4(coefficients[$b], coefficients[${b + 1}], coefficients[${b + 2}], coefficients[${b + 3}]);\n" +
-            "#endif"
+    /** Índice do "}" que fecha o "{" em [open], ou -1. */
+    private fun closingBrace(text: String, open: Int): Int {
+        var depth = 0
+        for (k in open until text.length) {
+            when (text[k]) {
+                '{' -> depth++
+                '}' -> if (--depth == 0) return k
+            }
+        }
+        return -1
     }
 
     /** Texto corrigido, ou null se o trecho não existir (versão sem o problema). */
     fun patch(original: String): String? {
-        val match = LOOP.find(original) ?: return null
-        val lineStart = original.lastIndexOf('\n', match.range.first) + 1
-        val indent = original.substring(lineStart, match.range.first).takeWhile { it == ' ' || it == '\t' }
-        val patched = original.replaceRange(match.range, "\n" + unrolled(indent) + "\n$indent")
+        val loop = OUTER_LOOP.find(original) ?: return null
+        val countMacro = loop.groupValues[1]
+        val open = loop.range.last
+        val close = closingBrace(original, open)
+        if (close < 0) return null
+        val body = original.substring(open + 1, close)
+        val target = TARGET_WRITE.find(body)?.groupValues?.get(1) ?: return null
+        val newBody = body.replace(TARGET_WRITE) { m ->
+            if (m.groupValues[1] == target) "$LOCAL[i]" else m.value
+        }
+        //o corpo não pode usar a saída de outro jeito (aí a troca mudaria o resultado)
+        if (Regex("""\b$target\b""").containsMatchIn(newBody)) return null
+
+        val lineStart = original.lastIndexOf('\n', loop.range.first) + 1
+        val indent = original.substring(lineStart, loop.range.first).takeWhile { it == ' ' || it == '\t' }
+        val unrolled = (0 until MAX_TARGETS).joinToString("\n") { a ->
+            "#if $countMacro > $a\n" +
+                "$indent{\n" +
+                "$indent    const int attachmentIndex = $a;\n" +
+                "$indent    vec4 $LOCAL = vec4(0.0);\n" +
+                "$indent    ${newBody.trim()}\n" +
+                "$indent    $target[$a] = $LOCAL;\n" +
+                "$indent}\n" +
+                "#endif"
+        }
+        val patched = original.substring(0, loop.range.first) + "\n" + unrolled + "\n" + indent + original.substring(close + 1)
         //nenhum índice variável pode sobrar na saída
-        if (Regex("""\bcoeff\s*\[\s*[a-z_]""").containsMatchIn(patched)) return null
+        if (Regex("""\b$target\s*\[\s*[a-z_]""").containsMatchIn(patched)) return null
         return patched
     }
 

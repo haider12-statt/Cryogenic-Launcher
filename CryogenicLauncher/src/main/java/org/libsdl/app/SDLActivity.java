@@ -387,6 +387,16 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
         return SdlImeController.isEditAvailable();
     }
 
+    /** O teclado está ligado ao campo do jogo (e não a um campo do Launcher). */
+    public static boolean ownsKeyboard() {
+        return SdlImeController.ownsKeyboard();
+    }
+
+    /** O jogo foi tocado ou trocou de campo: o teclado começa uma palavra nova. */
+    public static void forgetTypedText() {
+        SdlImeController.forgetTyped();
+    }
+
     public static boolean isSDLTextInputActive(){
         return SdlImeController.isTextInputActive();
     }

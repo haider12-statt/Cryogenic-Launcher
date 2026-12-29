@@ -108,7 +108,17 @@ class GameLauncher(
         config.account
     }
 
+    private val exited = java.util.concurrent.atomic.AtomicBoolean(false)
+    /** O jar do jogo, as bibliotecas e os mods ligados, na ordem em que são abertos. */
+    private fun warmUpFiles(clientJar: File): List<File> = runCatching {
+        val home = com.russoviller.cryogenic.game.path.getLibrariesHome(version.getGameHome())
+        val libraries = gameManifest.libraries.orEmpty().filter { !it.isNative && GameManifest.Rule.checkRules(it.rules) }.mapNotNull { l -> com.russoviller.cryogenic.game.version.download.artifactToPath(l)?.let { File(home, it) } }
+        val mods = File(version.getGameDir(), "mods").listFiles()?.filter { it.isFile && it.extension.equals("jar", ignoreCase = true) }?.sortedBy { it.name }.orEmpty()
+        libraries + clientJar + mods
+    }.getOrDefault(emptyList())
+
     override fun exit() {
+        exited.set(true)
         offlineServer.stop()
         capeProxy?.stop()
         capeProxy = null
@@ -161,10 +171,15 @@ class GameLauncher(
         }?.let { library ->
             parseLibraryComponents(library.name).version
         }?.let { jnaVersion ->
-            File(LibPath.JNA, jnaVersion)
+            //26.4+: a Mojang publica a própria build ("5.19.1-mojang"); os nativos do Android são os da versão base
+            File(LibPath.JNA, jnaVersion).takeIf { it.exists() }
+                ?: File(LibPath.JNA, jnaVersion.substringBefore('-'))
         }?.takeIf { it.exists() }
 
         CallbackBridge.nativeSetUseInputStackQueue(gameManifest.arguments != null)
+
+        //enquanto o resto é preparado, os jars que o Java vai abrir já vão para a memória do sistema
+        FileWarmUp.start(activity, warmUpFiles(clientJar), exited)
 
         val customArgs = version.getJvmArgs().takeIf { it.isNotBlank() } ?: AllSettings.jvmArgs.getValue()
         val javaRuntime = getRuntime()
@@ -299,6 +314,8 @@ class GameLauncher(
         }
         //Mods do Launcher: argumentos extras da JVM (cmod.json "jvmArgs")
         runCatching { args.addAll(com.russoviller.cryogenic.cmod.CmodGameHost.extraJvmArgs(version.getGameDir())) }
+        //API 4: ponte do lado cliente dos CryoMods (CryoBridge dentro do Minecraft)
+        if (!isSecondary) runCatching { args.addAll(com.russoviller.cryogenic.cmod.CmodClientBridge.jvmArgs()) }
     }
 
     private suspend fun launchGame(
@@ -310,6 +327,11 @@ class GameLauncher(
         val runtime = RuntimesManager.forceReload(javaRuntime)
 
         val gameDirPath = version.getGameDir()
+
+        //API 4: prepara a ponte dos CryoMods com lado cliente (config, mapeamentos, socket local)
+        if (!isSecondary) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.russoviller.cryogenic.cmod.CmodClientBridge.prepare(version, com.russoviller.cryogenic.game.path.getGameHome())
+        }
 
         disableSplash(gameDirPath)
 

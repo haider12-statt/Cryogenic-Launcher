@@ -87,3 +87,9 @@ fun Long.bytesToMB(decimals: Int = 2, roundDown: Boolean = false): Double {
         BigDecimal(megaBytes).setScale(decimals, roundingMode).toDouble()
     }
 }
+
+/** Aparelho com até 6 GB de RAM (ou que o fabricante marcou como simples): durante a abertura do jogo o Launcher faz o mínimo. */
+fun modestDevice(context: Context): Boolean = runCatching {
+    val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+    am.isLowRamDevice || getMemoryInfo(context).totalMem < 6_200_000_000L
+}.getOrDefault(false)

@@ -53,9 +53,7 @@ import com.russoviller.cryogenic.game.download.jvm_server.JvmCrashException
 import com.russoviller.cryogenic.game.download.jvm_server.isProcessStartRefused
 import com.russoviller.cryogenic.game.version.download.DownloadFailedException
 import com.russoviller.cryogenic.game.version.installed.VersionsManager
-import com.russoviller.cryogenic.notification.NotificationManager
 import com.russoviller.cryogenic.ui.components.MarqueeText
-import com.russoviller.cryogenic.ui.components.NotificationCheck
 import com.russoviller.cryogenic.ui.components.SimpleAlertDialog
 import com.russoviller.cryogenic.ui.components.fadeEdge
 import com.russoviller.cryogenic.ui.components.verticalScrollWithBar
@@ -87,8 +85,6 @@ private sealed interface GameInstallOperation {
     data object None : GameInstallOperation
     /** 开始安装 */
     data object Install : GameInstallOperation
-    /** 警告通知权限，可以无视，并直接开始安装 */
-    data class WarningForNotification(val info: GameDownloadInfo) : GameInstallOperation
     /** 警告正在使用流量 */
     data class WarningForMobileData(val info: GameDownloadInfo) : GameInstallOperation
     /** 游戏安装出现异常 */
@@ -255,25 +251,20 @@ fun DownloadGameScreen(
                             //不是待安装状态，拒绝此次安装
                             return@DownloadGameWithAddonScreen
                         }
-                        if (!NotificationManager.checkNotificationEnabled(context)) {
-                            //警告通知权限
-                            viewModel.installOperation = GameInstallOperation.WarningForNotification(info)
+                        if (isUsingMobileData(context)) {
+                            //警告正在使用流量
+                            viewModel.installOperation = GameInstallOperation.WarningForMobileData(info)
                         } else {
-                            if (isUsingMobileData(context)) {
-                                //警告正在使用流量
-                                viewModel.installOperation = GameInstallOperation.WarningForMobileData(info)
-                            } else {
-                                viewModel.install(
-                                    context = context,
-                                    info = info,
-                                    onStart = {
-                                        eventViewModel.sendKeepScreen(true)
-                                    },
-                                    onStop = {
-                                        eventViewModel.sendKeepScreen(false)
-                                    }
-                                )
-                            }
+                            viewModel.install(
+                                context = context,
+                                info = info,
+                                onStart = {
+                                    eventViewModel.sendKeepScreen(true)
+                                },
+                                onStop = {
+                                    eventViewModel.sendKeepScreen(false)
+                                }
+                            )
                         }
                     }
                 }
@@ -294,22 +285,6 @@ private fun GameInstallOperation(
 ) {
     when (gameInstallOperation) {
         is GameInstallOperation.None -> {}
-        is GameInstallOperation.WarningForNotification -> {
-            NotificationCheck(
-                text = stringResource(R.string.notification_data_jvm_service_message),
-                onGranted = {
-                    //权限被授予，开始安装
-                    onInstall(gameInstallOperation.info)
-                },
-                onIgnore = {
-                    //用户不想授权，但是支持继续进行安装
-                    onInstall(gameInstallOperation.info)
-                },
-                onDismiss = {
-                    updateOperation(GameInstallOperation.None)
-                }
-            )
-        }
         is GameInstallOperation.WarningForMobileData -> {
             SimpleAlertDialog(
                 title = stringResource(R.string.generic_warning),

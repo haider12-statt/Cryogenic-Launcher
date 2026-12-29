@@ -62,7 +62,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
+import com.russoviller.cryogenic.ui.components.CryoDialog as Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.ImageLoader
 import coil3.compose.AsyncImage
@@ -91,7 +91,6 @@ import com.russoviller.cryogenic.setting.AllSettings
 import com.russoviller.cryogenic.setting.enums.BackgroundBlur
 import com.russoviller.cryogenic.ui.AndroidStringText
 import com.russoviller.cryogenic.ui.androidText
-import com.russoviller.cryogenic.ui.components.ButtonPosition
 import com.russoviller.cryogenic.ui.components.MarqueeText
 import com.russoviller.cryogenic.ui.components.PositionButton
 import com.russoviller.cryogenic.ui.components.PositionFilledTonalButton
@@ -444,13 +443,14 @@ fun LaunchGameOperation(
                     onDismissRequest = {
                         launchGameViewModel.updateOperation(LaunchGameOperation.None)
                     },
-                    onConfirm = { password ->
+                    onConfirm = { password, code ->
                         launchGameViewModel.updateOperation(operation.copy(logging = true, error = null))
                         AuthServerHelper(
                             baseUrl = operation.account.otherBaseUrl!!,
                             serverName = operation.account.accountType!!,
                             email = operation.account.otherAccount!!,
                             password = password,
+                            twoFactorCode = code,
                             onSuccess = { acc, _ ->
                                 AccountsManager.markSessionValidated(acc)
                                 AccountsManager.suspendSaveAccount(acc)
@@ -576,25 +576,22 @@ private fun AccountRefreshFailedDialog(
 
                     Column(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         PositionButton(
                             modifier = Modifier.fillMaxWidth(),
-                            position = ButtonPosition.Top,
                             onClick = onRetry
                         ) {
                             MarqueeText(text = stringResource(R.string.account_refresh_failed_retry))
                         }
                         PositionFilledTonalButton(
                             modifier = Modifier.fillMaxWidth(),
-                            position = ButtonPosition.Middle,
                             onClick = onSkip
                         ) {
                             MarqueeText(text = stringResource(R.string.account_refresh_failed_skip))
                         }
                         PositionFilledTonalButton(
                             modifier = Modifier.fillMaxWidth(),
-                            position = ButtonPosition.Bottom,
                             onClick = onCancel
                         ) {
                             MarqueeText(text = stringResource(R.string.generic_cancel))
@@ -642,7 +639,7 @@ fun Background(
                 whiteOverlayAlpha = if (backgroundBlurEnabled) whiteOverlayAlpha(blur) else 0f
             )
             .then(
-                if (liquidBackdrop) Modifier.cryoBackdropSource() else Modifier
+                if (liquidBackdrop) Modifier.cryoBackdropSource(moving = viewModel.isVideo && allowVideo) else Modifier
             )
     ) {
         if (viewModel.isValid) {
@@ -657,8 +654,12 @@ fun Background(
                             videoUri = Uri.fromFile(viewModel.backgroundFile),
                             modifier = Modifier.fillMaxSize(),
                             refreshTrigger = viewModel.refreshTrigger,
+                            //guarda-roupa aberto: o vídeo mudo espera parado atrás da janela (com som ele continua)
+                            autoPlay = !com.russoviller.cryogenic.ui.components.CryoTheme.quiet || AllSettings.videoBackgroundVolume.state > 0,
                             volume = AllSettings.videoBackgroundVolume.state / 100f,
-                            useSurfaceView = onSurface
+                            useSurfaceView = onSurface,
+                            //mesma posição na tela de carregamento do jogo (e de volta)
+                            syncFile = com.russoviller.cryogenic.ui.screens.game.mainWallpaperSyncFile()
                         )
                     }
                 }
@@ -680,6 +681,11 @@ fun Background(
                     }
                 }
             }
+            //sala da Hyoka: o wallpaper fica mais escuro
+            val dim = com.russoviller.cryogenic.ui.components.CryoInterface2.roomDim.floatValue
+            if (dim > 0f) {
+                Box(modifier = Modifier.fillMaxSize().drawBehind { drawRect(androidx.compose.ui.graphics.Color.Black.copy(alpha = dim)) })
+            }
         }
     }
 }
@@ -699,6 +705,8 @@ fun BackgroundImage(
         ImageRequest.Builder(context)
             .data(imageFile)
             .memoryCacheKeyExtra("cryo_generation", refreshTrigger.toString())
+            //o arquivo troca de conteúdo com o mesmo nome: sem isto, voltar o sinal de recarga ao valor de antes mostrava a imagem antiga
+            .memoryCacheKeyExtra("cryo_file", "${imageFile.length()}:${imageFile.lastModified()}")
             .diskCachePolicy(CachePolicy.DISABLED)
             .allowHardware(false)
             .crossfade(false)
@@ -723,12 +731,16 @@ fun BackgroundImage(
             //Só redesenha o GIF com o Launcher visível e fora do jogo: em segundo plano não gasta CPU/GPU
             lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 while (isActive) {
-                    withFrameNanos { }
+                    com.russoviller.cryogenic.ui.components.CryoTheme.awaitMotion()
+                    val now = withFrameNanos { it }
                     //Com o Launcher em primeiro plano (RESUMED) o GIF anda mesmo que a marcação de
                     //"jogo aberto" tenha ficado presa: antes ele congelava até reabrir o Launcher
                     val resumed = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
-                    if (resumed || !com.russoviller.cryogenic.ui.components.CryoTheme.inGame) frameTick.intValue++
-                    else kotlinx.coroutines.delay(500L)
+                    if (resumed || !com.russoviller.cryogenic.ui.components.CryoTheme.inGame) {
+                        frameTick.intValue++
+                        //30 quadros por segundo bastam para um GIF: sem isto a tela inteira era refeita a cada vsync (até 120 ou 144)
+                        com.russoviller.cryogenic.ui.components.ambientPause(now)
+                    } else kotlinx.coroutines.delay(500L)
                 }
             }
         }

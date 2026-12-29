@@ -83,6 +83,12 @@ impl Lighting {
         (LIGHT_FLOOR + (1. - LIGHT_FLOOR) * t) * self.brightness
     }
 
+    /// 与查表同级量化后的明暗系数，供 GPU 路径复现同样的明暗。
+    pub fn level(&self, shade: f32) -> f32 {
+        let top = (LIGHT_LEVELS - 1) as f32;
+        ((shade / LIGHT_RANGE) * top).round().clamp(0., top) / top * LIGHT_RANGE
+    }
+
     pub fn lut(&self, shade: f32) -> &[[u8; 256]; 3] {
         let level = ((shade / LIGHT_RANGE) * (LIGHT_LEVELS - 1) as f32)
             .round()

@@ -1,6 +1,24 @@
+/*
+ * Cryogenic Launcher
+ * Copyright (C) 2026 RussoViller
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/gpl-3.0.txt>.
+ *
+ * Additional terms under Section 7 of the License: see RVCLapk1.2.md, Section 3.
+ */
+
 package com.russoviller.cryogenic.ui.components
 
-import android.os.Build
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -9,12 +27,9 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -25,11 +40,11 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.russoviller.cryogenic.setting.AllSettings
 import com.russoviller.cryogenic.setting.enums.BackgroundBlur
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -156,9 +171,14 @@ class LiquidBlob(private val vertical: Boolean) {
     }
 }
 
-/** Desenha a gota atrás dos itens (colocar depois do padding do container). */
-fun Modifier.liquidBlob(blob: LiquidBlob, colors: List<Color>, glow: Color): Modifier =
-    this.drawBehind { with(blob) { draw(colors, glow) } }
+/** Desenha a gota atrás dos itens (colocar depois do padding do container). Deslizando, só ela é redesenhada. */
+fun Modifier.liquidBlob(blob: LiquidBlob, colors: List<Color>, glow: Color): Modifier = this.alone(BlobPainter(blob, colors, glow))
+
+private data class BlobPainter(val blob: LiquidBlob, val colors: List<Color>, val glow: Color) : AlonePainter {
+    //o brilho em volta, e o balanço da mola quando ela chega
+    override fun Density.outset(): Float = 24.dp.toPx()
+    override fun DrawScope.paint() = with(blob) { draw(colors, glow) }
+}
 
 /** No item selecionado: informa a posição dele para a gota. */
 fun Modifier.liquidBlobTarget(blob: LiquidBlob?, selected: Boolean): Modifier =

@@ -87,7 +87,7 @@ abstract class UnpackSingleTask(
         val dir = File(rootDir, fileDirName)
         FileUtils.deleteDirectory(dir)
 
-        copyAssetDirectory(assetsDirName, dir)
+        copyFiles(dir)
 
         context.copyAssetFile(
             fileName = "$assetsDirName/version",
@@ -97,6 +97,9 @@ abstract class UnpackSingleTask(
         val fileCount = dir.walkTopDown().count { it.isFile }
         Logger.info(TAG, "$fileDirName: unpacked $fileCount files")
     }
+
+    /** Coloca os arquivos em [dir] (a marca de versão é gravada depois, só quando tudo deu certo). */
+    protected open suspend fun copyFiles(dir: File) = copyAssetDirectory(assetsDirName, dir)
 
     /**
      * 递归复制 assets 目录下的所有文件。

@@ -18,6 +18,9 @@
 
 package com.russoviller.cryogenic.ui.screens.content.download.assets.elements
 
+import com.russoviller.cryogenic.ui.components.cryoLiquid
+import com.russoviller.cryogenic.ui.components.GlassPill
+import com.russoviller.cryogenic.ui.components.glassTileOr
 import com.russoviller.cryogenic.ui.components.CryoTonalButton
 import com.russoviller.cryogenic.ui.components.CryoButton
 import androidx.annotation.StringRes
@@ -85,7 +88,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
+import com.russoviller.cryogenic.ui.components.CryoDialog as Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.russoviller.cryogenic.R
@@ -837,10 +840,11 @@ private fun AssetsDependencyCounts(
 @Composable
 private fun Modifier.cryoPanel(): Modifier {
     val shape = RoundedCornerShape(20.dp)
-    return this
-        .clip(shape)
-        .background(CryoGlassColors.Deep.copy(alpha = 0.45f))
-        .border(1.dp, CryoGlassColors.Ice.copy(alpha = 0.18f), shape)
+    return this.glassTileOr(20.dp) {
+        clip(shape)
+            .background(CryoGlassColors.Deep.copy(alpha = 0.45f))
+            .border(1.dp, CryoGlassColors.Ice.copy(alpha = 0.18f), shape)
+    }
 }
 
 /** Título de seção com barrinha de destaque. */
@@ -870,15 +874,17 @@ private fun SmallChip(text: String, active: Boolean, onClick: () -> Unit) {
     val ice = CryoGlassColors.Ice
     Text(
         modifier = Modifier
-            .clip(CircleShape)
-            .background(if (active) ice.copy(alpha = 0.22f) else Color.Transparent)
-            .border(1.dp, ice.copy(alpha = if (active) 0.9f else 0.4f), CircleShape)
+            .glassTileOr(GlassPill, active = active) {
+                clip(CircleShape)
+                    .background(if (active) ice.copy(alpha = 0.22f) else Color.Transparent)
+                    .border(1.dp, ice.copy(alpha = if (active) 0.9f else 0.4f), CircleShape)
+            }
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 4.dp),
         text = text,
         style = MaterialTheme.typography.labelSmall,
         fontWeight = FontWeight.Bold,
-        color = ice,
+        color = if (cryoLiquid && active) Color.White else ice,
         maxLines = 1
     )
 }
@@ -932,9 +938,11 @@ private fun InstallDialogHeader(selectedVersions: Int, selectedDependencies: Int
 private fun CounterPill(value: Int, label: String, color: Color) {
     Row(
         modifier = Modifier
-            .clip(CircleShape)
-            .background(color.copy(alpha = 0.14f))
-            .border(1.dp, color.copy(alpha = 0.6f), CircleShape)
+            .glassTileOr(GlassPill, accent = color) {
+                clip(CircleShape)
+                    .background(color.copy(alpha = 0.14f))
+                    .border(1.dp, color.copy(alpha = 0.6f), CircleShape)
+            }
             .padding(horizontal = 10.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -968,12 +976,14 @@ private fun CryoPickCard(
     Box(
         modifier = modifier
             .alpha(if (dimmed) 0.7f else 1f)
-            .clip(shape)
-            .background(
-                if (selected) Brush.horizontalGradient(listOf(ice.copy(alpha = 0.20f), CryoGlassColors.Aurora.copy(alpha = 0.10f)))
-                else SolidColor(Color.White.copy(alpha = 0.04f))
-            )
-            .border(if (selected) 1.5.dp else 1.dp, if (selected) cryoBorderBrush() else SolidColor(ice.copy(alpha = 0.18f)), shape)
+            .glassTileOr(18.dp, active = selected) {
+                clip(shape)
+                    .background(
+                        if (selected) Brush.horizontalGradient(listOf(ice.copy(alpha = 0.20f), CryoGlassColors.Aurora.copy(alpha = 0.10f)))
+                        else SolidColor(Color.White.copy(alpha = 0.04f))
+                    )
+                    .border(if (selected) 1.5.dp else 1.dp, if (selected) cryoBorderBrush() else SolidColor(ice.copy(alpha = 0.18f)), shape)
+            }
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
     ) {
         content()
@@ -997,9 +1007,10 @@ private fun CryoCheck(
             .clip(shape)
             .then(
                 if (checked) Modifier.cryoBackground(cryoGradient())
-                else Modifier
-                    .background(Color.Black.copy(alpha = 0.3f))
-                    .border(1.5.dp, ice.copy(alpha = 0.55f), shape)
+                else Modifier.glassTileOr(8.dp) {
+                    background(Color.Black.copy(alpha = 0.3f))
+                        .border(1.5.dp, ice.copy(alpha = 0.55f), shape)
+                }
             )
             .then(if (onToggle != null && enabled) Modifier.clickable(onClick = onToggle) else Modifier),
         contentAlignment = Alignment.Center

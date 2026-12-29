@@ -20,6 +20,8 @@ package com.russoviller.petlib;
 
 import android.graphics.Bitmap;
 
+import java.nio.ByteBuffer;
+
 /**
  * PetLib 原生接口，静态方法与 libpetlib 的 JNI 符号一一对应。
  */
@@ -75,4 +77,16 @@ final class PetLibNative {
     static native void nativeRender(long ptr, int width, int height, float now, float dt, Bitmap bitmap);
 
     static native boolean nativeHitTest(long ptr, float x, float y);
+
+    /**
+     * Avança um quadro e escreve em out os triângulos já projetados, para a placa de vídeo desenhar.
+     * Cada vértice: x, y, z (espaço da tela, -1 a 1), u, v (0 a 1) e a força da luz.
+     * Devolve quantos vértices há em cada parte, de 10 em 10 bits: pele | capa << 10 | camada de fora << 20; -1 = falhou.
+     */
+    static native int nativeMesh(long ptr, int width, int height, float dt, ByteBuffer out);
+
+    /** Tamanho da textura (largura << 16 | altura); 0 = não tem. */
+    static native int nativeTextureSize(long ptr, boolean cape);
+
+    static native boolean nativeTexture(long ptr, boolean cape, ByteBuffer out);
 }

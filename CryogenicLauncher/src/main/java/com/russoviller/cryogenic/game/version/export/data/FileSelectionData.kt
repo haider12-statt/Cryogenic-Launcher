@@ -18,6 +18,7 @@
 
 package com.russoviller.cryogenic.game.version.export.data
 
+import com.russoviller.cryogenic.BuildKeys
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -184,8 +185,6 @@ class FileSelectionData(
                                     else -> Selected.Selected
                                 }
                             }
-
-                            selectedFiles += selected
                         }
                     }
                 }
@@ -197,6 +196,14 @@ class FileSelectionData(
 }
 
 fun FileSelectionData.isFile(): Boolean = child == null
+
+/** O que já vem marcado ao exportar um modpack: configurações do Launcher, dos mods e do jogo, e os mods. O resto a pessoa escolhe. */
+private val exportDefaults = setOf(BuildKeys.LAUNCHER_IDENTIFIER, "config", "mods", "options.txt")
+
+/** Marca a seleção inicial nos arquivos da raiz da versão. */
+fun List<FileSelectionData>.selectExportDefaults() = forEach { data ->
+    data.updateSelectState(if (data.file.name in exportDefaults) Selected.Selected else Selected.Unselected)
+}
 
 /**
  * 以递归的方式，获取所有节点所有选中的文件

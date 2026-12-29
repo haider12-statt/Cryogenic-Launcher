@@ -18,6 +18,9 @@
 
 package com.russoviller.cryogenic.ui.screens.content.download.assets.elements
 
+import com.russoviller.cryogenic.ui.components.GlassPill
+import com.russoviller.cryogenic.ui.components.glassGemOr
+import com.russoviller.cryogenic.ui.components.glassTileOr
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.unit.isSpecified
@@ -125,11 +128,12 @@ private fun CryoFavoritePill(
         modifier = modifier
             .clip(pillShape)
             .then(
-                if (isFavorite) Modifier.background(
-                    androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(accent, androidx.compose.ui.graphics.Color(0xFFB57BFF)))
-                ) else Modifier
-                    .background(com.russoviller.cryogenic.ui.components.CryoGlassColors.Deep.copy(alpha = 0.6f))
-                    .border(1.dp, accent.copy(alpha = 0.7f), pillShape)
+                if (isFavorite) Modifier.glassGemOr(GlassPill, accent, androidx.compose.ui.graphics.Color(0xFFB57BFF)) {
+                    background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(accent, androidx.compose.ui.graphics.Color(0xFFB57BFF))))
+                } else Modifier.glassTileOr(GlassPill, accent = accent) {
+                    background(com.russoviller.cryogenic.ui.components.CryoGlassColors.Deep.copy(alpha = 0.6f))
+                        .border(1.dp, accent.copy(alpha = 0.7f), pillShape)
+                }
             )
             .clickable(onClick = onClick)
             .padding(horizontal = 9.dp, vertical = 4.dp),

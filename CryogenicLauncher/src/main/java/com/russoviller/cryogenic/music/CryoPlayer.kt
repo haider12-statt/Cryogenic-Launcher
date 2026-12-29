@@ -1,3 +1,22 @@
+/*
+ * Cryogenic Launcher
+ * Copyright (C) 2026 RussoViller
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/gpl-3.0.txt>.
+ *
+ * Additional terms under Section 7 of the License: see RVCLapk1.2.md, Section 3.
+ */
+
 package com.russoviller.cryogenic.music
 
 import android.content.Context
@@ -25,6 +44,8 @@ import androidx.media3.exoplayer.RenderersFactory
 import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import com.russoviller.cryogenic.setting.AllSettings
+import com.russoviller.cryogenic.ui.components.SoundGain
+import com.russoviller.cryogenic.ui.components.gainSink
 import com.russoviller.cryogenic.utils.logging.Logger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -84,6 +105,8 @@ object CryoPlayer {
 
     private var appContext: Context? = null
     private var player: ExoPlayer? = null
+    /** o volume vai no próprio som, e não no player: a live grava a música no volume em que a pessoa ouve */
+    private val gain = SoundGain()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var artJob: Job? = null
     private var resumeOnStart = false
@@ -161,7 +184,7 @@ object CryoPlayer {
         val app = context.applicationContext
         //só áudio: não cria os decodificadores de vídeo/legenda que um player comum carrega
         val renderers = RenderersFactory { handler, _, audioListener, _, _ ->
-            arrayOf<Renderer>(MediaCodecAudioRenderer(app, MediaCodecSelector.DEFAULT, handler, audioListener))
+            arrayOf<Renderer>(MediaCodecAudioRenderer(app, MediaCodecSelector.DEFAULT, handler, audioListener, gainSink(app, gain)))
         }
         //guarda pouco áudio adiantado (o padrão reserva memória pensando em vídeo)
         val loadControl = DefaultLoadControl.Builder()
@@ -169,6 +192,7 @@ object CryoPlayer {
             .setTargetBufferBytes(3 * 1024 * 1024)
             .setPrioritizeTimeOverSizeThresholds(false)
             .build()
+        gain.level = volume
         val p = ExoPlayer.Builder(app, renderers).setLoadControl(loadControl).build().apply {
             setAudioAttributes(
                 AudioAttributes.Builder()
@@ -179,7 +203,6 @@ object CryoPlayer {
                 true
             )
             setHandleAudioBecomingNoisy(true)
-            volume = this@CryoPlayer.volume
             applyModes(this)
             addListener(listener)
         }
@@ -309,7 +332,7 @@ object CryoPlayer {
     fun setVolumeLevel(value: Float) {
         val v = value.coerceIn(0f, 1f)
         volume = v
-        player?.volume = v
+        gain.level = v
     }
 
     /** Salva o volume (chamar quando soltar a barra). */

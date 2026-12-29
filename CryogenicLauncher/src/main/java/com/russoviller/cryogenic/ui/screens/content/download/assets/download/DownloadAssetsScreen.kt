@@ -18,6 +18,13 @@
 
 package com.russoviller.cryogenic.ui.screens.content.download.assets.download
 
+import com.russoviller.cryogenic.ui.components.cryoGlassTile
+import com.russoviller.cryogenic.ui.components.cryoGlassGem
+import com.russoviller.cryogenic.ui.components.cryoLiquidRim
+import com.russoviller.cryogenic.ui.components.cryoLiquid
+import com.russoviller.cryogenic.ui.components.GlassPill
+import com.russoviller.cryogenic.ui.components.glassPanelOr
+import com.russoviller.cryogenic.ui.components.glassTileOr
 import com.russoviller.cryogenic.ui.screens.content.download.assets.elements.discoverGlass
 import com.russoviller.cryogenic.ui.components.cryoBackground
 
@@ -750,7 +757,7 @@ private fun DossierCover(bannerUrl: String?, iconUrl: String?, platform: Platfor
                     listOf(CryoGlassColors.Ice.copy(alpha = 0.35f), CryoGlassColors.Navy.copy(alpha = 0.92f), CryoGlassColors.Aurora.copy(alpha = 0.3f))
                 )
             )
-            .border(1.dp, CryoGlassColors.Ice.copy(alpha = 0.35f), shape)
+            .border(1.dp, if (cryoLiquid) cryoLiquidRim(0.8f) else androidx.compose.ui.graphics.SolidColor(CryoGlassColors.Ice.copy(alpha = 0.35f)), shape)
     ) {
         if (bannerUrl != null) {
             com.russoviller.cryogenic.ui.screens.content.download.assets.elements.DiscoverBanner(
@@ -827,9 +834,13 @@ private fun FavoriteOrb(isFavorite: Boolean, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .size(32.dp)
-            .clip(CircleShape)
-            .background(if (isFavorite) pink else pink.copy(alpha = 0.12f))
-            .border(1.dp, pink.copy(alpha = 0.8f), CircleShape)
+            .then(
+                if (cryoLiquid) (if (isFavorite) Modifier.cryoGlassGem(GlassPill, pink, pink) else Modifier.cryoGlassTile(GlassPill, accent = pink))
+                else Modifier
+                    .clip(CircleShape)
+                    .background(if (isFavorite) pink else pink.copy(alpha = 0.12f))
+                    .border(1.dp, pink.copy(alpha = 0.8f), CircleShape)
+            )
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -878,9 +889,11 @@ private fun LinkOrbs(
                 Box(
                     modifier = Modifier
                         .size(42.dp)
-                        .clip(CircleShape)
-                        .background(Brush.linearGradient(listOf(CryoGlassColors.Ice.copy(alpha = 0.22f), CryoGlassColors.Navy.copy(alpha = 0.8f))))
-                        .border(1.dp, CryoGlassColors.Ice.copy(alpha = 0.55f), CircleShape),
+                        .glassTileOr(GlassPill) {
+                            clip(CircleShape)
+                                .background(Brush.linearGradient(listOf(CryoGlassColors.Ice.copy(alpha = 0.22f), CryoGlassColors.Navy.copy(alpha = 0.8f))))
+                                .border(1.dp, CryoGlassColors.Ice.copy(alpha = 0.55f), CircleShape)
+                        },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -915,13 +928,15 @@ internal fun VersionsCapsule(
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = 12.dp, end = 12.dp, top = 12.dp)
-            .clip(RoundedCornerShape(50))
-            .background(
-                Brush.horizontalGradient(
-                    listOf(CryoGlassColors.Navy.copy(alpha = 0.82f), CryoGlassColors.Deep.copy(alpha = 0.86f))
-                )
-            )
-            .border(1.dp, Brush.horizontalGradient(listOf(CryoGlassColors.Ice.copy(alpha = 0.7f), CryoGlassColors.Aurora.copy(alpha = 0.25f))), RoundedCornerShape(50))
+            .glassPanelOr(GlassPill, depth = 1.15f) {
+                clip(RoundedCornerShape(50))
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(CryoGlassColors.Navy.copy(alpha = 0.82f), CryoGlassColors.Deep.copy(alpha = 0.86f))
+                        )
+                    )
+                    .border(1.dp, Brush.horizontalGradient(listOf(CryoGlassColors.Ice.copy(alpha = 0.7f), CryoGlassColors.Aurora.copy(alpha = 0.25f))), RoundedCornerShape(50))
+            }
             .padding(5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)

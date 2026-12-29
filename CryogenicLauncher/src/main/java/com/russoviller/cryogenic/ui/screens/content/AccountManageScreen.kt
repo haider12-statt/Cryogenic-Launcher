@@ -260,6 +260,7 @@ private fun AccountManageContent(
                 modifier = panelModifier,
                 currentAccount = profileUiState.currentAccount,
                 dragging = drag.dragging,
+                modelPaused = operationUiState.accountSkinOp != AccountSkinOperation.None,
                 actions = actions
             )
         },
@@ -294,6 +295,7 @@ private fun ActionsLayout(
     modifier: Modifier = Modifier,
     currentAccount: Account?,
     dragging: Boolean,
+    modelPaused: Boolean,
     actions: AccountActions
 ) {
     val ctx = rememberAnimatedContext(isVisible = isVisible)
@@ -326,6 +328,7 @@ private fun ActionsLayout(
             cape = capeBytes,
             arm = armModel,
             dragging = dragging,
+            paused = modelPaused,
             wardrobeAllowed = currentAccount?.isCryoCapeAllowed() == true,
             onAddAccount = {
                 actions.onIntent(AccountManageIntent.UpdateLoginMenuOp(LoginMenuOperation.Login))
@@ -550,24 +553,22 @@ private fun OtherLoginOperation(
         is OtherLoginOperation.OnLogin -> {
             OtherServerLoginDialog(
                 server = operation.server,
+                logging = operation.logging,
+                error = operation.error,
                 onRegisterClick = { url ->
                     actions.openLink(url)
                     actions.onIntent(AccountManageIntent.UpdateOtherLoginOp(OtherLoginOperation.None))
                 },
                 onDismissRequest = {
-                    actions.onIntent(
-                        AccountManageIntent.UpdateOtherLoginOp(
-                            OtherLoginOperation.None
-                        )
-                    )
+                    actions.onIntent(AccountManageIntent.CancelOtherLogin)
                 },
-                onConfirm = { email, password ->
-                    actions.onIntent(AccountManageIntent.UpdateOtherLoginOp(OtherLoginOperation.None))
+                onConfirm = { email, password, code ->
                     actions.onIntent(
                         AccountManageIntent.LoginWithOtherServer(
                             operation.server,
                             email,
-                            password
+                            password,
+                            code
                         )
                     )
                 }
@@ -848,7 +849,7 @@ private fun AccountOperation(
                     onDismissRequest = {
                         actions.onIntent(AccountManageIntent.UpdateAccountOp(AccountOperation.None))
                     },
-                    onConfirm = { password ->
+                    onConfirm = { password, code ->
                         actions.onIntent(
                             AccountManageIntent.UpdateAccountOp(
                                 AccountOperation.OnRelogin(operation.account, logging = true)
@@ -857,7 +858,8 @@ private fun AccountOperation(
                         actions.onIntent(
                             AccountManageIntent.ReloginOtherAccount(
                                 account = operation.account,
-                                password = password
+                                password = password,
+                                code = code
                             )
                         )
                     }

@@ -18,6 +18,10 @@
 
 package com.russoviller.cryogenic.ui.screens.content.download.game
 
+import com.russoviller.cryogenic.ui.components.cryoLiquid
+import com.russoviller.cryogenic.ui.components.GlassPill
+import com.russoviller.cryogenic.ui.components.glassTileOr
+import com.russoviller.cryogenic.ui.components.glassPanelOr
 import com.russoviller.cryogenic.ui.components.cryoBackground
 import com.russoviller.cryogenic.ui.components.cryoGlow
 import androidx.compose.ui.draw.rotate
@@ -136,7 +140,7 @@ private sealed interface VersionState {
  * @param old 是否保留旧版本
  * @param id 搜索并过滤版本ID
  */
-private data class VersionFilter(
+internal data class VersionFilter(
     val release: Boolean = true,
     val snapshot: Boolean = false,
     val aprilFools: Boolean = false,
@@ -359,7 +363,7 @@ private fun List<MinecraftVersion>.filterVersions(
 }
 
 @Composable
-private fun VersionHeader(
+internal fun VersionHeader(
     modifier: Modifier = Modifier,
     versionFilter: VersionFilter,
     onVersionFilterChange: (VersionFilter) -> Unit,
@@ -368,7 +372,14 @@ private fun VersionHeader(
     onRefreshClick: () -> Unit = {}
 ) {
     Column(modifier = modifier) {
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        //no Liquid Glass a barra inteira é um painel de vidro: filtros, busca e atualizar aparecem em qualquer wallpaper
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (cryoLiquid) Modifier.padding(top = 10.dp) else Modifier)
+                .glassPanelOr(27.dp, depth = 1.1f) { this }
+                .then(if (cryoLiquid) Modifier.padding(start = 8.dp, top = 4.dp, end = 4.dp, bottom = 4.dp) else Modifier)
+        ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -444,14 +455,15 @@ private fun VersionHeader(
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_refresh),
-                            contentDescription = stringResource(R.string.generic_refresh)
+                            contentDescription = stringResource(R.string.generic_refresh),
+                            tint = if (cryoLiquid) Color.White else androidx.compose.material3.LocalContentColor.current
                         )
                     }
                 }
             }
         }
 
-        HorizontalDivider(
+        if (!cryoLiquid) HorizontalDivider(
             modifier = Modifier.fillMaxWidth(),
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
         )
@@ -467,17 +479,18 @@ private fun VersionTypeItem(
 ) {
     val ice = com.russoviller.cryogenic.ui.components.CryoGlassColors.Ice
     val deep = com.russoviller.cryogenic.ui.components.CryoGlassColors.Deep
-    val shape = com.russoviller.cryogenic.ui.components.cryoChamferShape(10.dp)
+    val radius = if (cryoLiquid) GlassPill else 10.dp
+    val shape = com.russoviller.cryogenic.ui.components.cryoChamferShape(radius)
     Row(
         modifier = modifier
             .height(38.dp)
-            .then(if (selected) Modifier.cryoGlow(10.dp, selected = true, strength = 0.6f) else Modifier)
+            .then(if (selected && !cryoLiquid) Modifier.cryoGlow(10.dp, selected = true, strength = 0.6f) else Modifier)
             .clip(shape)
             .then(
                 if (selected) Modifier.cryoBackground(com.russoviller.cryogenic.ui.components.cryoGradient())
-                else Modifier.background(deep.copy(alpha = 0.6f))
+                else Modifier.glassTileOr(radius) { background(deep.copy(alpha = 0.6f)) }
             )
-            .border(1.dp, ice.copy(alpha = if (selected) 0.9f else 0.35f), shape)
+            .then(if (cryoLiquid) Modifier else Modifier.border(1.dp, ice.copy(alpha = if (selected) 0.9f else 0.35f), shape))
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,

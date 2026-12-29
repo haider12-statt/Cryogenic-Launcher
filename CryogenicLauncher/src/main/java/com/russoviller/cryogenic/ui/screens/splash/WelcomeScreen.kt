@@ -23,14 +23,11 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -38,57 +35,61 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.LocalTextStyle
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -97,49 +98,42 @@ import com.russoviller.cryogenic.BuildKeys
 import com.russoviller.cryogenic.R
 import com.russoviller.cryogenic.legal.AvailableAgreement
 import com.russoviller.cryogenic.ui.base.BaseScreen
-import com.russoviller.cryogenic.ui.components.CryoAnimatedTitle
 import com.russoviller.cryogenic.ui.components.CryoGlassColors
-import com.russoviller.cryogenic.ui.components.CryoLogo
-import com.russoviller.cryogenic.ui.components.cryoArtPainter
-import com.russoviller.cryogenic.ui.components.fadeEdge
-import com.russoviller.cryogenic.ui.components.verticalScrollWithBar
-import com.russoviller.cryogenic.ui.screens.main.control_editor.InfoLayoutTextItem
+import com.russoviller.cryogenic.ui.components.safeRadialGradient
+import com.russoviller.cryogenic.ui.screens.game.BootFont
+import com.russoviller.cryogenic.ui.screens.game.BootText
+import com.russoviller.cryogenic.ui.screens.game.glass
+import com.russoviller.cryogenic.ui.screens.game.overshoot
+import com.russoviller.cryogenic.ui.screens.game.smooth
 import com.russoviller.cryogenic.viewmodel.SplashBackStackViewModel
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.min
+import kotlin.math.abs
+import kotlin.math.pow
 import kotlin.math.sin
-import kotlin.random.Random
 
 /*
- * Tela de boas-vindas do Cryogenic (primeira abertura depois de instalar).
+ * Tela de boas-vindas do Cryogenic (primeira abertura depois de instalar), dentro do túnel de gelo (EntranceStage).
  *
- * 1. Cutscene (~4,6 s, toque para pular): ponto de luz, rachaduras de gelo, ondas de choque,
- *    a logo surge girando, "CRYOGENIC" cai letra por letra, "LAUNCHER" se abre e um clarão de
- *    gelo "congela" a tela e revela a boas-vindas.
- * 2. Apresentação em 3 etapas (deslizar ou Próximo): a arte do Cryogenic ocupa a tela toda, com
- *    aurora, neve e gelo se formando nas bordas.
- *      01 — logo em órbita, "BEM-VINDO AO" digitado e a marca CRYOGENIC com brilho;
- *      02 — o que é o Cryogenic e três cartões de recursos;
- *      03 — tudo pronto (+ termos de uso, quando houver) e o botão Começar.
- * 3. Ao começar: a tela se congela (clarão + neve acelerando) e segue para o Launcher.
- *
- * Tudo que se mexe o tempo todo (neve, aurora, brilhos) lê o relógio só na fase de desenho:
- * nada é recomposto a cada quadro.
+ * 1. A descida ao zero absoluto (~4 s, toque para pular): a câmera dispara pelo túnel enquanto o termômetro cai de 24 °C até
+ *    -273,15 °C; aí tudo congela de uma vez, um cristal de gelo cobre a tela, a logo sai do fundo e abre o nome do Launcher.
+ *    A abertura termina exatamente na primeira etapa: não tem corte.
+ * 2. Três etapas (deslizar ou Próximo), trocadas andando para dentro do túnel: a marca, o que a pessoa ganha e tudo pronto (com os
+ *    termos de uso, quando houver).
+ * 3. Começar: a câmera acelera, um clarão, e a tela de instalação já vem saindo do fundo do mesmo túnel.
  */
 
-/** Duração da cutscene, em ms. As etapas abaixo são frações dela. */
-private const val CUTSCENE_MS = 4600
-
-/** Fração da cutscene em que a tela de boas-vindas começa a aparecer por baixo do clarão. */
-private const val WELCOME_REVEAL_AT = 0.84f
+/** Marcas da abertura, em segundos: quando congela, quando o nome abre e quando a apresentação assume. */
+private const val FREEZE = 1.95f
+private const val OPEN = 2.45f
+private const val END = 4.10f
+private const val STEPS = 3
+/** onde a logo fica na primeira etapa (fração da tela, a partir do meio) */
+private val BRAND = Offset(-0.228f, -0.03f)
 
 @Composable
 fun WelcomeScreen(
@@ -174,16 +168,12 @@ fun WelcomeScreen(
     }
 }
 
-/** Quantidade de etapas da apresentação (boas-vindas, recursos, tudo pronto). */
-private const val WELCOME_STEPS = 3
-
 /**
- * A experiência completa (cutscene + apresentação em etapas), sem depender de ViewModel nem de
- * ajustes salvos.
+ * A experiência completa, sem depender de ViewModel nem de ajustes salvos.
  * @param hasTerms se há termos de uso para aceitar na última etapa
  * @param terms conteúdo dos termos (lista de documentos + confirmação)
+ * @param startAt em que segundo da abertura começar
  */
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun WelcomeExperience(
     isVisible: Boolean,
@@ -191,1294 +181,326 @@ internal fun WelcomeExperience(
     hasTerms: Boolean,
     onFinished: () -> Unit,
     modifier: Modifier = Modifier,
+    startAt: Float = 0f,
+    startPage: Int = 0,
     terms: @Composable (Modifier) -> Unit
 ) {
-    val scope = rememberCoroutineScope()
-    val time = rememberWelcomeTime()
-    val cut = remember { Animatable(0f) }
-    val enter = remember { Animatable(0f) }
-    val leave = remember { Animatable(0f) }
-    var started by remember { mutableStateOf(false) }
-    val pager = androidx.compose.foundation.pager.rememberPagerState(pageCount = { WELCOME_STEPS })
+    val scope = rememberCoroutineScope(); val stage = LocalEntrance.current
+    val cut = remember { mutableFloatStateOf(startAt) }
+    val leave = remember { Animatable(0f) }; var started by remember { mutableStateOf(false) }
+    val pager = rememberPagerState(initialPage = startPage) { STEPS }
 
     LaunchedEffect(isVisible) {
-        if (isVisible && cut.value < 1f) {
-            cut.animateTo(1f, tween(durationMillis = (CUTSCENE_MS * (1f - cut.value)).toInt(), easing = LinearEasing))
+        if (!isVisible) return@LaunchedEffect
+        var last = withFrameNanos { it }
+        while (cut.floatValue < END) withFrameNanos { now ->
+            val dt = ((now - last) / 1e9f).coerceIn(0f, 0.05f); last = now; val was = cut.floatValue; val t = was + dt
+            stage.cruise = if (t < 0.22f) 0.02f else if (t < FREEZE) 0.25f + 0.85f * smooth(t, 0.22f, 0.9f) else 0.07f
+            stage.brightness = if (t < 0.22f) 0.25f else 1f; stage.aim = if (t < OPEN) Offset.Zero else BRAND
+            if (was < FREEZE && t >= FREEZE) stage.freeze()
+            cut.floatValue = t
         }
     }
-    LaunchedEffect(Unit) {
-        snapshotFlow { cut.value >= WELCOME_REVEAL_AT }.first { it }
-        enter.animateTo(1f, tween(durationMillis = 1600, easing = LinearEasing))
-    }
+    //trocar de etapa é andar para dentro do túnel
+    LaunchedEffect(pager) { androidx.compose.runtime.snapshotFlow { pager.isScrollInProgress }.collect { if (it) stage.rush(0.55f) } }
+    val page by remember { derivedStateOf { if (cut.floatValue < END) -1 else pager.targetPage } }
+    LaunchedEffect(page, hasTerms) { if (page >= 0) { stage.aim = when (page) { 0 -> BRAND; 1 -> Offset(0f, -0.06f); else -> if (hasTerms) Offset(-0.33f, 0f) else Offset(-0.145f, 0f) }; stage.brightness = if (page == 1) 0.62f else 1f } }
 
-    val showWelcome by remember { derivedStateOf { cut.value >= WELCOME_REVEAL_AT - 0.02f } }
-    val showCutscene by remember { derivedStateOf { cut.value < 1f } }
-
+    val intro by remember { derivedStateOf { cut.floatValue < END } }
     val start: () -> Unit = {
         if (canStart && !started) {
             started = true
-            scope.launch {
-                leave.animateTo(1f, tween(durationMillis = 700, easing = FastOutSlowInEasing))
-                onFinished()
-            }
+            scope.launch { stage.cruise = 1.1f; stage.aim = Offset.Zero; stage.rush(1.2f); leave.animateTo(1f, tween(620, easing = FastOutSlowInEasing)); stage.burst(); stage.cruise = 0.07f; onFinished() }
         }
     }
-    val goTo: (Int) -> Unit = { page ->
-        scope.launch { pager.animateScrollToPage(page.coerceIn(0, WELCOME_STEPS - 1)) }
-    }
+    val goTo: (Int) -> Unit = { page -> scope.launch { pager.animateScrollToPage(page.coerceIn(0, STEPS - 1), animationSpec = tween(620, easing = FastOutSlowInEasing)) } }
 
-    Box(
-        modifier = modifier.background(
-            Brush.verticalGradient(listOf(CryoGlassColors.Deep, CryoGlassColors.Navy, CryoGlassColors.Deep))
-        )
-    ) {
-        if (showWelcome) {
-            WelcomeSceneArt(modifier = Modifier.fillMaxSize(), time = time, enter = enter.asState(), pager = pager)
-        }
-
-        WelcomeBackdrop(
-            modifier = Modifier.fillMaxSize(),
-            time = time,
-            cut = cut.asState(),
-            leave = leave.asState()
-        )
-
-        if (showWelcome) {
-            FrostFrame(modifier = Modifier.fillMaxSize(), enter = enter.asState())
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        val l = leave.value
-                        alpha = (1f - l) * seg(enter.value, 0f, 0.25f)
-                        scaleX = 1f + 0.05f * l
-                        scaleY = 1f + 0.05f * l
-                    }
-            ) {
-                WelcomeSteps(
-                    pager = pager,
-                    time = time,
-                    enter = enter.asState(),
-                    canStart = canStart,
-                    hasTerms = hasTerms,
-                    started = started,
-                    onStart = start,
-                    goTo = goTo,
-                    terms = terms
-                )
-            }
-        }
-
-        if (showCutscene) {
-            WelcomeCutscene(
-                modifier = Modifier.fillMaxSize(),
-                time = time,
-                cut = cut.asState(),
-                onSkip = {
-                    if (cut.value < WELCOME_REVEAL_AT - 0.04f) {
-                        scope.launch {
-                            cut.snapTo(WELCOME_REVEAL_AT - 0.04f)
-                            cut.animateTo(1f, tween(durationMillis = 650, easing = LinearEasing))
-                        }
+    Box(modifier) {
+        if (intro) IceBloom(Modifier.fillMaxSize(), { ((cut.floatValue - FREEZE) / 0.34f).coerceIn(0f, 1f).let { 1f - (1f - it).pow(3) } }, { 0.85f * (1f - smooth(cut.floatValue, FREEZE + 0.30f, FREEZE + 1.05f)) })
+        EntranceFrame {
+            Box(Modifier.fillMaxSize().graphicsLayer { val l = leave.value; alpha = 1f - smooth(l, 0.25f, 0.95f); val k = 1f + 0.55f * l * l; scaleX = k; scaleY = k }) {
+                HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, userScrollEnabled = !intro) { page ->
+                    Box(
+                        Modifier.fillMaxSize().graphicsLayer {
+                            //as páginas não andam de lado: a que sai passa pela câmera e a que chega vem do fundo
+                            val off = (pager.currentPage - page) + pager.currentPageOffsetFraction; val a = abs(off).coerceIn(0f, 1f)
+                            translationX = off * size.width; val k = if (off > 0f) 1f + 0.75f * a else 1f - 0.42f * a; scaleX = k; scaleY = k; alpha = (1f - a * 1.9f).coerceIn(0f, 1f)
+                        }.padding(top = 50.dp, bottom = 74.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        val active = pager.settledPage == page && !intro
+                        when (page) { 0 -> StepBrand(cut, stage); 1 -> StepFeatures(stage, active); else -> StepReady(stage, active, hasTerms, terms) }
                     }
                 }
-            )
+                TopBar(Modifier.align(Alignment.TopCenter), cut, pager, goTo)
+                Dock(Modifier.align(Alignment.BottomCenter), cut, stage, pager, canStart && !started, started, start, goTo)
+            }
+            if (intro) Descent(cut, stage) {
+                val t = cut.floatValue
+                if (t < FREEZE - 0.02f) cut.floatValue = FREEZE - 0.02f else if (t > FREEZE + 0.35f) cut.floatValue = maxOf(t, END - 0.25f)
+            }
         }
+    }
+}
 
-        // Clarão de gelo: no fim da cutscene e ao começar
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    val c = cut.value
-                    val flashIn = bell(c, 0.80f, 0.86f, 0.98f) * 0.55f
-                    val flashOut = sin(leave.value * PI.toFloat()).coerceAtLeast(0f) * 0.6f
-                    alpha = maxOf(flashIn, flashOut)
+// ---------------- abertura ----------------
+
+/** O termômetro caindo até o zero absoluto. */
+@Composable
+private fun Descent(cut: State<Float>, stage: EntranceState, onSkip: () -> Unit) {
+    val ice = CryoGlassColors.Ice; val aurora = CryoGlassColors.Aurora
+    fun drop(t: Float) = ((t - 0.25f) / (FREEZE - 0.30f)).coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
+    val counting by remember { derivedStateOf { cut.value < FREEZE + 0.30f } }
+    Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClick = onSkip), contentAlignment = Alignment.Center) {
+        if (counting) {
+            Spacer(Modifier.size(330.dp).graphicsLayer { alpha = 0.85f * smooth(cut.value, 0.1f, 0.5f) * (1f - smooth(cut.value, FREEZE - 0.10f, FREEZE)) }.drawWithCache { val g = safeRadialGradient(0f to Color(0xF0030611), 0.55f to Color(0xC0030611), 1f to Color.Transparent, center = Offset(size.width / 2f, size.height / 2f), radius = size.width / 2f); onDrawBehind { drawCircle(g) } })
+            Canvas(Modifier.size(300.dp).graphicsLayer { alpha = smooth(cut.value, 0.05f, 0.35f) * (1f - smooth(cut.value, FREEZE, FREEZE + 0.12f)); val k = 0.82f + 0.18f * overshoot(cut.value, 0.05f, 0.55f) + 0.5f * smooth(cut.value, FREEZE, FREEZE + 0.25f); scaleX = k; scaleY = k }) {
+                val r = size.minDimension / 2f; val n = 60; val lit = drop(cut.value) * n; val t = stage.time
+                for (i in 0 until n) {
+                    val f = i / (n - 1f); val deg = 135f + 270f * f; val on = (lit - i).coerceIn(0f, 1f); val head = on > 0f && i + 1.5f >= lit; val col = lerp(lerp(Color(0xFFFFB454), ice, (f * 3.2f).coerceIn(0f, 1f)), aurora, ((f - 0.6f) * 2.5f).coerceIn(0f, 1f)); val big = i % 10 == 0
+                    if (on > 0f) drawLine(col.copy(alpha = 0.25f * on), polar(center, r * 0.86f, deg), polar(center, r * 0.96f, deg), r * 0.055f, StrokeCap.Round)
+                    drawLine(if (on > 0f) lerp(col, Color.White, if (head) 0.85f else 0.10f) else Color.White.copy(alpha = 0.14f), polar(center, r * (if (big) 0.84f else 0.875f), deg), polar(center, r * (if (head) 1.0f else 0.95f), deg), r * 0.020f, StrokeCap.Round)
                 }
-                .background(
-                    Brush.radialGradient(
-                        listOf(Color.White.copy(alpha = 0.95f), CryoGlassColors.Frost.copy(alpha = 0.75f), CryoGlassColors.Ice.copy(alpha = 0.35f))
-                    )
-                )
-        )
-    }
-}
-
-
-// =====================================================================
-// Relógio e curvas
-// =====================================================================
-
-/** Segundos desde que a tela abriu (lido só na fase de desenho). */
-@Composable
-private fun rememberWelcomeTime(): State<Float> {
-    val state = remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(Unit) {
-        var start = -1L
-        while (true) {
-            withFrameNanos { now ->
-                if (start < 0L) start = now
-                state.floatValue = (now - start) / 1_000_000_000f
+                for (k in 0..1) drawArc(if (k == 0) ice else aurora, t * (if (k == 0) 210f else -150f), 70f, false, Offset(r * 0.24f, r * 0.24f), Size(r * 1.52f, r * 1.52f), alpha = 0.75f, style = Stroke(r * 0.010f, cap = StrokeCap.Round))
+                val e = polar(center, r * 0.80f, 135f + 270f * drop(cut.value)); drawCircle(Color.White, r * 0.016f, e); drawCircle(ice.copy(alpha = 0.4f), r * 0.045f, e)
+            }
+            Column(Modifier.graphicsLayer { alpha = smooth(cut.value, 0.05f, 0.30f) * (1f - smooth(cut.value, FREEZE + 0.05f, FREEZE + 0.28f)); val k = 1f + 0.9f * smooth(cut.value, FREEZE, FREEZE + 0.28f); scaleX = k; scaleY = k }, horizontalAlignment = Alignment.CenterHorizontally) {
+                BootText("CRYO CORE // COLD START", 10.sp, ice, strong = false, spacing = 3.sp)
+                val shown by remember { derivedStateOf { val d = 24f - 297.15f * drop(cut.value); String.format(Locale.US, if (d <= -273.1f) "%.2f" else "%.1f", if (d <= -273.1f) -273.15f else d).replace('-', '\u2212') } }
+                BootText(shown, 62.sp, Color.White, italic = true, brush = Brush.verticalGradient(listOf(Color.White, lerp(Color.White, ice, 0.45f), ice)))
+                BootText("\u00B0C", 20.sp, aurora, spacing = 2.sp)
             }
         }
-    }
-    return state
-}
-
-/** Progresso 0..1 de [v] entre [from] e [to]. */
-private fun seg(v: Float, from: Float, to: Float): Float = ((v - from) / (to - from)).coerceIn(0f, 1f)
-
-private fun easeOut(x: Float): Float = 1f - (1f - x) * (1f - x) * (1f - x)
-
-private fun easeInOut(x: Float): Float = if (x < 0.5f) 4f * x * x * x else 1f - (-2f * x + 2f).let { it * it * it } / 2f
-
-/** Sobe e passa um pouco do ponto antes de assentar (efeito "mola"). */
-private fun overshoot(x: Float): Float {
-    val c1 = 1.70158f
-    val c3 = c1 + 1f
-    val p = x - 1f
-    return 1f + c3 * p * p * p + c1 * p * p
-}
-
-/** Sobe de [a] a [b] e desce até [c]. */
-private fun bell(v: Float, a: Float, b: Float, c: Float): Float = when {
-    v <= a || v >= c -> 0f
-    v < b -> seg(v, a, b)
-    else -> 1f - seg(v, b, c)
-}
-
-/** Revelação escalonada do item [index] durante a entrada (0..1). */
-private fun reveal(enter: Float, index: Int): Float = easeOut(seg(enter, index * 0.07f, index * 0.07f + 0.45f))
-
-private fun Modifier.revealItem(enter: State<Float>, index: Int, dx: Float = 0f, dy: Float = 22f): Modifier =
-    this.graphicsLayer {
-        val p = reveal(enter.value, index)
-        alpha = p
-        translationX = dx * density * (1f - p)
-        translationY = dy * density * (1f - p)
-    }
-
-// =====================================================================
-// Fundo: aurora + neve
-// =====================================================================
-
-private class Flake(val x: Float, val y: Float, val r: Float, val speed: Float, val phase: Float, val alpha: Float)
-
-@Composable
-private fun WelcomeBackdrop(
-    modifier: Modifier,
-    time: State<Float>,
-    cut: State<Float>,
-    leave: State<Float>
-) {
-    val flakes = remember {
-        val r = Random(5251)
-        List(72) {
-            Flake(
-                x = r.nextFloat(),
-                y = r.nextFloat(),
-                r = 0.6f + r.nextFloat() * 1.9f,
-                speed = 0.018f + r.nextFloat() * 0.045f,
-                phase = r.nextFloat() * 6.28f,
-                alpha = 0.25f + r.nextFloat() * 0.6f
-            )
-        }
-    }
-    val deep = CryoGlassColors.Deep
-    val navy = CryoGlassColors.Navy
-    val ice = CryoGlassColors.Ice
-    val iceSoft = CryoGlassColors.IceSoft
-    val aurora = CryoGlassColors.Aurora
-    val frost = CryoGlassColors.Frost
-
-    Canvas(modifier = modifier) {
-        val t = time.value
-        val w = size.width
-        val h = size.height
-        // a aurora acende junto com a cutscene
-        val glow = 0.25f + 0.75f * easeOut(seg(cut.value, 0.05f, 0.6f))
-
-        // faixas de aurora ondulando
-        val bands = 3
-        for (b in 0 until bands) {
-            val baseY = h * (0.22f + b * 0.17f)
-            val amp = h * (0.06f + b * 0.02f)
-            val freq = 1.4f + b * 0.6f
-            val speed = 0.22f + b * 0.09f
-            val path = Path()
-            val steps = 36
-            for (i in 0..steps) {
-                val px = w * i / steps
-                val u = i / steps.toFloat()
-                val py = baseY + sin(u * freq * 2f * PI.toFloat() + t * speed + b * 1.7f) * amp +
-                    sin(u * 9f + t * 0.6f + b) * amp * 0.18f
-                if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
-            }
-            val colors = when (b) {
-                0 -> listOf(Color.Transparent, iceSoft, aurora, Color.Transparent)
-                1 -> listOf(Color.Transparent, aurora, ice, Color.Transparent)
-                else -> listOf(Color.Transparent, ice, iceSoft, Color.Transparent)
-            }
-            val brush = Brush.horizontalGradient(colors)
-            val baseAlpha = (0.10f - b * 0.02f) * glow
-            // três passadas (larga e fraca → fina e forte) imitam um brilho borrado
-            drawPath(path, brush, alpha = baseAlpha * 0.6f, style = Stroke(width = h * 0.20f, cap = StrokeCap.Round))
-            drawPath(path, brush, alpha = baseAlpha, style = Stroke(width = h * 0.09f, cap = StrokeCap.Round))
-            drawPath(path, brush, alpha = baseAlpha * 1.6f, style = Stroke(width = h * 0.025f, cap = StrokeCap.Round))
-        }
-
-        // neve (acelera ao começar)
-        val boost = 1f + leave.value * 6f
-        val unit = min(w, h) / 360f
-        flakes.forEach { f ->
-            val y = ((f.y + t * f.speed * boost) % 1.08f) - 0.04f
-            val x = f.x + sin(t * 0.5f + f.phase) * 0.012f
-            drawCircle(
-                color = frost,
-                radius = f.r * unit,
-                center = Offset(((x % 1f) + 1f) % 1f * w, y * h),
-                alpha = f.alpha * glow
-            )
-        }
-
-        // vinheta
-        drawRect(
-            Brush.radialGradient(
-                colors = listOf(Color.Transparent, deep.copy(alpha = 0.75f)),
-                center = Offset(w / 2f, h / 2f),
-                radius = maxOf(w, h) * 0.75f
-            )
-        )
-    }
-}
-
-// =====================================================================
-// Cutscene
-// =====================================================================
-
-@Composable
-private fun WelcomeCutscene(
-    modifier: Modifier,
-    time: State<Float>,
-    cut: State<Float>,
-    onSkip: () -> Unit
-) {
-    val ice = CryoGlassColors.Ice
-    val aurora = CryoGlassColors.Aurora
-    val frost = CryoGlassColors.Frost
-    val deep = CryoGlassColors.Deep
-    //Centro da logo na tela: luz, rachaduras, ondas e halo saem exatamente dela
-    var logoCenter by remember { mutableStateOf<Offset?>(null) }
-    val rays = remember {
-        val r = Random(913)
-        List(11) { i -> floatArrayOf(i / 11f * 6.283f + r.nextFloat() * 0.35f, 0.55f + r.nextFloat() * 0.45f, r.nextFloat()) }
-    }
-
-    Box(
-        modifier = modifier
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onSkip
-            )
-            .graphicsLayer {
-                // a cutscene some por baixo do clarão
-                alpha = 1f - seg(cut.value, 0.86f, 0.97f)
-            },
-        contentAlignment = Alignment.Center
-    ) {
-        // escurece o fundo no começo e vai abrindo
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val c = cut.value
-            drawRect(deep, alpha = 1f - 0.55f * easeOut(seg(c, 0.0f, 0.35f)))
-
-            val center = logoCenter ?: Offset(size.width / 2f, size.height * 0.40f)
-            val unit = min(size.width, size.height)
-
-            // ponto de luz que cresce
-            val core = easeOut(seg(c, 0.0f, 0.12f)) * (1f - seg(c, 0.30f, 0.45f))
-            if (core > 0f) {
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        listOf(Color.White, frost.copy(alpha = 0.8f), ice.copy(alpha = 0.25f), Color.Transparent),
-                        center = center,
-                        radius = unit * (0.04f + 0.22f * core)
-                    ),
-                    radius = unit * (0.04f + 0.22f * core),
-                    center = center,
-                    alpha = core
-                )
-            }
-
-            // rachaduras de gelo saindo do centro
-            val crack = easeOut(seg(c, 0.05f, 0.24f))
-            val crackAlpha = 1f - seg(c, 0.30f, 0.50f)
-            if (crack > 0f && crackAlpha > 0f) {
-                rays.forEach { ray ->
-                    val len = unit * 0.48f * ray[1] * crack
-                    val a = ray[0]
-                    val mid = Offset(center.x + cos(a + 0.08f) * len * 0.5f, center.y + sin(a + 0.08f) * len * 0.5f)
-                    val end = Offset(center.x + cos(a) * len, center.y + sin(a) * len)
-                    val stroke = (1.2f + ray[2] * 1.6f) * density
-                    drawLine(ice, center, mid, strokeWidth = stroke, alpha = crackAlpha * 0.9f, cap = StrokeCap.Round)
-                    drawLine(frost, mid, end, strokeWidth = stroke * 0.7f, alpha = crackAlpha * 0.7f, cap = StrokeCap.Round)
-                }
-            }
-
-            // duas ondas de choque
-            for ((startAt, k) in listOf(0.12f to 1f, 0.20f to 0.8f)) {
-                val p = seg(c, startAt, startAt + 0.30f)
-                if (p > 0f && p < 1f) {
-                    drawCircle(
-                        color = if (k == 1f) ice else aurora,
-                        radius = unit * 0.75f * easeOut(p) * k,
-                        center = center,
-                        alpha = (1f - p) * 0.9f,
-                        style = Stroke(width = 3.5f * density * (1f - p) + 0.5f * density)
-                    )
-                }
-            }
-
-            // halo atrás da logo
-            val halo = easeOut(seg(c, 0.14f, 0.34f)) * (1f - seg(c, 0.84f, 0.95f))
-            if (halo > 0f) {
-                val pulse = 0.85f + 0.15f * sin(time.value * 3f)
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        listOf(ice.copy(alpha = 0.55f), aurora.copy(alpha = 0.18f), Color.Transparent),
-                        center = center,
-                        radius = unit * 0.24f * pulse
-                    ),
-                    radius = unit * 0.24f * pulse,
-                    center = center,
-                    alpha = halo
-                )
-            }
-        }
-
-        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val shortSide = min(maxWidth.value, maxHeight.value)
-            val logoSize = (shortSide * 0.30f).coerceIn(84f, 150f).dp
-            val titleSize = (shortSide * 0.13f).coerceIn(30f, 60f).sp
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        val out = easeInOut(seg(cut.value, 0.82f, 0.95f))
-                        scaleX = 1f - 0.12f * out
-                        scaleY = 1f - 0.12f * out
-                        translationY = -24f * density * out
-                    },
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                // logo: surge pequena, girando, e assenta com uma "mola"
-                CryoLogo(
-                    modifier = Modifier
-                        .size(logoSize)
-                        .onGloballyPositioned { coords ->
-                            val p = coords.positionInRoot()
-                            val c = Offset(p.x + coords.size.width / 2f, p.y + coords.size.height / 2f)
-                            if (logoCenter == null || (logoCenter!! - c).getDistance() > 2f) logoCenter = c
-                        }
-                        .graphicsLayer {
-                            val p = seg(cut.value, 0.12f, 0.32f)
-                            val s = 0.3f + 0.7f * overshoot(p)
-                            alpha = seg(cut.value, 0.12f, 0.18f)
-                            scaleX = s
-                            scaleY = s
-                            rotationZ = -40f * (1f - easeOut(p))
-                        }
-                )
-                Spacer(modifier = Modifier.height(18.dp))
-
-                // CRYOGENIC caindo letra por letra
-                val word = "CRYOGENIC"
-                val titleBrush = Brush.linearGradient(listOf(frost, ice, aurora))
-                Row {
-                    word.forEachIndexed { i, ch ->
-                        Text(
-                            modifier = Modifier.graphicsLayer {
-                                val p = seg(cut.value, 0.30f + i * 0.022f, 0.38f + i * 0.022f)
-                                alpha = p
-                                translationY = -26f * density * (1f - easeOut(p))
-                                val s = 1.5f - 0.5f * easeOut(p)
-                                scaleX = s
-                                scaleY = s
-                            },
-                            text = ch.toString(),
-                            style = TextStyle(
-                                brush = titleBrush,
-                                fontSize = titleSize,
-                                fontWeight = FontWeight.Black,
-                                letterSpacing = 2.sp,
-                                shadow = androidx.compose.ui.graphics.Shadow(ice.copy(alpha = 0.6f), blurRadius = 24f)
-                            )
-                        )
-                    }
-                }
-
-                // LAUNCHER se abrindo + linha
-                Text(
-                    modifier = Modifier.graphicsLayer {
-                        val p = easeOut(seg(cut.value, 0.52f, 0.68f))
-                        alpha = p
-                        scaleX = 0.6f + 0.4f * p
-                    },
-                    text = "L  A  U  N  C  H  E  R",
-                    style = TextStyle(
-                        color = frost.copy(alpha = 0.85f),
-                        fontSize = 13.sp,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 3.sp
-                    )
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                Box(
-                    modifier = Modifier
-                        .height(3.dp)
-                        .width(220.dp)
-                        .graphicsLayer {
-                            scaleX = easeOut(seg(cut.value, 0.56f, 0.72f))
-                        }
-                        .clip(CircleShape)
-                        .background(Brush.horizontalGradient(listOf(Color.Transparent, ice, aurora, Color.Transparent)))
-                )
-                Spacer(modifier = Modifier.height(14.dp))
-                Text(
-                    modifier = Modifier.graphicsLayer {
-                        val p = easeOut(seg(cut.value, 0.64f, 0.76f))
-                        alpha = p
-                        translationY = 10f * density * (1f - p)
-                    },
-                    text = stringResource(R.string.welcome_screen_subtitle),
-                    style = TextStyle(
-                        color = frost.copy(alpha = 0.75f),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                )
-            }
-
-            // "toque para pular"
-            Text(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(20.dp)
-                    .graphicsLayer {
-                        alpha = seg(cut.value, 0.06f, 0.14f) * (1f - seg(cut.value, 0.78f, 0.84f)) *
-                            (0.55f + 0.45f * sin(time.value * 2.6f).let { it * it })
-                    }
-                    .border(1.dp, ice.copy(alpha = 0.45f), CircleShape)
-                    .padding(horizontal = 14.dp, vertical = 7.dp),
-                text = stringResource(R.string.welcome_screen_skip) + "  ›",
-                style = TextStyle(
-                    color = frost,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.sp
-                )
-            )
-        }
-    }
-}
-
-// =====================================================================
-// Cenário da apresentação: arte em tela cheia + moldura de gelo
-// =====================================================================
-
-/** Arte do Cryogenic ocupando a tela toda, com paralaxe que acompanha as etapas. */
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-@Composable
-private fun WelcomeSceneArt(
-    modifier: Modifier,
-    time: State<Float>,
-    enter: State<Float>,
-    pager: androidx.compose.foundation.pager.PagerState
-) {
-    val deep = CryoGlassColors.Deep
-    Box(modifier = modifier.graphicsLayer { alpha = easeOut(seg(enter.value, 0f, 0.5f)) }) {
-        Image(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    val t = time.value
-                    val s = 1.16f + 0.03f * sin(t * 0.3f)
-                    scaleX = s
-                    scaleY = s
-                    // a arte desliza um pouco para o lado conforme a etapa (paralaxe)
-                    val page = pager.currentPage + pager.currentPageOffsetFraction
-                    translationX = (-page * 26f + sin(t * 0.2f) * 8f) * density
-                    translationY = cos(t * 0.16f) * 5f * density
-                },
-            painter = cryoArtPainter(R.drawable.img_cryo_hero),
-            contentDescription = null,
-            contentScale = ContentScale.Crop
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Brush.verticalGradient(listOf(deep.copy(alpha = 0.42f), deep.copy(alpha = 0.62f), deep.copy(alpha = 0.92f))))
-        )
-    }
-}
-
-/** Gelo se formando nas bordas da tela, como em um vidro congelado. */
-@Composable
-private fun FrostFrame(modifier: Modifier, enter: State<Float>) {
-    val frost = CryoGlassColors.Frost
-    val ice = CryoGlassColors.Ice
-    // cristais: ponto de partida na borda (0..1 do perímetro), ângulo, tamanho e galhos
-    val crystals = remember {
-        val r = Random(4471)
-        List(26) { floatArrayOf(r.nextFloat(), (r.nextFloat() - 0.5f) * 1.2f, 0.04f + r.nextFloat() * 0.07f, r.nextFloat()) }
-    }
-    Canvas(modifier = modifier) {
-        val grow = easeOut(seg(enter.value, 0.15f, 0.85f))
-        if (grow <= 0f) return@Canvas
-        val w = size.width
-        val h = size.height
-        val unit = min(w, h)
-
-        // brilho frio nos cantos
-        listOf(Offset(0f, 0f), Offset(w, 0f), Offset(0f, h), Offset(w, h)).forEach { c ->
-            drawCircle(
-                brush = Brush.radialGradient(listOf(frost.copy(alpha = 0.16f * grow), Color.Transparent), center = c, radius = unit * 0.42f),
-                radius = unit * 0.42f,
-                center = c
-            )
-        }
-
-        // cristais nascendo das bordas
-        crystals.forEach { k ->
-            val p = k[0] * 4f
-            val side = p.toInt().coerceAtMost(3)
-            val f = p - side
-            val (start, inward) = when (side) {
-                0 -> Offset(f * w, 0f) to PI.toFloat() / 2f
-                1 -> Offset(w, f * h) to PI.toFloat()
-                2 -> Offset((1f - f) * w, h) to -PI.toFloat() / 2f
-                else -> Offset(0f, (1f - f) * h) to 0f
-            }
-            val ang = inward + k[1]
-            val len = unit * k[2] * grow
-            val end = Offset(start.x + cos(ang) * len, start.y + sin(ang) * len)
-            val stroke = (0.8f + k[3]) * density
-            drawLine(frost, start, end, strokeWidth = stroke, alpha = 0.32f, cap = StrokeCap.Round)
-            // dois galhos em "V" no meio
-            val mid = Offset(start.x + cos(ang) * len * 0.55f, start.y + sin(ang) * len * 0.55f)
-            for (s in listOf(-0.7f, 0.7f)) {
-                val b = Offset(mid.x + cos(ang + s) * len * 0.32f, mid.y + sin(ang + s) * len * 0.32f)
-                drawLine(ice, mid, b, strokeWidth = stroke * 0.7f, alpha = 0.26f, cap = StrokeCap.Round)
-            }
-        }
-    }
-}
-
-// =====================================================================
-// Apresentação em etapas
-// =====================================================================
-
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-@Composable
-private fun WelcomeSteps(
-    pager: androidx.compose.foundation.pager.PagerState,
-    time: State<Float>,
-    enter: State<Float>,
-    canStart: Boolean,
-    hasTerms: Boolean,
-    started: Boolean,
-    onStart: () -> Unit,
-    goTo: (Int) -> Unit,
-    terms: @Composable (Modifier) -> Unit
-) {
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val landscape = maxWidth > maxHeight
-        Column(modifier = Modifier.fillMaxSize()) {
-            // topo: marca pequena + pular
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 22.dp, vertical = 14.dp)
-                    .revealItem(enter, 1, dy = -14f),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "❄  CRYOGENIC  ·  ${BuildConfig.VERSION_NAME}",
-                    color = CryoGlassColors.Frost.copy(alpha = 0.7f),
-                    fontSize = 10.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 2.sp
-                )
-                Spacer(modifier = Modifier.weight(1f))
-                val last = pager.currentPage >= WELCOME_STEPS - 1
-                Text(
-                    modifier = Modifier
-                        .graphicsLayer { alpha = if (last) 0f else 1f }
-                        .clip(CircleShape)
-                        .clickable(enabled = !last) { goTo(WELCOME_STEPS - 1) }
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                    text = stringResource(R.string.welcome_screen_skip_intro) + "  »",
-                    color = CryoGlassColors.Ice,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-
-            androidx.compose.foundation.pager.HorizontalPager(
-                state = pager,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                beyondViewportPageCount = 1
-            ) { page ->
-                // a etapa que sai fica menor, inclinada e transparente
-                val pageModifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        val off = ((pager.currentPage - page) + pager.currentPageOffsetFraction)
-                        val a = kotlin.math.abs(off).coerceIn(0f, 1f)
-                        alpha = 1f - a * 0.85f
-                        val s = 1f - 0.12f * a
-                        scaleX = s
-                        scaleY = s
-                        rotationY = off * -18f
-                        cameraDistance = 14f * density
-                    }
-                val active = pager.settledPage == page && enter.value > 0.25f
-                Box(modifier = pageModifier, contentAlignment = Alignment.Center) {
-                    when (page) {
-                        0 -> StepHello(time, active, landscape)
-                        1 -> StepFeatures(time, active, landscape)
-                        else -> StepReady(time, active, hasTerms, terms)
-                    }
-                }
-            }
-
-            WelcomeDock(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .revealItem(enter, 3, dy = 24f),
-                pager = pager,
-                time = time,
-                canStart = canStart,
-                started = started,
-                onStart = onStart,
-                goTo = goTo,
-                compact = !landscape
-            )
-        }
-    }
-}
-
-/** Revelação própria de cada etapa: começa quando a etapa fica na tela. */
-@Composable
-private fun rememberStepReveal(active: Boolean): State<Float> {
-    val anim = remember { Animatable(0f) }
-    LaunchedEffect(active) {
-        if (active && anim.value < 1f) anim.animateTo(1f, tween(durationMillis = 1300, easing = LinearEasing))
-    }
-    return anim.asState()
-}
-
-/** Etapa 1: logo em órbita, "BEM-VINDO AO" digitado e a marca CRYOGENIC. */
-@Composable
-private fun StepHello(time: State<Float>, active: Boolean, landscape: Boolean) {
-    val rv = rememberStepReveal(active)
-    val ice = CryoGlassColors.Ice
-    val content: @Composable () -> Unit = {
-        OrbitLogo(
-            modifier = Modifier
-                .size(if (landscape) 150.dp else 190.dp)
-                .revealItem(rv, 0, dy = 0f)
-                .graphicsLayer {
-                    val p = reveal(rv.value, 0)
-                    val s = 0.6f + 0.4f * overshoot(p)
-                    scaleX = s
-                    scaleY = s
-                },
-            time = time
-        )
-        Column(
-            horizontalAlignment = if (landscape) Alignment.Start else Alignment.CenterHorizontally
-        ) {
-            TypedLine(
-                modifier = Modifier.revealItem(rv, 1),
-                text = stringResource(R.string.welcome_screen_kicker).uppercase(),
-                typing = reveal(rv.value, 1) > 0.4f,
-                time = time
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            ShimmerWordmark(
-                modifier = Modifier.revealItem(rv, 2, dy = 30f),
-                time = time,
-                fontSize = if (landscape) 54.sp else 46.sp
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Box(
-                modifier = Modifier
-                    .width(180.dp)
-                    .height(3.dp)
-                    .graphicsLayer {
-                        scaleX = reveal(rv.value, 3)
-                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (landscape) 0f else 0.5f, 0.5f)
-                    }
-                    .clip(CircleShape)
-                    .background(Brush.horizontalGradient(listOf(ice, CryoGlassColors.Aurora, Color.Transparent)))
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                modifier = Modifier.revealItem(rv, 4),
-                text = stringResource(R.string.welcome_screen_subtitle),
-                color = CryoGlassColors.Frost.copy(alpha = 0.82f),
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-        }
-    }
-    if (landscape) {
         Row(
-            modifier = Modifier.padding(horizontal = 32.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(32.dp)
-        ) { content() }
-    } else {
-        Column(
-            modifier = Modifier.padding(horizontal = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(22.dp)
-        ) { content() }
+            Modifier.align(Alignment.BottomEnd).padding(18.dp).graphicsLayer { alpha = smooth(cut.value, 0.4f, 0.7f) * (1f - smooth(cut.value, END - 0.6f, END - 0.3f)) }.clip(CircleShape)
+                .drawBehind { drawRect(Color.Black.copy(alpha = 0.35f)); drawRoundRect(ice.copy(alpha = 0.5f), cornerRadius = CornerRadius(size.height / 2f), style = Stroke(1.4.dp.toPx())) }.padding(horizontal = 14.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) { BootText(stringResource(R.string.welcome_screen_skip), 11.sp, Color.White, spacing = 0.5.sp); Icon(painterResource(R.drawable.ic_arrow_right_rounded), null, Modifier.size(14.dp), tint = ice) }
     }
 }
 
-/** Etapa 2: o que o Cryogenic é + três cartões de recursos. */
-@Composable
-private fun StepFeatures(time: State<Float>, active: Boolean, landscape: Boolean) {
-    val rv = rememberStepReveal(active)
-    val scroll = rememberScrollState()
-    Column(
-        modifier = Modifier
-            .widthIn(max = 760.dp)
-            .fillMaxWidth()
-            .verticalScroll(scroll)
-            .padding(horizontal = 24.dp, vertical = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        StepTitle(modifier = Modifier.revealItem(rv, 0), number = "02", text = stringResource(R.string.welcome_screen_features_title))
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            modifier = Modifier.revealItem(rv, 1),
-            text = stringResource(R.string.welcome_screen_intro_primary, BuildKeys.LAUNCHER_NAME) + " " +
-                stringResource(R.string.welcome_screen_intro_core),
-            color = CryoGlassColors.Frost.copy(alpha = 0.8f),
-            fontSize = 13.sp,
-            lineHeight = 19.sp,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center
-        )
-        Spacer(modifier = Modifier.height(12.dp))
-        val items = listOf(
-            Triple(R.drawable.ic_bolt, R.string.welcome_screen_feature_light, R.string.welcome_screen_feature_light_desc),
-            Triple(R.drawable.ic_cryo_snowflake, R.string.welcome_screen_feature_modern, R.string.welcome_screen_feature_modern_desc),
-            Triple(R.drawable.ic_android_filled, R.string.welcome_screen_feature_android, R.string.welcome_screen_feature_android_desc)
-        )
-        if (landscape) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                items.forEachIndexed { i, (icon, title, desc) ->
-                    FeatureCard(
-                        modifier = Modifier
-                            .weight(1f)
-                            .revealItem(rv, 2 + i, dy = 34f),
-                        time = time,
-                        index = i,
-                        icon = icon,
-                        title = stringResource(title),
-                        desc = stringResource(desc),
-                        compact = false
-                    )
-                }
-            }
-        } else {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                items.forEachIndexed { i, (icon, title, desc) ->
-                    FeatureCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .revealItem(rv, 2 + i, dx = if (i % 2 == 0) -40f else 40f, dy = 0f),
-                        time = time,
-                        index = i,
-                        icon = icon,
-                        title = stringResource(title),
-                        desc = stringResource(desc),
-                        compact = true
-                    )
-                }
-            }
-        }
-    }
-}
+// ---------------- etapas ----------------
 
-/** Etapa 3: tudo pronto (+ termos, quando houver). */
+/** 01: a logo sai do fundo do túnel, vai para o lado e abre o nome. */
 @Composable
-private fun StepReady(time: State<Float>, active: Boolean, hasTerms: Boolean, terms: @Composable (Modifier) -> Unit) {
-    val rv = rememberStepReveal(active)
-    val scroll = rememberScrollState()
-    Column(
-        modifier = Modifier
-            .widthIn(max = 620.dp)
-            .fillMaxWidth()
-            .verticalScroll(scroll)
-            .padding(horizontal = 24.dp, vertical = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Box(
-            modifier = Modifier
-                .size(64.dp)
-                .revealItem(rv, 0, dy = 0f)
-                .graphicsLayer {
-                    val s = 0.5f + 0.5f * overshoot(reveal(rv.value, 0))
-                    scaleX = s
-                    scaleY = s
-                },
-            contentAlignment = Alignment.Center
-        ) {
-            HexBadge(modifier = Modifier.fillMaxSize(), time = time, index = 3)
-            Text(text = "✓", color = CryoGlassColors.Deep, fontSize = 26.sp, fontWeight = FontWeight.Black)
-        }
-        Spacer(modifier = Modifier.height(10.dp))
-        StepTitle(modifier = Modifier.revealItem(rv, 1), number = "03", text = stringResource(R.string.welcome_screen_ready_title))
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            modifier = Modifier.revealItem(rv, 2),
-            text = stringResource(if (hasTerms) R.string.welcome_screen_ready_terms else R.string.welcome_screen_ready_desc),
-            color = CryoGlassColors.Frost.copy(alpha = 0.8f),
-            fontSize = 14.sp,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center
-        )
-        Spacer(modifier = Modifier.height(12.dp))
-        terms(Modifier.fillMaxWidth().revealItem(rv, 3))
-    }
-}
-
-@Composable
-private fun StepTitle(modifier: Modifier, number: String, text: String) {
-    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            text = number,
-            style = TextStyle(
-                brush = Brush.linearGradient(listOf(CryoGlassColors.Ice, CryoGlassColors.Aurora)),
-                fontSize = 22.sp,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Black
-            )
-        )
-        Box(
-            modifier = Modifier
-                .padding(horizontal = 12.dp)
-                .size(width = 2.dp, height = 22.dp)
-                .background(CryoGlassColors.Ice.copy(alpha = 0.5f))
-        )
-        Text(
-            text = text,
-            color = Color.White,
-            fontSize = 24.sp,
-            fontWeight = FontWeight.Black,
-            letterSpacing = 0.5.sp
-        )
-    }
-}
-
-/** Logo com dois anéis de gelo girando em órbita e faíscas passando. */
-@Composable
-private fun OrbitLogo(modifier: Modifier, time: State<Float>) {
-    val ice = CryoGlassColors.Ice
-    val aurora = CryoGlassColors.Aurora
-    val frost = CryoGlassColors.Frost
-    Box(modifier = modifier, contentAlignment = Alignment.Center) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val t = time.value
-            val c = center
-            val r = size.minDimension / 2f
-            drawCircle(
-                brush = Brush.radialGradient(listOf(ice.copy(alpha = 0.40f), aurora.copy(alpha = 0.10f), Color.Transparent), center = c, radius = r),
-                radius = r,
-                center = c
-            )
-            // anéis inclinados (elipses), cada um girando em um sentido
-            listOf(Triple(0.96f, 0.34f, 0.35f), Triple(0.80f, 0.30f, -0.55f)).forEachIndexed { i, (rx, ry, speed) ->
-                val tilt = (if (i == 0) 24f else -38f) + t * speed * 20f
-                rotate(tilt, c) {
-                    drawOval(
-                        brush = Brush.linearGradient(listOf(ice.copy(alpha = 0.1f), ice, aurora, ice.copy(alpha = 0.1f))),
-                        topLeft = Offset(c.x - r * rx, c.y - r * ry),
-                        size = Size(r * rx * 2f, r * ry * 2f),
-                        style = Stroke(width = 1.6f * density)
-                    )
-                    // faísca percorrendo o anel
-                    val a = t * (1.1f + i * 0.5f) * (if (i == 0) 1f else -1f)
-                    val p = Offset(c.x + cos(a) * r * rx, c.y + sin(a) * r * ry)
-                    drawCircle(Brush.radialGradient(listOf(Color.White, frost.copy(alpha = 0.5f), Color.Transparent), center = p, radius = 7f * density), 7f * density, p)
-                }
-            }
-        }
-        CryoLogo(modifier = Modifier.fillMaxSize(0.56f), floating = true)
-    }
-}
-
-/** Texto curto digitado com cursor de gelo. */
-@Composable
-private fun TypedLine(modifier: Modifier, text: String, typing: Boolean, time: State<Float>) {
-    var typed by remember { mutableIntStateOf(0) }
-    LaunchedEffect(typing, text) {
-        if (!typing) return@LaunchedEffect
-        while (typed < text.length) {
-            delay(if (text[typed] == ' ') 35L else 60L)
-            typed++
-        }
-    }
-    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            text = text.take(typed),
-            color = CryoGlassColors.Ice,
-            fontSize = 14.sp,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 4.sp,
-            maxLines = 1
-        )
-        Box(
-            modifier = Modifier
-                .padding(start = 4.dp)
-                .size(width = 10.dp, height = 3.dp)
-                .graphicsLayer { alpha = if (((time.value * 2f).toInt() % 2) == 0) 1f else 0.1f }
-                .background(CryoGlassColors.Ice)
-        )
-    }
-}
-
-/** "CRYOGENIC" grande, em degradê, com um brilho de gelo passando pelas letras. */
-@Composable
-private fun ShimmerWordmark(modifier: Modifier, time: State<Float>, fontSize: androidx.compose.ui.unit.TextUnit) {
-    val ice = CryoGlassColors.Ice
-    Text(
-        modifier = modifier
-            .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
-            .drawWithCache {
-                onDrawWithContent {
-                    drawContent()
-                    val cycle = (time.value % 3.2f) / 3.2f
-                    val x = -size.width * 0.4f + cycle * size.width * 1.8f
-                    drawRect(
-                        brush = Brush.linearGradient(
-                            listOf(Color.Transparent, Color.White.copy(alpha = 0.85f), Color.Transparent),
-                            start = Offset(x - size.height * 0.6f, 0f),
-                            end = Offset(x + size.height * 0.6f, size.height)
-                        ),
-                        blendMode = androidx.compose.ui.graphics.BlendMode.SrcAtop
-                    )
-                }
+private fun StepBrand(cut: State<Float>, stage: EntranceState) {
+    val ice = CryoGlassColors.Ice; val aurora = CryoGlassColors.Aurora; var width by remember { mutableFloatStateOf(0f) }; var logo by remember { mutableFloatStateOf(0f) }
+    Row(Modifier.onSizeChanged { width = it.width.toFloat() }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(34.dp)) {
+        LogoCore(
+            stage,
+            Modifier.size(208.dp).onSizeChanged { logo = it.width.toFloat() }.graphicsLayer {
+                val t = cut.value; translationX = (width - logo) / 2f * (1f - smooth(t, OPEN, OPEN + 0.55f)); val k = 1f + 0.12f * (1f - smooth(t, OPEN, OPEN + 0.55f)); scaleX = k; scaleY = k
+                rotationY = 8f * sin(stage.time * 0.7f); rotationX = 5f * sin(stage.time * 0.53f); cameraDistance = 12f
             },
-        text = "CRYOGENIC",
-        maxLines = 1,
-        style = TextStyle(
-            brush = Brush.linearGradient(listOf(CryoGlassColors.Frost, ice, CryoGlassColors.Aurora)),
-            fontSize = fontSize,
-            fontWeight = FontWeight.Black,
-            letterSpacing = 3.sp,
-            shadow = androidx.compose.ui.graphics.Shadow(ice.copy(alpha = 0.55f), blurRadius = 26f)
+            open = { overshoot(cut.value, FREEZE + 0.02f, FREEZE + 0.50f, 1.5f) }, charge = { smooth(cut.value, FREEZE + 0.2f, OPEN + 0.7f) }
         )
-    )
-}
-
-/** Hexágono de gelo (fundo dos ícones). */
-@Composable
-private fun HexBadge(modifier: Modifier, time: State<Float>, index: Int) {
-    val ice = CryoGlassColors.Ice
-    val iceSoft = CryoGlassColors.IceSoft
-    val aurora = CryoGlassColors.Aurora
-    Canvas(modifier = modifier) {
-        val c = center
-        val r = size.minDimension / 2f
-        val pulse = 0.75f + 0.25f * sin(time.value * 2f + index * 1.4f)
-        drawCircle(Brush.radialGradient(listOf(ice.copy(alpha = 0.35f * pulse), Color.Transparent), center = c, radius = r * 1.25f), r * 1.25f, c)
-        val path = Path()
-        for (k in 0..5) {
-            val a = (PI.toFloat() / 3f) * k - PI.toFloat() / 2f
-            val p = Offset(c.x + cos(a) * r * 0.9f, c.y + sin(a) * r * 0.9f)
-            if (k == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y)
-        }
-        path.close()
-        drawPath(path, Brush.linearGradient(listOf(iceSoft, ice, aurora)))
-        drawPath(path, Color.White.copy(alpha = 0.55f), style = Stroke(width = 1.4f * density))
-    }
-}
-
-@Composable
-private fun FeatureCard(
-    modifier: Modifier,
-    time: State<Float>,
-    index: Int,
-    icon: Int,
-    title: String,
-    desc: String,
-    compact: Boolean
-) {
-    val shape = RoundedCornerShape(22.dp)
-    val base = modifier
-        .graphicsLayer {
-            // flutua devagar, cada cartão no seu ritmo
-            translationY = sin(time.value * 1.3f + index * 2.1f) * 3f * density
-        }
-        .clip(shape)
-        .background(Brush.verticalGradient(listOf(CryoGlassColors.Navy.copy(alpha = 0.72f), CryoGlassColors.Deep.copy(alpha = 0.82f))))
-        .frostBorder(time, 22f, CryoGlassColors.Ice.copy(alpha = 0.75f), CryoGlassColors.Aurora.copy(alpha = 0.75f))
-    val badge: @Composable () -> Unit = {
-        Box(modifier = Modifier.size(42.dp), contentAlignment = Alignment.Center) {
-            HexBadge(modifier = Modifier.fillMaxSize(), time = time, index = index)
-            androidx.compose.material3.Icon(
-                modifier = Modifier.size(20.dp),
-                painter = androidx.compose.ui.res.painterResource(icon),
-                contentDescription = null,
-                tint = CryoGlassColors.Deep
-            )
-        }
-    }
-    if (compact) {
-        // em pé: ícone à esquerda, texto à direita
-        Row(
-            modifier = base.padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            badge()
-            Spacer(modifier = Modifier.width(14.dp))
-            Column {
-                Text(text = title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black)
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(text = desc, color = CryoGlassColors.Frost.copy(alpha = 0.75f), fontSize = 12.sp, lineHeight = 16.sp)
-            }
-        }
-    } else {
-        Column(
-            modifier = base.padding(horizontal = 12.dp, vertical = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            badge()
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = title,
-                color = Color.White,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Black,
-                maxLines = 1,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = desc,
-                color = CryoGlassColors.Frost.copy(alpha = 0.72f),
-                fontSize = 11.sp,
-                lineHeight = 14.sp,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center
-            )
-        }
-    }
-}
-
-/** Base: contador da etapa, barra de progresso de gelo e os botões. */
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-@Composable
-private fun WelcomeDock(
-    modifier: Modifier,
-    pager: androidx.compose.foundation.pager.PagerState,
-    time: State<Float>,
-    canStart: Boolean,
-    started: Boolean,
-    onStart: () -> Unit,
-    goTo: (Int) -> Unit,
-    compact: Boolean
-) {
-    val ice = CryoGlassColors.Ice
-    val page = pager.currentPage
-    val last = page >= WELCOME_STEPS - 1
-    Row(
-        modifier = modifier.padding(start = if (compact) 18.dp else 22.dp, end = 16.dp, bottom = 14.dp, top = 0.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = "0${page + 1}",
-            style = TextStyle(
-                brush = Brush.linearGradient(listOf(CryoGlassColors.Frost, ice)),
-                fontSize = 22.sp,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Black
-            )
-        )
-        if (!compact) Text(
-            text = " / 0$WELCOME_STEPS",
-            color = CryoGlassColors.Frost.copy(alpha = 0.5f),
-            fontSize = 12.sp,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Bold
-        )
-        Spacer(modifier = Modifier.width(if (compact) 10.dp else 14.dp))
-        // barra de progresso: cada etapa é um segmento, o atual se estica
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            repeat(WELCOME_STEPS) { i ->
-                val width by androidx.compose.animation.core.animateDpAsState(
-                    targetValue = if (i == page) (if (compact) 26.dp else 38.dp) else (if (compact) 8.dp else 12.dp),
-                    animationSpec = tween(350, easing = FastOutSlowInEasing),
-                    label = "dock_seg"
-                )
-                Box(
-                    modifier = Modifier
-                        .size(width = width, height = 6.dp)
-                        .clip(CircleShape)
-                        .clickable { goTo(i) }
-                        .background(
-                            if (i <= page) Brush.horizontalGradient(listOf(CryoGlassColors.IceSoft, ice, CryoGlassColors.Aurora))
-                            else Brush.horizontalGradient(listOf(ice.copy(alpha = 0.22f), ice.copy(alpha = 0.22f)))
-                        )
-                )
-            }
-        }
-        Spacer(modifier = Modifier.weight(1f))
-        if (page > 0) {
-            Text(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .clickable { goTo(page - 1) }
-                    .border(1.dp, ice.copy(alpha = 0.45f), CircleShape)
-                    .padding(horizontal = if (compact) 14.dp else 16.dp, vertical = 12.dp),
-                text = if (compact) "‹" else "‹  " + stringResource(R.string.welcome_screen_back),
-                color = CryoGlassColors.Frost,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(modifier = Modifier.width(10.dp))
-        }
-        WelcomeStartButton(
-            modifier = Modifier.widthIn(min = if (compact) 130.dp else 170.dp),
-            time = time,
-            enabled = if (last) canStart && !started else true,
-            label = stringResource(if (last) R.string.welcome_screen_start else R.string.welcome_screen_next),
-            onClick = { if (last) onStart() else goTo(page + 1) }
-        )
-    }
-}
-
-/** Borda de gelo com um brilho que gira em volta do cartão. */
-private fun Modifier.frostBorder(time: State<Float>, radius: Float, ice: Color, aurora: Color): Modifier =
-    this.drawWithCache {
-        val r = CornerRadius(radius * density, radius * density)
-        val stroke = 1.5f * density
-        onDrawWithContent {
-            drawContent()
-            val a = time.value * 0.9f
-            val cx = size.width / 2f
-            val cy = size.height / 2f
-            val reach = maxOf(size.width, size.height) * 0.6f
-            val brush = Brush.linearGradient(
-                colors = listOf(ice.copy(alpha = 0.18f), aurora, ice, ice.copy(alpha = 0.18f)),
-                start = Offset(cx + cos(a) * reach, cy + sin(a) * reach),
-                end = Offset(cx - cos(a) * reach, cy - sin(a) * reach)
-            )
-            drawRoundRect(
-                brush = brush,
-                topLeft = Offset(stroke / 2f, stroke / 2f),
-                size = Size(size.width - stroke, size.height - stroke),
-                cornerRadius = r,
-                style = Stroke(width = stroke)
-            )
-        }
-    }
-
-
-/** Botão principal (Próximo / Começar): degradê do tema, brilho que passa e seta que chama. */
-@Composable
-private fun WelcomeStartButton(
-    modifier: Modifier,
-    time: State<Float>,
-    enabled: Boolean,
-    label: String,
-    onClick: () -> Unit
-) {
-    val ice = CryoGlassColors.Ice
-    val iceSoft = CryoGlassColors.IceSoft
-    val aurora = CryoGlassColors.Aurora
-    val deep = CryoGlassColors.Deep
-    val shape = CircleShape
-    Box(
-        modifier = modifier
-            .height(54.dp)
-            .drawBehind {
-                if (!enabled) return@drawBehind
-                val p = 0.5f + 0.5f * sin(time.value * 2.4f)
-                val grow = (3f + 4f * p) * density
-                drawRoundRect(
-                    color = ice,
-                    alpha = 0.10f + 0.16f * p,
-                    topLeft = Offset(-grow, -grow),
-                    size = Size(size.width + grow * 2f, size.height + grow * 2f),
-                    cornerRadius = CornerRadius(size.height / 2f + grow)
-                )
-            }
-            .graphicsLayer { alpha = if (enabled) 1f else 0.45f }
-            .clip(shape)
-            .background(Brush.horizontalGradient(listOf(iceSoft, ice, aurora)))
-            .border(1.5.dp, Color.White.copy(alpha = 0.6f), shape)
-            .drawWithCache {
-                onDrawWithContent {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            val kicker = stringResource(R.string.welcome_screen_kicker).uppercase()
+            val typed by remember(kicker) { derivedStateOf { kicker.take(((cut.value - OPEN - 0.55f) / 0.45f * kicker.length).toInt().coerceIn(0, kicker.length)) } }
+            Box { BootText(kicker, 14.sp, Color.Transparent, spacing = 5.sp); BootText(typed, 14.sp, ice, spacing = 5.sp) }
+            Box(Modifier.wipe(cut, OPEN + 0.10f, OPEN + 0.62f)) {
+                BootText("CRYOGENIC", 60.sp, aurora, Modifier.graphicsLayer { val g = 1f - smooth(cut.value, OPEN + 0.5f, OPEN + 0.95f); translationX = (1.6f + 14f * g * sin(cut.value * 83f)).dp.toPx(); translationY = 1.6.dp.toPx(); alpha = 0.55f }.padding(end = 14.dp), italic = true, spacing = 1.5.sp)
+                BootText("CRYOGENIC", 60.sp, Color.White, Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
                     drawContent()
-                    if (enabled) {
-                        // faixa de brilho atravessando o botão
-                        val cycle = (time.value % 2.8f) / 2.8f
-                        val x = -size.width * 0.3f + cycle * size.width * 1.6f
-                        drawRect(
-                            brush = Brush.linearGradient(
-                                listOf(Color.Transparent, Color.White.copy(alpha = 0.45f), Color.Transparent),
-                                start = Offset(x - size.height, 0f),
-                                end = Offset(x + size.height, size.height)
-                            )
-                        )
-                    }
-                }
+                    val u = ((stage.time * 0.30f) % 1f) * 2.4f - 0.4f; val x = u * size.width; val w = size.width * 0.12f
+                    drawRect(Brush.linearGradient(listOf(Color.Transparent, Color.White, Color.Transparent), Offset(x - w, 0f), Offset(x + w, size.height * 0.7f)), blendMode = BlendMode.SrcAtop)
+                }.padding(end = 14.dp), italic = true, spacing = 1.5.sp, brush = Brush.verticalGradient(listOf(Color.White, lerp(Color.White, ice, 0.35f), ice)))
             }
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 22.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.graphicsLayer { alpha = smooth(cut.value, OPEN + 0.45f, OPEN + 0.8f) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                BootText("LAUNCHER", 17.sp, Color.White, spacing = 13.sp)
+                Box(Modifier.size(120.dp, 4.dp).graphicsLayer { scaleX = smooth(cut.value, OPEN + 0.5f, OPEN + 1.0f); transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f) }.clip(CircleShape).drawBehind {
+                    drawRect(Brush.horizontalGradient(listOf(ice, aurora, Color.Transparent))); val x = ((stage.time * 0.5f) % 1.4f) * size.width; drawCircle(Color.White, size.height * 0.5f, Offset(x, size.height / 2f))
+                })
+            }
             Text(
-                text = label.uppercase(),
-                color = deep,
-                maxLines = 1,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Black,
-                letterSpacing = 1.5.sp
-            )
-            Spacer(modifier = Modifier.width(10.dp))
-            Text(
-                modifier = Modifier.graphicsLayer {
-                    translationX = if (enabled) sin(time.value * 4f).coerceAtLeast(0f) * 5f * density else 0f
-                },
-                text = "→",
-                color = deep,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Black
+                stringResource(R.string.welcome_screen_subtitle), Modifier.padding(top = 12.dp).graphicsLayer { val p = smooth(cut.value, OPEN + 0.8f, OPEN + 1.2f); alpha = p; translationY = 10.dp.toPx() * (1f - p) },
+                style = TextStyle(fontFamily = BootFont, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = Color.White.copy(alpha = 0.85f)), maxLines = 2
             )
         }
     }
 }
 
+/** abre da esquerda para a direita, com um fio de luz na ponta */
+private fun Modifier.wipe(cut: State<Float>, from: Float, to: Float): Modifier = drawWithContent {
+    val p = smooth(cut.value, from, to); if (p <= 0f) return@drawWithContent
+    val x = size.width * p; if (p >= 1f) { drawContent(); return@drawWithContent }
+    clipRect(-20f, -40f, x, size.height + 40f) { this@drawWithContent.drawContent() }
+    drawLine(Color.White.copy(alpha = 0.35f), Offset(x, 0f), Offset(x, size.height), 9.dp.toPx(), StrokeCap.Round); drawLine(Color.White, Offset(x, 0f), Offset(x, size.height), 2.5.dp.toPx(), StrokeCap.Round)
+}
+
 @Composable
-private fun WelcomeTerms(
+private fun rememberReveal(active: Boolean): State<Float> {
+    val a = remember { Animatable(0f) }
+    LaunchedEffect(active) { if (active && a.value < 1f) a.animateTo(1f, tween(1200, easing = LinearEasing)) }
+    return a.asState()
+}
+/** aparece vindo do fundo, um depois do outro */
+private fun Modifier.rise(reveal: State<Float>, order: Int): Modifier = graphicsLayer {
+    val a = order * 0.10f; val u = overshoot(reveal.value, a, a + 0.42f, 1.3f); alpha = smooth(reveal.value, a, a + 0.24f); val k = 0.72f + 0.28f * u; scaleX = k; scaleY = k; translationY = 26.dp.toPx() * (1f - u); rotationX = 24f * (1f - u); cameraDistance = 12f
+}
+
+@Composable
+private fun StepTitle(number: String, text: String, modifier: Modifier = Modifier) {
+    val ice = CryoGlassColors.Ice; val aurora = CryoGlassColors.Aurora
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+        Box(Modifier.clip(CircleShape).background(Brush.horizontalGradient(listOf(ice, aurora))).padding(horizontal = 12.dp, vertical = 3.dp)) { BootText(number, 14.sp, CryoGlassColors.Deep) }
+        BootText(text, 26.sp, Color.White, italic = true, fit = 15.sp, brush = Brush.verticalGradient(listOf(Color.White, lerp(Color.White, ice, 0.5f))))
+    }
+}
+
+/** 02: o que a pessoa ganha, em três cartões que se acendem um de cada vez. */
+@Composable
+private fun StepFeatures(stage: EntranceState, active: Boolean) {
+    val rv = rememberReveal(active)
+    Column(Modifier.widthIn(max = 770.dp).padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        StepTitle("02", stringResource(R.string.welcome_screen_features_title), Modifier.rise(rv, 0))
+        Text(
+            stringResource(R.string.welcome_screen_intro_primary, BuildKeys.LAUNCHER_NAME) + " " + stringResource(R.string.welcome_screen_intro_core), Modifier.widthIn(max = 640.dp).rise(rv, 1),
+            style = TextStyle(fontFamily = BootFont, fontWeight = FontWeight.SemiBold, fontSize = 11.5.sp, lineHeight = 15.sp, color = Color.White.copy(alpha = 0.74f), textAlign = TextAlign.Center), maxLines = 3, overflow = TextOverflow.Ellipsis
+        )
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            FeatureCard(stage, 0, stringResource(R.string.welcome_screen_feature_light), stringResource(R.string.welcome_screen_feature_light_desc), Modifier.weight(1f).rise(rv, 2)) { battery(stage.time, it) }
+            FeatureCard(stage, 1, stringResource(R.string.welcome_screen_feature_modern), stringResource(R.string.welcome_screen_feature_modern_desc), Modifier.weight(1f).rise(rv, 3)) { themes(stage.time, it) }
+            FeatureCard(stage, 2, stringResource(R.string.welcome_screen_feature_android), stringResource(R.string.welcome_screen_feature_android_desc), Modifier.weight(1f).rise(rv, 4)) { phone(stage.time, it) }
+        }
+    }
+}
+
+@Composable
+private fun FeatureCard(stage: EntranceState, index: Int, title: String, desc: String, modifier: Modifier, art: DrawScope.(Float) -> Unit) {
+    val ice = CryoGlassColors.Ice; val aurora = CryoGlassColors.Aurora; val deep = CryoGlassColors.Deep
+    //0..1: a vez deste cartão
+    fun turn(): Float { val q = ((stage.time / 2.4f) - index + 300f) % 3f; return smooth(q, 0f, 0.14f) * (1f - smooth(q, 0.90f, 1.04f)) }
+    Box(modifier) {
+        Box(Modifier.fillMaxWidth().height(186.dp).graphicsLayer { val k = 1f + 0.035f * turn(); scaleX = k; scaleY = k; translationY = -4.dp.toPx() * turn() }) {
+            Spacer(Modifier.matchParentSize().glass(26.dp, ice, aurora, deep))
+            Spacer(Modifier.matchParentSize().drawWithCache {
+                val cr = CornerRadius(26.dp.toPx()); val sw = 1.5.dp.toPx(); val rim = Brush.linearGradient(listOf(ice, Color.White.copy(alpha = 0.25f), aurora), Offset.Zero, Offset(size.width, size.height)); val spot = safeRadialGradient(0f to ice.copy(alpha = 0.34f), 1f to Color.Transparent, center = Offset(size.width / 2f, size.height * 0.28f), radius = size.width * 0.62f)
+                onDrawBehind {
+                    val on = turn(); drawRoundRect(spot, cornerRadius = cr, alpha = 0.25f + 0.75f * on)
+                    if (on > 0.02f) drawRoundRect(ice.copy(alpha = 0.22f * on), Offset(-3.dp.toPx(), -3.dp.toPx()), Size(size.width + 6.dp.toPx(), size.height + 6.dp.toPx()), CornerRadius(29.dp.toPx()), style = Stroke(6.dp.toPx()))
+                    drawRoundRect(rim, Offset(sw / 2f, sw / 2f), Size(size.width - sw, size.height - sw), cr, alpha = 0.38f + 0.62f * on, style = Stroke(sw * (1f + 0.5f * on)))
+                }
+            })
+            Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Canvas(Modifier.fillMaxWidth().weight(1f)) { art(turn()) }
+                BootText(title, 17.sp, Color.White, Modifier.padding(top = 8.dp, bottom = 2.dp), fit = 10.sp)
+                Text(desc, Modifier.height(30.dp), style = TextStyle(fontFamily = BootFont, fontWeight = FontWeight.SemiBold, fontSize = 10.5.sp, lineHeight = 13.sp, color = Color.White.copy(alpha = 0.72f), textAlign = TextAlign.Center), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+/** bateria: a carga quase não desce, e uma faísca passa por ela */
+private fun DrawScope.battery(t: Float, on: Float) {
+    val ice = CryoGlassColors.Ice; val aurora = CryoGlassColors.Aurora; val h = size.height * 0.62f; val w = h * 2.15f; val o = Offset(center.x - w / 2f - h * 0.05f, center.y - h / 2f); val cr = CornerRadius(h * 0.30f); val sw = h * 0.055f; val pad = h * 0.15f
+    drawRoundRect(ice.copy(alpha = 0.12f + 0.10f * on), Offset(o.x - sw, o.y - sw), Size(w + sw * 2, h + sw * 2), CornerRadius(h * 0.34f), style = Stroke(sw * 2.4f))
+    drawRoundRect(Color(0xFF070B15), o, Size(w, h), cr); drawRoundRect(Brush.linearGradient(listOf(lerp(ice, Color.White, 0.4f), ice, aurora), o, Offset(o.x + w, o.y + h)), o, Size(w, h), cr, style = Stroke(sw))
+    drawRoundRect(aurora, Offset(o.x + w + h * 0.06f, center.y - h * 0.17f), Size(h * 0.09f, h * 0.34f), CornerRadius(h * 0.045f))
+    val n = 6; val gap = h * 0.075f; val cw = (w - pad * 2 - gap * (n - 1)) / n; val run = (t * 1.4f) % (n + 3f)
+    for (i in 0 until n) { val near = (1f - abs(run - i - 0.5f)).coerceIn(0f, 1f); val col = lerp(ice, aurora, i / (n - 1f)); drawRoundRect(lerp(col, Color.White, 0.75f * near).copy(alpha = 0.72f + 0.28f * near), Offset(o.x + pad + i * (cw + gap), o.y + pad), Size(cw, h - pad * 2), CornerRadius(cw * 0.42f)) }
+}
+
+/** leque de temas trocando de cor */
+private fun DrawScope.themes(t: Float, on: Float) {
+    val sets = listOf(0xFF6EC6FF to 0xFF67E6C8, 0xFFB5B3FE to 0xFFDEADFF, 0xFFFF8FB1 to 0xFFFFC46B, 0xFF7CF5A8 to 0xFF39C6B4, 0xFFFFB454 to 0xFFFF6B5E); val h = size.height * 0.74f; val w = h * 0.66f; val fan = 0.78f + 0.12f * sin(t * 1.1f) + 0.12f * on
+    val order = listOf(0, 4, 1, 3, 2)
+    for (i in order) {
+        val k = i - 2; val p = Offset(center.x, center.y + h * 1.55f)
+        rotate(k * 12.5f * fan, p) {
+            val o = Offset(center.x - w / 2f, center.y - h * 0.58f); val cr = CornerRadius(w * 0.24f); val a = Color(sets[i].first); val b = Color(sets[i].second)
+            drawRoundRect(Color.Black.copy(alpha = 0.35f), Offset(o.x + h * 0.03f, o.y + h * 0.04f), Size(w, h), cr)
+            drawRoundRect(Brush.linearGradient(listOf(lerp(a, Color.Black, 0.62f), lerp(b, Color.Black, 0.72f)), o, Offset(o.x + w, o.y + h)), o, Size(w, h), cr); drawRoundRect(Brush.linearGradient(listOf(a, b), o, Offset(o.x + w, o.y + h)), o, Size(w, h), cr, style = Stroke(h * 0.028f))
+            //uma telinha: círculo, duas linhas e o botão
+            drawCircle(Brush.linearGradient(listOf(a, b), o, Offset(o.x + w, o.y + h)), w * 0.17f, Offset(o.x + w / 2f, o.y + h * 0.27f))
+            for (q in 0..1) drawRoundRect(Color.White.copy(alpha = 0.55f - q * 0.2f), Offset(o.x + w * (0.20f + q * 0.08f), o.y + h * (0.49f + q * 0.10f)), Size(w * (0.60f - q * 0.16f), h * 0.045f), CornerRadius(h * 0.03f))
+            drawRoundRect(Brush.horizontalGradient(listOf(a, b), o.x + w * 0.2f, o.x + w * 0.8f), Offset(o.x + w * 0.20f, o.y + h * 0.74f), Size(w * 0.60f, h * 0.13f), CornerRadius(h * 0.07f))
+        }
+    }
+}
+
+/** celular deitado com um mundo de blocos girando dentro e os controles de toque */
+private fun DrawScope.phone(t: Float, on: Float) {
+    val ice = CryoGlassColors.Ice; val aurora = CryoGlassColors.Aurora; val h = size.height * 0.84f; val w = h * 1.95f; val o = Offset(center.x - w / 2f, center.y - h / 2f); val cr = CornerRadius(h * 0.22f)
+    drawRoundRect(ice.copy(alpha = 0.10f + 0.12f * on), Offset(o.x - 3f, o.y - 3f), Size(w + 6f, h + 6f), CornerRadius(h * 0.24f), style = Stroke(h * 0.10f))
+    drawRoundRect(Brush.verticalGradient(listOf(Color(0xFF0E1D38), Color(0xFF1C3D5E)), o.y, o.y + h), o, Size(w, h), cr); drawRoundRect(Brush.linearGradient(listOf(lerp(ice, Color.White, 0.4f), ice, aurora), o, Offset(o.x + w, o.y + h)), o, Size(w, h), cr, style = Stroke(h * 0.042f))
+    fun cube(c: Offset, s: Float, top: Color, left: Color, right: Color) {
+        val hx = s * 0.866f; val hy = s * 0.5f
+        fun face(a: Offset, b: Offset, d: Offset, e: Offset, col: Color) { val p = Path(); p.moveTo(a.x, a.y); p.lineTo(b.x, b.y); p.lineTo(d.x, d.y); p.lineTo(e.x, e.y); p.close(); drawPath(p, col); drawPath(p, col, style = Stroke(s * 0.04f, join = androidx.compose.ui.graphics.StrokeJoin.Round)) }
+        val m = c; face(Offset(c.x, c.y - s), Offset(c.x + hx, c.y - hy), m, Offset(c.x - hx, c.y - hy), top); face(Offset(c.x - hx, c.y - hy), m, Offset(c.x, c.y + s), Offset(c.x - hx, c.y + hy), left); face(m, Offset(c.x + hx, c.y - hy), Offset(c.x + hx, c.y + hy), Offset(c.x, c.y + s), right)
+    }
+    val s = h * 0.145f; val bob = sin(t * 1.7f) * h * 0.022f; val snow = Color(0xFFF1FBFF); val hx = s * 0.866f; val base = Offset(center.x, center.y + h * 0.10f + bob)
+    //ilha: três fileiras de gelo com neve em cima e um bloco aceso no topo
+    for ((x, y) in listOf(0 to 0, -1 to 1, 1 to 1, 0 to 2, -2 to 2, 2 to 2, -1 to 3, 1 to 3, 0 to 4)) cube(Offset(base.x + x * hx, base.y + (y - 2) * s * 0.5f), s, snow, lerp(ice, Color(0xFF16365C), 0.55f), lerp(ice, Color(0xFF16365C), 0.25f))
+    val g = 0.5f + 0.5f * sin(t * 2.6f); cube(Offset(base.x, base.y - s * 1.0f), s, lerp(aurora, Color.White, 0.45f + 0.3f * g), lerp(aurora, Color.Black, 0.25f), aurora); drawCircle(safeRadialGradient(0f to aurora.copy(alpha = 0.40f * g), 1f to Color.Transparent, center = Offset(base.x, base.y - s), radius = s * 2.6f), s * 2.6f, Offset(base.x, base.y - s))
+    //controles
+    val l = Offset(o.x + h * 0.36f, o.y + h * 0.66f); val rr = h * 0.17f; drawCircle(Color.White.copy(alpha = 0.16f), rr, l); drawCircle(Color.White.copy(alpha = 0.55f), rr, l, style = Stroke(h * 0.018f)); drawCircle(Color.White.copy(alpha = 0.85f), rr * 0.42f, Offset(l.x + rr * 0.35f * sin(t * 1.9f), l.y - rr * 0.30f * sin(t * 1.3f + 1f)))
+    for ((i, q) in listOf(Offset(-0.30f, 0.72f), Offset(-0.42f, 0.44f)).withIndex()) { val c = Offset(o.x + w + h * q.x, o.y + h * q.y); val tap = ((t * 0.9f + i * 0.5f) % 1f); drawCircle(Color.White.copy(alpha = 0.16f), h * 0.10f, c); drawCircle(Color.White.copy(alpha = 0.6f), h * 0.10f, c, style = Stroke(h * 0.018f)); drawCircle(aurora.copy(alpha = 0.6f * (1f - tap)), h * (0.10f + 0.08f * tap), c, style = Stroke(h * 0.014f)) }
+}
+
+/** 03: tudo pronto (+ termos, quando houver). */
+@Composable
+private fun StepReady(stage: EntranceState, active: Boolean, hasTerms: Boolean, terms: @Composable (Modifier) -> Unit) {
+    val rv = rememberReveal(active); val text: @Composable (TextAlign) -> Unit = { al ->
+        Text(stringResource(if (hasTerms) R.string.welcome_screen_ready_terms else R.string.welcome_screen_ready_desc), Modifier.rise(rv, 2), style = TextStyle(fontFamily = BootFont, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 18.sp, color = Color.White.copy(alpha = 0.80f), textAlign = al))
+    }
+    Row(Modifier.widthIn(max = 770.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(30.dp)) {
+        LogoCore(stage, Modifier.size(if (hasTerms) 168.dp else 196.dp).rise(rv, 0), charge = { smooth(rv.value, 0.1f, 0.8f) }, tint = { smooth(rv.value, 0.75f, 1f) })
+        Column(if (hasTerms) Modifier.weight(1f) else Modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            StepTitle("03", stringResource(R.string.welcome_screen_ready_title), Modifier.rise(rv, 1))
+            text(TextAlign.Start)
+            terms(Modifier.fillMaxWidth().rise(rv, 3))
+        }
+    }
+}
+
+// ---------------- barras ----------------
+
+@Composable
+private fun TopBar(modifier: Modifier, cut: State<Float>, pager: PagerState, goTo: (Int) -> Unit) {
+    val ice = CryoGlassColors.Ice; val last by remember { derivedStateOf { pager.targetPage >= STEPS - 1 } }
+    val show = androidx.compose.animation.core.animateFloatAsState(if (last) 0f else 1f, label = "skip")
+    Row(Modifier.fillMaxWidth().then(modifier).padding(horizontal = 22.dp, vertical = 14.dp).graphicsLayer { val p = smooth(cut.value, END - 0.7f, END - 0.2f); alpha = p; translationY = -20.dp.toPx() * (1f - p) }, verticalAlignment = Alignment.CenterVertically) {
+        Icon(painterResource(R.drawable.ic_cryo_snowflake), null, Modifier.size(13.dp), tint = ice); Spacer(Modifier.width(8.dp))
+        BootText("CRYOGENIC", 11.sp, Color.White, spacing = 2.5.sp); Spacer(Modifier.width(8.dp)); BootText(BuildConfig.VERSION_NAME, 11.sp, ice, strong = false, spacing = 1.sp)
+        Spacer(Modifier.weight(1f))
+        Row(Modifier.graphicsLayer { alpha = show.value }.clip(CircleShape).clickable(enabled = !last) { goTo(STEPS - 1) }.background(Color.White.copy(alpha = 0.08f)).padding(horizontal = 13.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            BootText(stringResource(R.string.welcome_screen_skip_intro), 11.sp, Color.White); Icon(painterResource(R.drawable.ic_arrow_right_rounded), null, Modifier.size(14.dp), tint = ice)
+        }
+    }
+}
+
+@Composable
+private fun Dock(modifier: Modifier, cut: State<Float>, stage: EntranceState, pager: PagerState, canStart: Boolean, started: Boolean, onStart: () -> Unit, goTo: (Int) -> Unit) {
+    val ice = CryoGlassColors.Ice; val aurora = CryoGlassColors.Aurora; val page by remember { derivedStateOf { pager.targetPage } }
+    val back = androidx.compose.animation.core.animateFloatAsState(if (page > 0 && !started) 1f else 0f, label = "back")
+    Row(Modifier.fillMaxWidth().then(modifier).padding(start = 24.dp, end = 22.dp, bottom = 18.dp).height(46.dp).graphicsLayer { val p = smooth(cut.value, END - 0.6f, END - 0.1f); alpha = p; translationY = 26.dp.toPx() * (1f - p) }, verticalAlignment = Alignment.CenterVertically) {
+        //trilho das etapas: a energia corre até a de agora
+        Canvas(Modifier.size(250.dp, 40.dp).clip(RoundedCornerShape(20.dp)).clickable(remember { MutableInteractionSource() }, null) { goTo((page + 1) % STEPS) }) {
+            val at = pager.currentPage + pager.currentPageOffsetFraction; val r = 11.dp.toPx(); val y = size.height / 2f; val x0 = r + 6.dp.toPx(); val gap = (size.width - x0 * 2) / (STEPS - 1); val th = 3.dp.toPx(); val t = stage.time
+            for (i in 0 until STEPS - 1) {
+                val a = x0 + gap * i + r + 5.dp.toPx(); val b = x0 + gap * (i + 1) - r - 5.dp.toPx(); drawLine(Color.White.copy(alpha = 0.14f), Offset(a, y), Offset(b, y), th, StrokeCap.Round); val f = (at - i).coerceIn(0f, 1f)
+                if (f > 0.01f) { drawLine(ice.copy(alpha = 0.25f), Offset(a, y), Offset(a + (b - a) * f, y), th * 3f, StrokeCap.Round); drawLine(Brush.horizontalGradient(listOf(ice, aurora), a, b), Offset(a, y), Offset(a + (b - a) * f, y), th, StrokeCap.Round); val u = (t * 0.7f + i * 0.4f) % 1f; if (u < f) drawCircle(Color.White.copy(alpha = sin(u * PI.toFloat())), th * 0.75f, Offset(a + (b - a) * u, y)) }
+            }
+            for (i in 0 until STEPS) {
+                val c = Offset(x0 + gap * i, y); val on = (at - i + 1f).coerceIn(0f, 1f); val now = (1f - abs(at - i)).coerceIn(0f, 1f); val col = lerp(ice, aurora, i / (STEPS - 1f))
+                drawCircle(safeRadialGradient(0f to col.copy(alpha = 0.6f * now), 1f to Color.Transparent, center = c, radius = r * 2f), r * 2f, c); drawCircle(Color(0xFF070B15), r, c); drawCircle(Color.White.copy(alpha = 0.20f), r - 1f, c, style = Stroke(1.4.dp.toPx()))
+                if (on > 0f) drawCircle(col, r * (0.42f + 0.10f * now), c, alpha = on); if (now > 0f) for (q in 0..1) drawArc(if (q == 0) Color.White else col, t * 240f + q * 180f, 110f, false, Offset(c.x - r, c.y - r), Size(r * 2f, r * 2f), alpha = now, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
+            }
+        }
+        BootText("0${page + 1}", 20.sp, Color.White, Modifier.padding(start = 10.dp)); BootText(" / 0$STEPS", 13.sp, Color.White.copy(alpha = 0.55f), strong = false)
+        Spacer(Modifier.weight(1f))
+        EntranceButton(stage, stringResource(R.string.welcome_screen_back), R.drawable.ic_arrow_left_rounded, false, page > 0 && !started, { goTo(page - 1) }, Modifier.fillMaxHeight().graphicsLayer { alpha = back.value; translationX = 30.dp.toPx() * (1f - back.value) }, iconFirst = true)
+        Spacer(Modifier.width(14.dp))
+        val last = page >= STEPS - 1
+        EntranceButton(stage, stringResource(if (last) R.string.welcome_screen_start else R.string.welcome_screen_next).uppercase(), if (last) R.drawable.ic_bolt else R.drawable.ic_arrow_right_rounded, true, !last || canStart, { if (last) onStart() else goTo(page + 1) }, Modifier.fillMaxHeight().widthIn(min = 170.dp))
+    }
+}
+
+// ---------------- termos de uso ----------------
+
+@Composable
+internal fun WelcomeTerms(
     availableAgreement: StateFlow<AvailableAgreement?>,
     agreementChecked: Boolean,
     onAgreementCheckedChange: (Boolean) -> Unit,
@@ -1519,55 +541,31 @@ private fun WelcomeTerms(
         if (availableDocuments.isEmpty()) onAgreementCheckedChange(false)
     }
 
-    CompositionLocalProvider(
-        LocalTextStyle provides MaterialTheme.typography.bodyMedium
-    ) {
-        Column(
-            modifier = modifier,
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            if (documents.isNotEmpty()) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.welcome_screen_agreement_title),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = CryoGlassColors.Ice,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.sp
-                        )
-
-                        documents.forEach { document ->
-                            InfoLayoutTextItem(
-                                modifier = Modifier.fillMaxWidth(),
-                                onClick = { selectedDocument = document },
-                                title = document.title,
-                            )
+    if (documents.isNotEmpty()) {
+        val ice = CryoGlassColors.Ice; val aurora = CryoGlassColors.Aurora; val deep = CryoGlassColors.Deep
+        Box(modifier) {
+            Spacer(Modifier.matchParentSize().glass(24.dp, ice, aurora, deep))
+            Spacer(Modifier.matchParentSize().drawWithCache {
+                val sw = 1.4.dp.toPx(); val rim = Brush.linearGradient(listOf(ice.copy(alpha = 0.8f), Color.White.copy(alpha = 0.15f), aurora.copy(alpha = 0.8f)), Offset.Zero, Offset(size.width, size.height))
+                onDrawBehind { drawRoundRect(rim, Offset(sw / 2f, sw / 2f), Size(size.width - sw, size.height - sw), CornerRadius(24.dp.toPx()), style = Stroke(sw)) }
+            })
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                BootText(stringResource(R.string.welcome_screen_agreement_title), 13.sp, ice, spacing = 1.sp)
+                Column(Modifier.fillMaxWidth().heightIn(max = 116.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    documents.forEach { document ->
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.07f)).clickable { selectedDocument = document }.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Icon(painterResource(R.drawable.ic_article_outlined), null, Modifier.size(18.dp), tint = ice)
+                            BootText(document.title, 12.5.sp, Color.White, Modifier.weight(1f), fit = 9.sp)
+                            Icon(painterResource(R.drawable.ic_arrow_right_rounded), null, Modifier.size(18.dp), tint = Color.White.copy(alpha = 0.6f))
                         }
                     }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Checkbox(
-                            checked = agreementChecked,
-                            onCheckedChange = onAgreementCheckedChange,
-                            colors = androidx.compose.material3.CheckboxDefaults.colors(
-                                checkedColor = CryoGlassColors.Ice,
-                                uncheckedColor = CryoGlassColors.Ice.copy(alpha = 0.7f),
-                                checkmarkColor = CryoGlassColors.Deep
-                            )
-                        )
-
-                        Text(
-                            text = stringResource(R.string.welcome_screen_agreement_confirmation),
-                            color = CryoGlassColors.Frost.copy(alpha = 0.85f)
-                        )
-                    }
+                }
+                val check = androidx.compose.animation.core.animateFloatAsState(if (agreementChecked) 1f else 0f, androidx.compose.animation.core.spring(0.55f, 600f), label = "check")
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).toggleable(agreementChecked, role = androidx.compose.ui.semantics.Role.Checkbox, onValueChange = onAgreementCheckedChange).padding(horizontal = 6.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+                    Box(Modifier.size(26.dp).drawBehind {
+                        val r = size.minDimension / 2f; drawCircle(Color.Black.copy(alpha = 0.35f), r); drawCircle(ice.copy(alpha = 0.8f), r - 1.dp.toPx(), style = Stroke(1.6.dp.toPx())); if (check.value > 0.01f) drawCircle(Brush.linearGradient(listOf(ice, aurora)), r * check.value)
+                    }, contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.ic_check), null, Modifier.size(16.dp).graphicsLayer { scaleX = check.value; scaleY = check.value }, tint = deep) }
+                    Text(stringResource(R.string.welcome_screen_agreement_confirmation), Modifier.weight(1f), style = TextStyle(fontFamily = BootFont, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, lineHeight = 15.sp, color = Color.White.copy(alpha = 0.88f)), maxLines = 2)
                 }
             }
         }
@@ -1580,4 +578,3 @@ private fun WelcomeTerms(
         )
     }
 }
-

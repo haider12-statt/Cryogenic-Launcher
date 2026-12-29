@@ -122,6 +122,15 @@ class LaunchArgs(
             }
         }
 
+        //26.4+: na partida em que o datafix do options.txt troca a API por "default" (Vulkan), segura o OpenGL
+        argsList.addAll(
+            GraphicsBackendRule.forcedArgs(
+                version.getGraphicsApi(),
+                version.getVersionInfo()?.minecraftVersion,
+                File(gameDirPath, "options.txt")
+            )
+        )
+
         //追加版本配置的游戏参数，置于参数列表末尾
         argsList.addAll(version.getGameArgs().splitPreservingQuotes())
 

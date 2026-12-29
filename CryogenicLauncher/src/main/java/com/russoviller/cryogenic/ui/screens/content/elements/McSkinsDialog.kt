@@ -1,3 +1,22 @@
+/*
+ * Cryogenic Launcher
+ * Copyright (C) 2026 RussoViller
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/gpl-3.0.txt>.
+ *
+ * Additional terms under Section 7 of the License: see RVCLapk1.2.md, Section 3.
+ */
+
 package com.russoviller.cryogenic.ui.screens.content.elements
 
 import android.annotation.SuppressLint
@@ -62,13 +81,22 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
+import com.russoviller.cryogenic.ui.components.CryoDialog as Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.drawscope.Stroke
 import com.russoviller.cryogenic.R
 import com.russoviller.cryogenic.path.createOkHttpClientBuilder
 import com.russoviller.cryogenic.ui.components.CryoGlassColors
 import com.russoviller.cryogenic.ui.components.cryoBackground
-import com.russoviller.cryogenic.ui.components.cryoChamferShape
 import com.russoviller.cryogenic.ui.components.cryoGlass
 import com.russoviller.cryogenic.ui.components.cryoGradient
 import kotlinx.coroutines.Dispatchers
@@ -272,11 +300,12 @@ fun McSkinsDialog(
         },
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
+        com.russoviller.cryogenic.ui.components.CryoTheme.QuietWhileOpen()
         Column(
             modifier = Modifier
                 .padding(10.dp)
                 .fillMaxSize()
-                .cryoGlass(shape = RoundedCornerShape(22.dp), cornerRadius = 22.dp, opaque = true)
+                .wardrobeGlass(RoundedCornerShape(22.dp), 22.dp, com.russoviller.cryogenic.ui.components.cryoLiquid)
                 .padding(10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -356,8 +385,6 @@ fun McSkinsDialog(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .border(1.dp, CryoGlassColors.Ice.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
             ) {
                 AndroidView(
                     modifier = Modifier.fillMaxSize(),
@@ -372,6 +399,11 @@ fun McSkinsDialog(
                             settings.javaScriptCanOpenWindowsAutomatically = false
                             settings.allowFileAccess = false
                             settings.allowContentAccess = false
+                            //a página já chega desenhada um pouco além da tela: rolar não espera
+                            settings.offscreenPreRaster = true
+                            setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true)
+                            overScrollMode = android.view.View.OVER_SCROLL_NEVER
+                            isVerticalScrollBarEnabled = false
                             CookieManager.getInstance().setAcceptCookie(true)
                             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                             addJavascriptInterface(SkinBlobBridge { bytes ->
@@ -416,6 +448,16 @@ fun McSkinsDialog(
                         }
                     }
                 )
+                //cantos redondos desenhados por cima: recortar o navegador fazia a página inteira passar por mais uma camada por quadro
+                val panel = CryoGlassColors.Deep; val ice = CryoGlassColors.Ice
+                Spacer(Modifier.fillMaxSize().drawWithCache {
+                    val radius = CornerRadius(14.dp.toPx()); val line = 1.dp.toPx()
+                    val corners = Path().apply { fillType = PathFillType.EvenOdd; addRect(Rect(Offset.Zero, size)); addRoundRect(RoundRect(Rect(Offset.Zero, size), radius)) }
+                    onDrawBehind {
+                        drawPath(corners, panel)
+                        drawRoundRect(ice.copy(alpha = 0.35f), Offset(line / 2f, line / 2f), Size(size.width - line, size.height - line), radius, Stroke(line))
+                    }
+                })
             }
         }
 

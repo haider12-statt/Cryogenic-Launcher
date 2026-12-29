@@ -27,6 +27,7 @@ import com.russoviller.cryogenic.R
 import com.russoviller.cryogenic.context.copyLocalFile
 import com.russoviller.cryogenic.coroutine.Task
 import com.russoviller.cryogenic.coroutine.TaskSystem
+import com.russoviller.cryogenic.game.account.auth_server.needsTwoFactorCode
 import com.russoviller.cryogenic.game.account.Account
 import com.russoviller.cryogenic.game.account.AccountsManager
 import com.russoviller.cryogenic.game.account.accountErrorText
@@ -92,6 +93,11 @@ import java.util.UUID
 import io.ktor.client.plugins.ResponseException as KtorResponseException
 import kotlinx.coroutines.flow.combine as kotlinxCombine
 
+/** API de autenticação oficial do Ely.by */
+private const val ELY_BY_API = "https://authserver.ely.by/api/authlib-injector/"
+
+private const val OTHER_LOGIN_TASK = "other_server_login_task"
+
 /**
  * 账号管理界面用户意图 (MVI Intent)
  * 封装了 UI 层发出的所有操作请求
@@ -155,8 +161,13 @@ sealed interface AccountManageIntent {
     data class LoginWithOtherServer(
         val server: AuthServer,
         val email: String,
-        val pass: String
+        val pass: String,
+        /** Código da verificação em duas etapas, quando a conta pede */
+        val code: String? = null
     ) : AccountManageIntent
+
+    /** Cancela o login em andamento em um servidor externo */
+    data object CancelOtherLogin : AccountManageIntent
 
     /** 添加新的 Yggdrasil 验证服务器 */
     data class AddServer(val url: String) : AccountManageIntent
@@ -175,7 +186,8 @@ sealed interface AccountManageIntent {
     /** 凭据失效后，使用新密码重新登录外置账号 */
     data class ReloginOtherAccount(
         val account: Account,
-        val password: String
+        val password: String,
+        val code: String? = null
     ) : AccountManageIntent
 
     /** 将账号皮肤重置为默认状态 */
@@ -368,6 +380,7 @@ class AccountManageViewModel @AssistedInject constructor(
             )
 
             is AccountManageIntent.LoginWithOtherServer -> loginWithOtherServer(intent)
+            is AccountManageIntent.CancelOtherLogin -> cancelOtherLogin()
             is AccountManageIntent.AddServer -> addServer(intent.url)
             is AccountManageIntent.DeleteServer -> deleteServer(intent.server)
             is AccountManageIntent.DeleteAccount -> deleteAccount(intent.account)
@@ -737,13 +750,38 @@ class AccountManageViewModel @AssistedInject constructor(
 
     /** 第三方 Yggdrasil 服务器登录 */
     private fun loginWithOtherServer(intent: AccountManageIntent.LoginWithOtherServer) {
-        AuthServerHelper(intent.server, intent.email, intent.pass, onSuccess = { account, task ->
-            task.updateMessage(androidText(R.string.account_logging_in_saving))
-            account.downloadYggdrasil()
-            AccountsManager.suspendSaveAccount(account)
-        }, onFailed = {
-            onIntent(AccountManageIntent.UpdateOtherLoginOp(OtherLoginOperation.OnFailed(it)))
-        }).createNewAccount(context) { profiles, select ->
+        if (TaskSystem.containsTask(OTHER_LOGIN_TASK)) return
+        onIntent(AccountManageIntent.UpdateOtherLoginOp(OtherLoginOperation.OnLogin(intent.server, logging = true)))
+
+        AuthServerHelper(
+            server = intent.server,
+            email = intent.email.trim(),
+            password = intent.pass,
+            onSuccess = { account, task ->
+                task.updateMessage(androidText(R.string.account_logging_in_saving))
+                account.downloadYggdrasil()
+                AccountsManager.markSessionValidated(account)
+                AccountsManager.suspendSaveAccount(account)
+                onIntent(AccountManageIntent.UpdateOtherLoginOp(OtherLoginOperation.None))
+            },
+            onFailed = { th ->
+                //A tela continua aberta com o que a pessoa digitou, mostrando o motivo
+                val showing = _otherLoginOp.value is OtherLoginOperation.OnLogin
+                onIntent(
+                    AccountManageIntent.UpdateOtherLoginOp(
+                        if (showing) OtherLoginOperation.OnLogin(intent.server, error = th)
+                        else OtherLoginOperation.OnFailed(th)
+                    )
+                )
+            },
+            onFinally = {
+                //Nenhum fim do login pode deixar a tela presa em "entrando"
+                _otherLoginOp.update { op ->
+                    if (op is OtherLoginOperation.OnLogin && op.logging) op.copy(logging = false) else op
+                }
+            },
+            twoFactorCode = intent.code
+        ).createNewAccount(context, taskId = OTHER_LOGIN_TASK) { profiles, select ->
             onIntent(
                 AccountManageIntent.UpdateOtherLoginOp(
                     OtherLoginOperation.SelectRole(profiles, select)
@@ -752,16 +790,18 @@ class AccountManageViewModel @AssistedInject constructor(
         }
     }
 
+    private fun cancelOtherLogin() {
+        TaskSystem.cancelTask(OTHER_LOGIN_TASK)
+        onIntent(AccountManageIntent.UpdateOtherLoginOp(OtherLoginOperation.None))
+    }
+
     private fun loginElyBy() {
         viewModelScope.launch {
             val existing = AccountsManager.authServersFlow.value.firstOrNull { it.baseUrl.contains("ely.by", ignoreCase = true) }
             val server = existing ?: withContext(Dispatchers.IO) {
-                val resolved = runCatching { com.russoviller.cryogenic.game.account.tryGetFullServerUrl("ely.by") }
-                    .getOrNull()
-                    ?.takeIf { it.contains("ely.by", ignoreCase = true) && it.contains("authlib-injector") }
-                    ?: "https://authserver.ely.by/api/authlib-injector/"
+                //Endereço oficial fixo: a tela abre na hora, sem esperar o site do Ely.by responder
                 com.russoviller.cryogenic.game.account.auth_server.data.AuthServer(
-                    baseUrl = resolved,
+                    baseUrl = ELY_BY_API,
                     serverName = "Ely.by",
                     register = "https://account.ely.by/register"
                 ).also {
@@ -797,7 +837,7 @@ class AccountManageViewModel @AssistedInject constructor(
             onIntent(
                 AccountManageIntent.UpdateAccountOp(
                     if (th.isReloginRequired()) {
-                        AccountOperation.OnRelogin(account)
+                        AccountOperation.OnRelogin(account, error = th.takeIf { it.needsTwoFactorCode() })
                     } else {
                         AccountOperation.OnFailed(th)
                     }
@@ -814,6 +854,7 @@ class AccountManageViewModel @AssistedInject constructor(
             serverName = account.accountType!!,
             email = account.otherAccount!!,
             password = intent.password,
+            twoFactorCode = intent.code,
             onSuccess = { acc, task ->
                 task.updateMessage(androidText(R.string.account_logging_in_saving))
                 acc.downloadYggdrasil()

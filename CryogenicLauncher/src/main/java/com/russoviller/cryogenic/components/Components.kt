@@ -24,7 +24,9 @@ enum class Components(
     val component: String,
     val displayName: String,
     val summary: Int,
-    val assetsDir: String
+    val assetsDir: String,
+    /** Vem compactado junto com outros (ver CryoPack): a pasta do pacote; o grupo dele é o nome da pasta em [assetsDir]. */
+    val pack: String? = null
 ) {
     AUTH_LIBS(
         "auth_libs", "authlib-injector", R.string.unpack_screen_authlib_injector,
@@ -40,11 +42,11 @@ enum class Components(
     ),
     LWJGL333(
         "lwjgl/3.3.3", "LWJGL 3.3.3", R.string.unpack_screen_lwjgl,
-        assetsDir = "app_runtime/lwjgl/3.3.3"
+        assetsDir = "app_runtime/lwjgl/3.3.3", pack = "app_runtime/lwjgl"
     ),
     LWJGL341(
         "lwjgl/3.4.1", "LWJGL 3.4.1", R.string.unpack_screen_lwjgl,
-        assetsDir = "app_runtime/lwjgl/3.4.1"
+        assetsDir = "app_runtime/lwjgl/3.4.1", pack = "app_runtime/lwjgl"
     ),
     LAUNCHER(
         "launcher", "Launcher Components", R.string.unpack_screen_launcher,

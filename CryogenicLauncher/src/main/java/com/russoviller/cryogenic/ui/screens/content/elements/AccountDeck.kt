@@ -43,6 +43,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -62,6 +63,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -73,7 +75,6 @@ import com.russoviller.cryogenic.game.account.isAuthServerAccount
 import com.russoviller.cryogenic.game.account.isLocalAccount
 import com.russoviller.cryogenic.game.account.isMicrosoftAccount
 import com.russoviller.petlib.ArmModel
-import com.russoviller.cryogenic.game.account.wardrobe.SkinModelType
 import com.russoviller.cryogenic.ui.components.CryoDanger
 import com.russoviller.cryogenic.ui.components.CryoGlassColors
 import com.russoviller.cryogenic.ui.components.cryoBackground
@@ -83,7 +84,7 @@ import com.russoviller.cryogenic.ui.components.cryoGradient
 
 /*
  * Tela de Contas (redesign "Cryo Pass"):
- *  - à esquerda, o passe da conta atual: nome, tipo, personagem no palco, UUID e modelo, e as ações;
+ *  - à esquerda, o cartão da conta atual: só o nome, o personagem grande no palco e as ações;
  *  - à direita, o deck de contas em cartões (grade), com a conta em uso destacada.
  * Todos os painéis são de vidro (seguem a opacidade da interface e o Liquid Glass), então o
  * plano de fundo continua aparecendo.
@@ -128,122 +129,68 @@ fun CryoPassPanel(
     arm: ArmModel?,
     dragging: Boolean,
     wardrobeAllowed: Boolean,
+    /** outra janela por cima (guarda-roupa): o personagem daqui para de desenhar */
+    paused: Boolean = false,
     onAddAccount: () -> Unit,
     onWardrobe: () -> Unit
 ) {
-    val kind = account?.kind()
-    val accent = kind?.accent() ?: CryoGlassColors.Ice
-    Column(
+    //o personagem ocupa o cartão inteiro: o nome fica por cima, na altura da cabeça, e os botões embaixo do pedestal
+    Box(
         modifier = modifier
             .cryoGlass(shape = PassShape, cornerRadius = 28.dp, selected = dragging)
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .clip(PassShape)
     ) {
-        //cabeçalho: selo do passe + tipo da conta
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .cryoBackground(cryoGradient())
-                    .padding(horizontal = 10.dp, vertical = 3.dp)
-            ) {
-                Text(
-                    text = stringResource(R.string.cryo_account_pass),
-                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 2.sp, fontFamily = FontFamily.Monospace, shadow = null),
-                    fontWeight = FontWeight.Black,
-                    color = CryoGlassColors.Deep,
-                    maxLines = 1
-                )
-            }
-            Spacer(Modifier.weight(1f))
-            if (kind != null) KindChip(kind)
-        }
+        OperatorSkinStage(
+            modifier = Modifier.fillMaxSize(),
+            skin = skin,
+            cape = cape,
+            arm = arm,
+            dragging = dragging,
+            paused = paused,
+            headInset = 50.dp,
+            feetInset = 102.dp
+        )
         Text(
             text = account?.username ?: stringResource(R.string.account_no_account),
-            style = MaterialTheme.typography.headlineSmall.copy(brush = Brush.horizontalGradient(listOf(Color.White, CryoGlassColors.Ice))),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(start = 18.dp, end = 18.dp, top = 14.dp),
+            style = MaterialTheme.typography.headlineSmall.copy(
+                brush = Brush.horizontalGradient(listOf(Color.White, CryoGlassColors.Ice)),
+                textAlign = TextAlign.Center
+            ),
             fontWeight = FontWeight.Black,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
+            autoSize = TextAutoSize.StepBased(minFontSize = 13.sp, maxFontSize = MaterialTheme.typography.headlineSmall.fontSize, stepSize = 0.5.sp)
         )
-        //palco do personagem, solto dentro do passe
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(22.dp))
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color.Transparent, accent.copy(alpha = 0.10f), CryoGlassColors.Deep.copy(alpha = 0.35f))
-                    )
-                )
-        ) {
-            OperatorSkinStage(
-                modifier = Modifier.fillMaxSize(),
-                skin = skin,
-                cape = cape,
-                arm = arm,
-                dragging = dragging,
-                framed = false
-            )
-        }
-        if (account != null) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PassInfo(
-                    modifier = Modifier.weight(1f),
-                    label = "UUID",
-                    value = account.profileId.replace("-", "").take(8).uppercase()
-                )
-                PassInfo(
-                    modifier = Modifier.weight(1f),
-                    label = stringResource(R.string.cryo_account_model),
-                    value = when (account.skinModelType) {
-                        SkinModelType.ALEX -> "Slim"
-                        SkinModelType.STEVE -> "Wide"
-                        SkinModelType.NONE -> "—"
-                    }
-                )
-            }
-        }
         Row(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(14.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(46.dp)
-                    .clip(CircleShape)
-                    .cryoBackground(cryoGradient())
-                    .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.7f), Color.Transparent)), CircleShape)
-                    .clickable(onClick = onAddAccount)
-                    .padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
-            ) {
-                Icon(painterResource(R.drawable.ic_add), null, Modifier.size(18.dp), tint = CryoGlassColors.Deep)
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = stringResource(R.string.account_add_new_account),
-                    style = MaterialTheme.typography.labelLarge.copy(shadow = null),
-                    fontWeight = FontWeight.Black,
-                    color = CryoGlassColors.Deep,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+            //a tela é da skin: trocar a skin é o botão grande; sem conta que aceite skin, ele adiciona uma conta
+            PassMainButton(
+                modifier = Modifier.weight(1f),
+                icon = if (wardrobeAllowed) R.drawable.ic_checkroom else R.drawable.ic_add,
+                text = stringResource(if (wardrobeAllowed) R.string.account_wardrobe else R.string.account_add_new_account),
+                onClick = if (wardrobeAllowed) onWardrobe else onAddAccount
+            )
             if (wardrobeAllowed) {
                 Box(
                     modifier = Modifier
                         .size(46.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.08f))
+                        .background(CryoGlassColors.Deep.copy(alpha = 0.30f))
                         .border(1.dp, CryoGlassColors.Ice.copy(alpha = 0.7f), CircleShape)
-                        .clickable(onClick = onWardrobe),
+                        .clickable(onClick = onAddAccount),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        painterResource(R.drawable.ic_checkroom),
-                        contentDescription = stringResource(R.string.account_wardrobe),
+                        painterResource(R.drawable.ic_add),
+                        contentDescription = stringResource(R.string.account_add_new_account),
                         modifier = Modifier.size(20.dp),
                         tint = CryoGlassColors.Ice
                     )
@@ -254,50 +201,30 @@ fun CryoPassPanel(
 }
 
 @Composable
-private fun PassInfo(modifier: Modifier, label: String, value: String) {
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(Color.White.copy(alpha = 0.06f))
-            .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(16.dp))
-            .padding(horizontal = 10.dp, vertical = 6.dp)
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, letterSpacing = 1.5.sp, shadow = null),
-            color = CryoGlassColors.Ice.copy(alpha = 0.85f),
-            maxLines = 1
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.labelLarge.copy(fontFamily = FontFamily.Monospace),
-            fontWeight = FontWeight.Black,
-            color = Color.White,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
-}
-
-@Composable
-private fun KindChip(kind: AccountKind) {
-    val accent = kind.accent()
+private fun PassMainButton(modifier: Modifier, icon: Int, text: String, onClick: () -> Unit) {
     Row(
-        modifier = Modifier
+        modifier = modifier
+            .height(46.dp)
             .clip(CircleShape)
-            .background(accent.copy(alpha = 0.16f))
-            .border(1.dp, accent.copy(alpha = 0.75f), CircleShape)
-            .padding(horizontal = 9.dp, vertical = 3.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .cryoBackground(cryoGradient())
+            .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.7f), Color.Transparent)), CircleShape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
     ) {
-        Box(Modifier.size(6.dp).clip(CircleShape).background(accent))
-        Spacer(Modifier.width(5.dp))
+        Icon(painterResource(icon), null, Modifier.size(19.dp), tint = CryoGlassColors.Deep)
+        Spacer(Modifier.width(7.dp))
+        //em qualquer idioma o texto diminui até caber, sem "..."
         Text(
-            text = kind.label(),
-            style = MaterialTheme.typography.labelSmall.copy(shadow = null),
-            fontWeight = FontWeight.Bold,
-            color = Color.White,
-            maxLines = 1
+            text = text,
+            modifier = Modifier.weight(1f, fill = false),
+            style = MaterialTheme.typography.labelLarge.copy(shadow = null),
+            fontWeight = FontWeight.Black,
+            color = CryoGlassColors.Deep,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = MaterialTheme.typography.labelLarge.fontSize, stepSize = 0.5.sp)
         )
     }
 }

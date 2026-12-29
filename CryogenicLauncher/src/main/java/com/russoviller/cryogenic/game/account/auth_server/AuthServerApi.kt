@@ -26,7 +26,7 @@ import com.russoviller.cryogenic.game.account.Account
 import com.russoviller.cryogenic.game.account.auth_server.models.AuthRequest
 import com.russoviller.cryogenic.game.account.auth_server.models.AuthResult
 import com.russoviller.cryogenic.game.account.auth_server.models.Refresh
-import com.russoviller.cryogenic.path.GLOBAL_CLIENT
+import com.russoviller.cryogenic.path.AUTH_CLIENT
 import com.russoviller.cryogenic.utils.logging.Logger
 import com.russoviller.cryogenic.utils.network.safeBodyAsJson
 import com.russoviller.cryogenic.utils.network.safeBodyAsText
@@ -43,6 +43,8 @@ import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -50,6 +52,9 @@ import java.io.IOException
 import java.util.Objects
 
 private const val TAG = "AuthServerApi"
+
+/** Respostas de validate/refresh que significam "este token não vale mais" */
+internal val REJECTED_TOKEN_STATUS = setOf(400, 401, 403)
 
 class AuthServerApi(private var baseUrl: String) {
     fun formatUrl(baseUrl: String): String {
@@ -65,12 +70,20 @@ class AuthServerApi(private var baseUrl: String) {
     }
 
     @Throws(IOException::class)
-    suspend fun authenticate(context: Context, userName: String, password: String): AuthResult {
+    suspend fun authenticate(
+        context: Context,
+        userName: String,
+        password: String,
+        twoFactorCode: String? = null
+    ): AuthResult {
         requireBaseUrl(context)
+
+        val code = twoFactorCode?.filter { it.isDigit() }?.takeIf { it.isNotEmpty() }
 
         val authRequest = AuthRequest(
             username = userName,
-            password = password,
+            //Verificação em duas etapas do Ely.by: o código vai junto da senha, "senha:código"
+            password = if (code != null) "$password:$code" else password,
             agent = AuthRequest.Agent(
                 name = "Minecraft",
                 version = 1
@@ -79,7 +92,15 @@ class AuthServerApi(private var baseUrl: String) {
             clientToken = BuildKeys.LAUNCHER_NAME.toUuidStr().replace("-", "")
         )
 
-        return requestAuth(Gson().toJson(authRequest), "/authserver/authenticate")
+        return try {
+            requestAuth(Gson().toJson(authRequest), "/authserver/authenticate")
+        } catch (e: ResponseException) {
+            //O código só é pedido depois que o servidor aceita a senha; se ele recusar agora, o errado é o código
+            if (code != null && e.rejection == AuthRejection.WRONG_CREDENTIALS) {
+                throw ResponseException(e.responseMessage, e.statusCode, AuthRejection.WRONG_CODE, baseUrl)
+            }
+            throw e
+        }
     }
 
     @Throws(IOException::class)
@@ -87,14 +108,17 @@ class AuthServerApi(private var baseUrl: String) {
         context: Context,
         userName: String,
         password: String,
+        twoFactorCode: String? = null,
         onSuccess: suspend (AuthResult) -> Unit = {},
         onFailed: suspend (th: Throwable) -> Unit = {}
     ) {
         try {
-            onSuccess(authenticate(context, userName, password))
+            onSuccess(authenticate(context, userName, password, twoFactorCode))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            //Login cancelado pela pessoa não é erro
+            currentCoroutineContext().ensureActive()
             onFailed(e)
         }
     }
@@ -145,7 +169,7 @@ class AuthServerApi(private var baseUrl: String) {
 
         return withContext(Dispatchers.IO) {
             try {
-                val response = GLOBAL_CLIENT.post("$baseUrl/authserver/validate") {
+                val response = AUTH_CLIENT.post("$baseUrl/authserver/validate") {
                     contentType(ContentType.Application.Json)
                     setBody(
                         Gson().toJson(
@@ -158,8 +182,9 @@ class AuthServerApi(private var baseUrl: String) {
                 }
                 response.status.isSuccess()
             } catch (e: ClientRequestException) {
-                if (e.response.status.value == 403) false
-                else throw ResponseException(e.response.getErrorMessage(), e.response.status.value)
+                //Token recusado: 403 na maioria dos servidores, 401 no Ely.by, 400 quando está malformado
+                if (e.response.status.value in REJECTED_TOKEN_STATUS) false
+                else throw e.response.toResponseException()
             }
         }
     }
@@ -172,19 +197,25 @@ class AuthServerApi(private var baseUrl: String) {
 
     private suspend fun requestAuth(data: String, url: String): AuthResult = withContext(Dispatchers.IO) {
         try {
-            val response = GLOBAL_CLIENT.post(baseUrl + url) {
+            val response = AUTH_CLIENT.post(baseUrl + url) {
                 contentType(ContentType.Application.Json)
                 setBody(data)
             }
             if (response.status.isSuccess()) response.safeBodyAsJson()
-            else throw ResponseException(response.getErrorMessage(), response.status.value)
+            else throw response.toResponseException()
         } catch (e: ClientRequestException) {
-            throw ResponseException(e.response.getErrorMessage(), e.response.status.value)
+            throw e.response.toResponseException()
         }
     }
 
-    private suspend fun HttpResponse.getErrorMessage(): String {
-        return "(${status.value}) ${parseError(this)}"
+    private suspend fun HttpResponse.toResponseException(): ResponseException {
+        val message = parseError(this)
+        return ResponseException(
+            responseMessage = "(${status.value}) $message",
+            statusCode = status.value,
+            rejection = AuthRejection.of(status.value, message),
+            serverUrl = baseUrl
+        )
     }
 
     private suspend fun parseError(response: HttpResponse): String {
@@ -207,7 +238,7 @@ class AuthServerApi(private var baseUrl: String) {
 }
 
 suspend fun getAuthServeInfo(url: String): String? = withContext(Dispatchers.IO) {
-    val response = GLOBAL_CLIENT.get(url)
+    val response = AUTH_CLIENT.get(url)
     if (response.status == HttpStatusCode.OK) {
         response.safeBodyAsText()
     } else {

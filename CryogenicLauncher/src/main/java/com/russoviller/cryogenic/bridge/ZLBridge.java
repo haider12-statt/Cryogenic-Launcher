@@ -69,6 +69,8 @@ public final class ZLBridge {
     //Render
     @Keep public static native void setupBridgeWindow(Object surface);
     @Keep public static native void releaseBridgeWindow();
+    @Keep public static native void setGameClipInputSurface(android.view.Surface surface);
+    @Keep public static native void setGameClipTargetFps(int fps);
     @Keep public static native void moveWindow(int xOffset, int yOffset);
     @Keep public static native int[] renderAWTScreenFrame();
 

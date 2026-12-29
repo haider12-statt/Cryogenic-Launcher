@@ -61,6 +61,9 @@ object Logger : CoroutineScope {
         get() = AllSettings.launcherLogRetentionDays.getValue()
 
     private var currentLogFile: File? = null
+
+    /** Log que este processo está escrevendo agora. */
+    val activeLogFile: File? get() = currentLogFile
     private var logWriter: PrintWriter? = null
     private var inMemoryLogs: ByteArrayOutputStream? = null
 
@@ -90,7 +93,9 @@ object Logger : CoroutineScope {
      * 获取当前进程标识
      */
     private fun getProcessTag(context: Context): String {
-        val processName = context.applicationInfo.processName
+        //nome do processo atual (applicationInfo.processName é sempre o do app: tudo saía como "main")
+        val processName = if (android.os.Build.VERSION.SDK_INT >= 28) android.app.Application.getProcessName()
+        else context.applicationInfo.processName
         val separatorIndex = processName.lastIndexOf(':')
         return if (separatorIndex < 0) "main" else processName.substring(separatorIndex + 1)
     }

@@ -22,6 +22,7 @@ import com.russoviller.cryogenic.game.download.engine.BatchDownloader
 import com.russoviller.cryogenic.game.download.engine.DownloadRequest
 import com.russoviller.cryogenic.utils.file.check7z
 import com.russoviller.cryogenic.utils.file.checkZip
+import com.russoviller.cryogenic.utils.file.VerifiedFiles
 import com.russoviller.cryogenic.utils.file.compareSHA1
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -66,8 +67,18 @@ class DownloadTask(
         }
     }
 
-    /** 目标已存在且校验可用时返回 true */
-    fun existingFileValid(): Boolean {
+    /**
+     * 目标已存在且校验可用时返回 true
+     * @param seen os que já foram conferidos por inteiro numa abertura anterior e não mudaram passam direto (null = conferir tudo)
+     */
+    fun existingFileValid(seen: VerifiedFiles? = null): Boolean {
+        if (seen == null || !verifyIntegrity) return checkExisting()
+        val mark = sha1.orEmpty().ifBlank { "zip" }
+        if (seen.known(targetFile, mark)) return true
+        return checkExisting().also { if (it && targetFile.isFile) seen.remember(targetFile, mark) }
+    }
+
+    private fun checkExisting(): Boolean {
         val file = targetFile
         if (!file.exists()) return false
         if (!verifyIntegrity) return true

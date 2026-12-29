@@ -18,6 +18,14 @@
 
 package com.russoviller.cryogenic.ui.components
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import com.russoviller.cryogenic.R
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
@@ -50,7 +58,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RichTooltip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TooltipAnchorPosition
@@ -368,13 +375,7 @@ fun TooltipIconButton(
     TooltipIconButton(
         modifier = modifier,
         tooltip = {
-            RichTooltip(
-                modifier = Modifier.padding(all = 3.dp),
-                title = { Text(text = tooltipTitle) },
-                shadowElevation = 3.dp
-            ) {
-                Text(text = tooltipMessage)
-            }
+            CryoNote(title = tooltipTitle, text = tooltipMessage, modifier = Modifier.padding(all = 6.dp).widthIn(max = 360.dp))
         },
         content = content
     )
@@ -412,5 +413,32 @@ fun TooltipIconButton(
         ) {
             content()
         }
+    }
+}
+
+/** Aviso no visual do Launcher: vidro escuro com aro do tema, o selo de atenção e o texto. */
+@Composable
+fun CryoNote(title: String, text: String, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(24.dp)
+    Column(
+        modifier = modifier
+            .shadow(10.dp, shape)
+            .clip(shape)
+            .background(Brush.linearGradient(listOf(CryoGlassColors.Navy, CryoGlassColors.Deep)))
+            .background(Brush.verticalGradient(0f to CryoGlassColors.Ice.copy(alpha = 0.22f), 0.45f to Color.Transparent))
+            .border(1.5.dp, Brush.linearGradient(listOf(CryoGlassColors.Ice, CryoGlassColors.Ice.copy(alpha = 0.25f), CryoGlassColors.Aurora)), shape)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.size(34.dp).clip(CircleShape).cryoBackground(cryoGradient()), contentAlignment = Alignment.Center) {
+                Icon(painterResource(R.drawable.ic_warning_filled), null, Modifier.size(19.dp), tint = CryoGlassColors.Deep)
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Black, brush = Brush.horizontalGradient(listOf(Color.White, CryoGlassColors.Ice)))
+            )
+        }
+        Text(text = text, style = MaterialTheme.typography.bodySmall.copy(lineHeight = 20.sp), color = CryoGlassColors.Frost)
     }
 }

@@ -1,3 +1,22 @@
+/*
+ * Cryogenic Launcher
+ * Copyright (C) 2026 RussoViller
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/gpl-3.0.txt>.
+ *
+ * Additional terms under Section 7 of the License: see RVCLapk1.2.md, Section 3.
+ */
+
 package com.russoviller.cryogenic.game.launch
 
 import android.app.ActivityManager
@@ -64,16 +83,14 @@ object GameExitReport {
             val kind = when (info.reason) {
                 ApplicationExitInfo.REASON_LOW_MEMORY -> Kind.LOW_MEMORY
                 ApplicationExitInfo.REASON_CRASH_NATIVE -> Kind.NATIVE_CRASH
-                ApplicationExitInfo.REASON_CRASH,
-                ApplicationExitInfo.REASON_SIGNALED,
-                ApplicationExitInfo.REASON_ANR,
-                ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE,
-                ApplicationExitInfo.REASON_INITIALIZATION_FAILURE,
-                ApplicationExitInfo.REASON_DEPENDENCY_DIED,
-                ApplicationExitInfo.REASON_OTHER,
-                ApplicationExitInfo.REASON_UNKNOWN -> Kind.OTHER
-                //EXIT_SELF (saída normal ou já tratada pela tela de erro), USER_REQUESTED, USER_STOPPED,
-                //PERMISSION_CHANGE, PACKAGE_UPDATED...: não é um fechamento inesperado
+                /*
+                 * Todo o resto não é um "fechamento sem explicação":
+                 * - SIGNALED/OTHER: o próprio Launcher encerra o processo do jogo ao sair da versão
+                 *   (Process.killProcess = sinal 9), e o Android usa OTHER ao tirar o app dos recentes;
+                 *   mostrar tela de crash aqui aparecia toda vez que o Launcher era reaberto;
+                 * - CRASH (exceção Java): já tem a tela de erro e o log do próprio jogo;
+                 * - EXIT_SELF, USER_REQUESTED, PACKAGE_UPDATED...: saídas normais.
+                 */
                 else -> return null
             }
             val reason = reasonName(info.reason)
@@ -147,6 +164,24 @@ object GameExitReport {
                 writeText("Game log: ${logFile.absolutePath}\n$text")
             }
         }.onFailure { Log.w(TAG, "write last_game_exit.log", it) }
+        //também aparece em Logs > Logs de Crash (com o fim do latest_game.log daquela partida)
+        runCatching {
+            val dir = File(PathManager.DIR_LAUNCHER_LOGS, "crashes").apply { mkdirs() }
+            val stamp = SimpleDateFormat("yyyy-MM-dd'T'HH-mm-ss", Locale.US).format(Date(info.timestamp))
+            val tail = runCatching {
+                if (!logFile.isFile) "" else java.io.RandomAccessFile(logFile, "r").use { raf ->
+                    val start = (raf.length() - 96 * 1024).coerceAtLeast(0L)
+                    raf.seek(start)
+                    val bytes = ByteArray((raf.length() - start).toInt())
+                    raf.readFully(bytes)
+                    String(bytes, Charsets.UTF_8)
+                }
+            }.getOrDefault("")
+            File(dir, "game_closed_$stamp.log").writeText(
+                "Game log: ${logFile.absolutePath}\n$text" +
+                        (if (tail.isNotEmpty()) "\n---------------- end of latest_game.log ----------------\n$tail" else "")
+            )
+        }.onFailure { Log.w(TAG, "write crash copy", it) }
     }
 
     /**

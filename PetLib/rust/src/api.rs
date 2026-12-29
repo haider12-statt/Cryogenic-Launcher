@@ -39,6 +39,9 @@ pub struct PetModel {
     super_sample: f32,
     /// Limite de threads do rasterizador (0 = automático).
     thread_cap: usize,
+    /// 最近一帧由 GPU 网格给出时的视图尺寸；None = 软件帧
+    mesh_view: Option<Vec2>,
+    parts: Vec<render::BoxPart>,
 }
 
 impl PetModel {
@@ -54,6 +57,8 @@ impl PetModel {
             outer_layer: true,
             super_sample: 2.,
             thread_cap: 0,
+            mesh_view: None,
+            parts: Vec::new(),
         })
     }
 
@@ -170,6 +175,7 @@ impl PetModel {
         if width == 0 || height == 0 {
             return Ok(());
         }
+        self.mesh_view = None;
         render::set_thread_cap(self.thread_cap);
         self.skeleton
             .update(Vec2::new(width as f32, height as f32), now, dt);
@@ -192,10 +198,44 @@ impl PetModel {
         Ok(())
     }
 
+    /// 推进一帧并写出 GPU 网格（见 [`render::MESH_STRIDE`]），返回基础皮肤 / 披风 / 外层三段的顶点数。
+    /// 姿态推进与 [`render`](Self::render) 完全相同，只是光栅化交给显卡。
+    pub fn mesh(&mut self, width: usize, height: usize, dt: f32, out: &mut [f32]) -> [usize; 3] {
+        if width == 0 || height == 0 {
+            return [0; 3];
+        }
+        let view = Vec2::new(width as f32, height as f32);
+        self.skeleton.update(view, 0., dt);
+        self.lighting.prepare(&self.lighting_params);
+        render::parts_into(
+            &self.skeleton,
+            &render::SceneParams {
+                skin: &self.skin,
+                cape: self.cape.as_ref(),
+                outer_layer: self.outer_layer,
+            },
+            &mut self.parts,
+        );
+        self.mesh_view = Some(view);
+        render::mesh_into(&self.parts, &self.lighting, view.x, view.y, out)
+    }
+
+    /// 处理后的纹理（RGBA，未预乘），供上传到显卡。
+    pub fn texture(&self, cape: bool) -> Option<&Texture> {
+        if cape {
+            self.cape.as_ref()
+        } else {
+            Some(&self.skin.texture)
+        }
+    }
+
     /// 归一化坐标 (0..1) 的不透明命中测试，供点按判定。
     pub fn hit_test(&self, x: f32, y: f32) -> bool {
         if !(0. ..1.).contains(&x) || !(0. ..1.).contains(&y) {
             return false;
+        }
+        if let Some(view) = self.mesh_view {
+            return render::hit(&self.parts, &self.lighting, view.x, view.y, x * view.x, y * view.y);
         }
         let px = ((x * self.frame.width as f32) as usize).min(self.frame.width - 1);
         let py = ((y * self.frame.height as f32) as usize).min(self.frame.height - 1);
@@ -423,5 +463,90 @@ mod tests {
                 "missing part near {want:?} (vanilla {x},{y},{z}); centers = {centers:?}"
             );
         }
+    }
+
+    /// 网格与软件帧必须是同一幅画面：用朴素光栅化重放顶点，再逐像素比较。
+    #[test]
+    fn gpu_mesh_draws_the_same_picture() {
+        for (legacy, caped) in [(false, true), (true, false)] {
+            let mut img = image::RgbaImage::new(64, if legacy { 32 } else { 64 });
+            for (x, y, p) in img.enumerate_pixels_mut() {
+                let hole = (x * 7 + y * 3) % 5 == 0;
+                *p = image::Rgba([(x * 4) as u8, (y * 4) as u8, ((x + y) * 9 % 256) as u8, if hole { 0 } else { 255 }]);
+            }
+            let mut png = Vec::new();
+            img.write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
+            let mut cape = image::RgbaImage::new(64, 32);
+            for (x, y, p) in cape.enumerate_pixels_mut() {
+                *p = image::Rgba([200, (x * 3) as u8, (y * 7) as u8, 255]);
+            }
+            let mut cape_png = Vec::new();
+            cape.write_to(&mut Cursor::new(&mut cape_png), image::ImageFormat::Png).unwrap();
+            let (w, h) = (300usize, 340usize);
+            let (mut a, mut b) = (PetModel::new(&png, Some(ArmModel::Classic)).unwrap(), PetModel::new(&png, Some(ArmModel::Classic)).unwrap());
+            let mut mesh = vec![0f32; render::MESH_MAX_VERTICES * render::MESH_STRIDE];
+            let mut soft = vec![0u8; w * h * 4];
+            let mut counts = [0; 3];
+            for m in [&mut a, &mut b] {
+                m.set_super_sample(1.);
+                m.set_model_yaw(2.4);
+                if caped { m.set_cape(Some(&cape_png)).unwrap(); }
+                m.play_animation(AnimationId::Walking, 1., true);
+            }
+            for i in 0..50 {
+                a.render(w, h, i as f32 / 60., 1. / 60., &mut soft).unwrap();
+                counts = b.mesh(w, h, 1. / 60., &mut mesh);
+            }
+            assert!(counts[0] > 0 && counts[2] > 0 && (counts[1] > 0) == caped, "{counts:?}");
+            assert!(counts.iter().sum::<usize>() <= render::MESH_MAX_VERTICES);
+            let mut hard = vec![[0f32; 4]; w * h];
+            let mut depth = vec![f32::INFINITY; w * h];
+            let total = counts.iter().sum::<usize>();
+            for t in 0..total / 3 {
+                let v: Vec<&[f32]> = (0..3).map(|i| &mesh[(t * 3 + i) * 6..(t * 3 + i + 1) * 6]).collect();
+                let tex = b.texture(t * 3 >= counts[0] && t * 3 < counts[0] + counts[1]).unwrap();
+                let p: Vec<(f32, f32)> = v.iter().map(|v| ((v[0] + 1.) / 2. * w as f32, (1. - v[1]) / 2. * h as f32)).collect();
+                let cross = |a: (f32, f32), b: (f32, f32), c: (f32, f32)| (b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0);
+                let area = cross(p[0], p[1], p[2]);
+                if area.abs() < 1e-4 { continue; }
+                for y in 0..h {
+                    for x in 0..w {
+                        let q = (x as f32 + 0.5, y as f32 + 0.5);
+                        let l = [cross(p[1], p[2], q) / area, cross(p[2], p[0], q) / area, cross(p[0], p[1], q) / area];
+                        if l.iter().any(|&l| l < 0.) { continue; }
+                        let at = |k: usize| l[0] * v[0][k] + l[1] * v[1][k] + l[2] * v[2][k];
+                        let z = at(2);
+                        if z >= depth[y * w + x] { continue; }
+                        let (tx, ty) = ((at(3) * tex.width as f32) as u32, (at(4) * tex.height as f32) as u32);
+                        let c = tex.pixels[(ty.min(tex.height - 1) * tex.width + tx.min(tex.width - 1)) as usize];
+                        if c[3] < 16 { continue; }
+                        depth[y * w + x] = z;
+                        let lit = |c: u8| (((c as f32 / 255. + 0.055) * at(5) - 0.055).clamp(0., 1.)) * 255.;
+                        hard[y * w + x] = [lit(c[0]), lit(c[1]), lit(c[2]), 255.];
+                    }
+                }
+            }
+            let (mut seen, mut off, mut worst) = (0, 0, 0f32);
+            for (s, g) in soft.chunks_exact(4).zip(&hard) {
+                if s[3] == 0 && g[3] == 0. { continue; }
+                seen += 1;
+                let d = (0..4).map(|k| (s[k] as f32 - g[k]).abs()).fold(0., f32::max);
+                if d > 6. { off += 1; } else { worst = worst.max(d); }
+            }
+            // 三角形共享边与纹素边界的取舍允许极少数像素不同
+            assert!(seen > 5000 && off * 100 < seen * 2, "legacy={legacy}: {off} of {seen} pixels differ (worst accepted {worst})");
+            println!("legacy={legacy} seen={seen} off={off} worst={worst}");
+        }
+    }
+
+    #[test]
+    fn hit_test_works_without_a_software_frame() {
+        let mut model = test_model();
+        let mut mesh = vec![0f32; render::MESH_MAX_VERTICES * render::MESH_STRIDE];
+        model.mesh(225, 262, 0.016, &mut mesh);
+        assert!(!model.hit_test(0.01, 0.01));
+        assert!(model.hit_test(0.5, 0.55));
+        assert!(model.hit_test(0.5, 0.25), "head");
+        assert!(!model.hit_test(0.5, 0.02));
     }
 }

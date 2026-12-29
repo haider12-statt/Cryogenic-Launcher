@@ -25,6 +25,8 @@ import com.russoviller.cryogenic.R
  * 手势控制点击时触发的按钮
  */
 enum class GestureActionType(val nameRes: Int) {
+    /** Pelo que está na mira (ver GameAim): bate, coloca ou interage; segurando, quebra ou usa. */
+    AUTO(R.string.cryo_touch_auto),
     MOUSE_RIGHT(R.string.settings_control_gesture_trigger_mouse_right),
     MOUSE_LEFT(R.string.settings_control_gesture_trigger_mouse_left)
 }
@@ -34,6 +36,8 @@ enum class GestureActionType(val nameRes: Int) {
  */
 fun GestureActionType.toAction(): Int =
     when (this) {
+        //sem saber a mira, o botão que coloca e interage
+        GestureActionType.AUTO,
         GestureActionType.MOUSE_RIGHT -> LwjglGlfwKeycode.GLFW_MOUSE_BUTTON_RIGHT
         GestureActionType.MOUSE_LEFT -> LwjglGlfwKeycode.GLFW_MOUSE_BUTTON_LEFT
     }.toInt()

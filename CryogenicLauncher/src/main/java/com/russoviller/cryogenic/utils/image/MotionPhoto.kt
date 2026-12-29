@@ -1,3 +1,22 @@
+/*
+ * Cryogenic Launcher
+ * Copyright (C) 2026 RussoViller
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/gpl-3.0.txt>.
+ *
+ * Additional terms under Section 7 of the License: see RVCLapk1.2.md, Section 3.
+ */
+
 package com.russoviller.cryogenic.utils.image
 
 import java.io.File
@@ -7,8 +26,9 @@ private val MP4_BRANDS = setOf("isom", "iso2", "iso4", "iso5", "iso6", "mp41", "
 
 fun File.extractMotionPhotoVideo(): Boolean {
     if (!exists() || length() < 1024) return false
+    //só JPEG pode ter um vídeo dentro: um vídeo grande nem chega a ser lido para a memória
+    if (inputStream().use { it.read() != 0xFF || it.read() != 0xD8 }) return false
     val bytes = readBytes()
-    if (bytes.size < 4 || bytes[0] != 0xFF.toByte() || bytes[1] != 0xD8.toByte()) return false
     var index = 8
     while (index < bytes.size - 12) {
         if (bytes[index] == 'f'.code.toByte() &&

@@ -1,0 +1,7 @@
+Terracotta for Android (libterracotta.so, all ABIs)
+Copyright (C) burningtnt and contributors
+License: GNU Affero General Public License v3.0 (src/main/res/raw/terracotta_license.txt)
+
+Build a57f15f, EasyTier v2.5.0-terracotta.2, taken unmodified from Zalith Launcher 2 (commit 17057709).
+Source code: https://github.com/MovTery/Terracotta/tree/a57f15fc82be2afb209bd9fb0b62a44547261bac
+Original project: https://github.com/burningtnt/Terracotta

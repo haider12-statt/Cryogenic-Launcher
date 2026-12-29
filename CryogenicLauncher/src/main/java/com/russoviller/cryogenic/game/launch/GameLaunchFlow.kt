@@ -48,6 +48,7 @@ import com.russoviller.cryogenic.game.versioninfo.models.GameManifest
 import com.russoviller.cryogenic.ui.activities.runGame
 import com.russoviller.cryogenic.ui.androidText
 import com.russoviller.cryogenic.utils.GSON
+import com.russoviller.cryogenic.utils.file.VerifiedFiles
 import com.russoviller.cryogenic.utils.network.isNetworkAvailable
 import com.russoviller.cryogenic.utils.string.getMessageOrToString
 import com.russoviller.cryogenic.viewmodel.ErrorViewModel
@@ -56,11 +57,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.StateFlow
+import java.io.File
 
 /** 账号凭据已被服务端拒绝 */
 private class LaunchReloginRequired(
-    val account: Account
-) : RuntimeException()
+    val account: Account,
+    cause: Throwable
+) : RuntimeException(cause)
 
 /** 账号校验或刷新失败时抛出 */
 private class LaunchCheckFailed(
@@ -82,6 +85,10 @@ class GameLaunchFlow(scope: CoroutineScope) {
     private val taskExecutor = TaskFlowExecutor(scope)
     val tasksFlow: StateFlow<List<TitledTask>> = taskExecutor.tasksFlow
 
+    /** A versão que está abrindo (para a tela). */
+    var version: Version? = null
+        private set
+
     /**
      * 启动游戏
      * @param version 指定版本
@@ -92,7 +99,7 @@ class GameLaunchFlow(scope: CoroutineScope) {
         version: Version,
         skipAccountRefresh: Boolean = false,
         exitActivity: () -> Unit,
-        onReloginRequired: (Account) -> Unit = {},
+        onReloginRequired: (Account, Throwable?) -> Unit = { _, _ -> },
         onRefreshFailed: (Account, Throwable) -> Unit = { _, _ -> },
         isRunning: () -> Unit = {},
         onComplete: () -> Unit,
@@ -104,6 +111,7 @@ class GameLaunchFlow(scope: CoroutineScope) {
             return
         }
 
+        this.version = version
         val account = AccountsManager.currentAccountFlow.value ?: return
         var errorReported = false
         val handleError: (ErrorViewModel.ThrowableMessage) -> Unit = { message ->
@@ -131,7 +139,7 @@ class GameLaunchFlow(scope: CoroutineScope) {
             onComplete = onComplete,
             onError = { th ->
                 when (th) {
-                    is LaunchReloginRequired -> onReloginRequired(th.account)
+                    is LaunchReloginRequired -> onReloginRequired(th.account, th.cause)
                     is LaunchCheckFailed -> onRefreshFailed(th.account, th.cause ?: th)
                     else -> handleError(
                         ErrorViewModel.ThrowableMessage(
@@ -187,7 +195,7 @@ class GameLaunchFlow(scope: CoroutineScope) {
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Throwable) {
-                        if (e.isReloginRequired()) throw LaunchReloginRequired(account)
+                        if (e.isReloginRequired()) throw LaunchReloginRequired(account, e)
                         throw LaunchCheckFailed(account, e)
                     }
                 }
@@ -299,13 +307,27 @@ class GameLaunchFlow(scope: CoroutineScope) {
         ).getDownloadTask()
     }
 
+    /** Os mods ligados, sem abrir nenhum arquivo; null = tem algum novo ou trocado, e a pasta precisa ser lida. */
+    private fun knownModIds(modsDir: File): Set<String>? =
+        modsDir.listFiles()?.filter { !it.isDirectory }?.map { f -> (VerifiedFiles.mods.noteOf(f) ?: return null).takeIf { f.isEnabled() } }?.filterNotNull()?.toSet()
+
     /**
      * 扫描模组列表并开启对应功能
      * @return 经过补丁的游戏清单，为 null 则表示没什么补丁
      */
     private suspend fun checkMods(version: Version): GameManifest? {
         val modsDir = VersionFolders.MOD.getDir(version.getGameDir())
+        //mods que não mudaram desde a última abertura: só o nome deles importa aqui, e ele já está anotado
+        VerifiedFiles.mods.load()
+        knownModIds(modsDir)?.let { ids ->
+            version.fpeEmulatorModDetected = ids.any { it in FPE_EMULATOR_MOD_IDS }
+            version.mediaModDetected = ids.any { it in MEDIA_MOD_IDS }
+            if ("touchcontroller" in ids) version.enableTouchProxy = true
+            if ("lwjgl3ify" !in ids) return null
+        }
         val mods = AllModReader(modsDir).readAllLocals()
+        mods.forEach { VerifiedFiles.mods.remember(it.file, it.id) }
+        VerifiedFiles.mods.save()
 
         //模组自带 FPE 模拟时 SFPEW 兼容层会冲突，启动时自动关闭
         val fpeEmulatorIds = mods.filter { it.file.isEnabled() && it.id in FPE_EMULATOR_MOD_IDS }.map { it.id }

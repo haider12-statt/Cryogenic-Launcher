@@ -1,3 +1,22 @@
+/*
+ * Cryogenic Launcher
+ * Copyright (C) 2026 RussoViller
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/gpl-3.0.txt>.
+ *
+ * Additional terms under Section 7 of the License: see RVCLapk1.2.md, Section 3.
+ */
+
 package com.russoviller.cryogenic.ui.preview
 
 import android.app.Application
@@ -137,6 +156,8 @@ class R168PreviewRender {
                         setFloatUniform("uRadius", w * 0.3f)
                         setFloatUniform("uWidth", 46f * 3f)
                         setFloatUniform("uAmp", 28f * 3f)
+                        setFloatUniform("uWobble", 1f)
+                        setFloatUniform("uTime", 12.8f)
                     }
                     withTransform({ scale(sx, sy, Offset.Zero) }) {
                         drawRect(androidx.compose.ui.graphics.ShaderBrush(ws), size = Size(w.toFloat(), h.toFloat()))

@@ -20,7 +20,9 @@ package com.russoviller.cryogenic.game.multirt
 
 import android.system.Os
 import com.russoviller.cryogenic.R
+import com.russoviller.cryogenic.components.CryoPack
 import com.russoviller.cryogenic.components.jre.Jre
+import com.russoviller.cryogenic.components.jre.UnpackJreTask
 import com.russoviller.cryogenic.path.PathManager
 import com.russoviller.cryogenic.utils.file.child
 import com.russoviller.cryogenic.utils.file.ensureDirectory
@@ -188,7 +190,7 @@ object RuntimesManager {
 
     /**
      * Restaura as configurações (conf/ e lib/security) de um runtime interno a partir do
-     * universal.tar.xz do APK, sem reinstalar o runtime inteiro.
+     * pacote dos Java do APK, sem reinstalar o runtime inteiro.
      * @return quantos arquivos foram restaurados (0 = nada a restaurar ou runtime não interno)
      */
     @Throws(IOException::class)
@@ -196,25 +198,16 @@ object RuntimesManager {
         val jre = Jre.entries.firstOrNull { it.jreName == name } ?: return 0
         val dest = RUNTIME_FOLDER.child(name)
         if (!dest.isDirectory) return 0
-        var restored = 0
-        val buffer = ByteArray(8192)
-        context.assets.open(jre.jrePath + "/universal.tar.xz").use { raw ->
-            TarArchiveInputStream(XZCompressorInputStream(BufferedInputStream(raw, 64 * 1024))).use { tarIn ->
-                generateSequence { tarIn.nextEntry }.forEach { entry ->
-                    val entryName = entry.name.removePrefix("./")
-                    val isConfig = entryName.startsWith("conf/") || entryName.startsWith("lib/security/") ||
-                        entryName.startsWith("jre/lib/security/")
-                    if (!isConfig || entry.isDirectory || entry.isSymbolicLink) return@forEach
-                    val target = File(dest, entryName)
-                    if (target.isFile && target.length() == entry.size && target.canRead()) return@forEach
-                    target.ensureParentDirectory()
-                    if (target.exists()) target.delete()
-                    FileOutputStream(target).use { os -> IOUtils.copyLarge(tarIn, os, buffer) }
-                    target.setReadable(true, false)
-                    restored++
-                }
-            }
+        val pack = CryoPack(context, UnpackJreTask.JAVA_PACK)
+        //as configurações ficam no começo da primeira parte
+        val restored = context.assets.open("${UnpackJreTask.JAVA_PACK}/${pack.parts.first().name}.xz").use { raw ->
+            CryoPack.read(raw, mapOf(jre.packGroup to CryoPack.Target(dest, accept = { path, size ->
+                val isConfig = path.startsWith("conf/") || path.startsWith("lib/security/") || path.startsWith("jre/lib/security/")
+                val target = File(dest, path)
+                isConfig && !target.isDirectory && !(target.isFile && target.length() == size && target.canRead())
+            })))
         }
+        if (restored > 0) dest.walkTopDown().filter { it.isFile && (it.path.contains("/conf/") || it.path.contains("/lib/security/")) }.forEach { it.setReadable(true, false) }
         if (restored > 0) Logger.info(TAG, "Runtime $name: restored $restored configuration file(s)")
         return restored
     }
@@ -294,23 +287,15 @@ object RuntimesManager {
         return true
     }
 
+    /** Onde um Java interno é extraído antes de ir para o lugar dele. */
+    fun packDir(name: String): File = tempDirOf(name)
+
+    /** Termina de instalar o Java interno que já foi extraído em [packDir]. */
     @Throws(IOException::class)
-    suspend fun installRuntimeBinPack(
-        universalFileInputStream: InputStream,
-        platformBinsInputStream: InputStream,
-        name: String,
-        binPackVersion: String,
-        updateProgress: (Int, Array<Any>) -> Unit = { _, _ -> }
-    ) = withContext(Dispatchers.IO) {
+    suspend fun installExtractedRuntime(name: String, binPackVersion: String) = withContext(Dispatchers.IO) {
         val dest = RUNTIME_FOLDER.child(name)
-        //extrai numa pasta temporária: o destino só é trocado quando tudo terminou certo,
-        //então uma extração interrompida ou corrompida nunca fica no lugar do runtime
         val temp = tempDirOf(name)
         try {
-            if (temp.exists()) FileUtils.deleteDirectory(temp)
-            installRuntimeNoRemove(universalFileInputStream, temp, updateProgress)
-            installRuntimeNoRemove(platformBinsInputStream, temp, updateProgress)
-
             unpack200(PathManager.DIR_NATIVE_LIB, temp.absolutePath)
 
             //"version" marca a instalação como completa: só é gravado depois de extrair tudo
@@ -388,16 +373,6 @@ object RuntimesManager {
                 }
             }
         }
-
-    @Throws(IOException::class)
-    private suspend fun installRuntimeNoRemove(
-        inputStream: InputStream,
-        dest: File,
-        updateProgress: (Int, Array<Any>) -> Unit = { _, _ -> }
-    ) = withContext(Dispatchers.IO) {
-        uncompressTarXZ(inputStream, dest, updateProgress)
-        inputStream.close()
-    }
 
     @Throws(IOException::class)
     private suspend fun uncompressTarXZ(

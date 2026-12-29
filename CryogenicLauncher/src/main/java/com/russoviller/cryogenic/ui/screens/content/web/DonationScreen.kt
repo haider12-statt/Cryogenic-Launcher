@@ -1,3 +1,22 @@
+/*
+ * Cryogenic Launcher
+ * Copyright (C) 2026 RussoViller
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/gpl-3.0.txt>.
+ *
+ * Additional terms under Section 7 of the License: see RVCLapk1.2.md, Section 3.
+ */
+
 package com.russoviller.cryogenic.ui.screens.content.web
 
 import android.annotation.SuppressLint
@@ -41,9 +60,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -81,17 +97,6 @@ import com.russoviller.cryogenic.ui.screens.TitledNavKey
 
 /** Página de doação (Pix) do RussoViller. */
 const val CRYO_DONATION_URL = "https://pixgg.com/russoViller02"
-const val CRYO_AFDIAN_URL = "https://afdian.com/a/russoviller00"
-
-/** Formas de apoio: Pix (PixGG, Brasil e exterior) e afdian (Ásia, principalmente China). */
-enum class DonationMethod(val url: String, val address: String) {
-    PIX(CRYO_DONATION_URL, "pixgg.com/russoViller02"),
-    AFDIAN(CRYO_AFDIAN_URL, "afdian.com/a/russoviller00")
-}
-
-/** Quem usa o Launcher em chinês já abre no afdian; o resto começa no Pix. */
-private fun defaultDonationMethod(): DonationMethod =
-    if (java.util.Locale.getDefault().language == "zh") DonationMethod.AFDIAN else DonationMethod.PIX
 private const val DONATION_HOST = "pixgg.com"
 
 private fun isDonationHost(url: String?): Boolean {
@@ -155,7 +160,6 @@ fun DonationScreen(
         screenKey = key,
         currentKey = currentKey
     ) { isVisible ->
-        var method by rememberSaveable { mutableStateOf(defaultDonationMethod()) }
         if (isVisible) {
             Row(
                 modifier = Modifier
@@ -166,15 +170,12 @@ fun DonationScreen(
                 DonationInfoPanel(
                     modifier = Modifier
                         .width(236.dp)
-                        .fillMaxHeight(),
-                    method = method,
-                    onMethodChange = { method = it }
+                        .fillMaxHeight()
                 )
                 DonationWebView(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxHeight(),
-                    method = method
+                        .fillMaxHeight()
                 )
             }
         }
@@ -182,12 +183,7 @@ fun DonationScreen(
 }
 
 @Composable
-private fun DonationInfoPanel(
-    modifier: Modifier = Modifier,
-    method: DonationMethod,
-    onMethodChange: (DonationMethod) -> Unit
-) {
-    val afdian = method == DonationMethod.AFDIAN
+private fun DonationInfoPanel(modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
             .cryoGlass(shape = cryoChamferShape(18.dp), cornerRadius = 18.dp, opaque = true)
@@ -195,19 +191,6 @@ private fun DonationInfoPanel(
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        //Escolha da forma de apoio
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(CircleShape)
-                .background(CryoGlassColors.Deep.copy(alpha = 0.7f))
-                .border(1.dp, cryoBorderBrush(), CircleShape)
-                .padding(3.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            DonationMethodTab("Pix", method == DonationMethod.PIX) { onMethodChange(DonationMethod.PIX) }
-            DonationMethodTab(stringResource(R.string.cryo_donate_afdian), afdian) { onMethodChange(DonationMethod.AFDIAN) }
-        }
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -230,7 +213,7 @@ private fun DonationInfoPanel(
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = if (afdian) "RV // AFDIAN" else "RV // PIX",
+                    text = "RV // PIX",
                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace, letterSpacing = 2.sp, fontSize = 9.sp),
                     color = CryoGlassColors.Ice
                 )
@@ -244,7 +227,7 @@ private fun DonationInfoPanel(
             }
         }
         Text(
-            text = stringResource(if (afdian) R.string.cryo_donate_afdian_summary else R.string.cryo_donate_summary),
+            text = stringResource(R.string.cryo_donate_summary),
             style = MaterialTheme.typography.bodySmall,
             color = CryoGlassColors.Frost
         )
@@ -254,15 +237,9 @@ private fun DonationInfoPanel(
                 .height(1.dp)
                 .background(Brush.horizontalGradient(listOf(CryoGlassColors.Ice.copy(alpha = 0.6f), Color.Transparent)))
         )
-        if (afdian) {
-            DonationStep(1, stringResource(R.string.cryo_donate_afdian_step1))
-            DonationStep(2, stringResource(R.string.cryo_donate_afdian_step2))
-            DonationStep(3, stringResource(R.string.cryo_donate_afdian_step3))
-        } else {
-            DonationStep(1, stringResource(R.string.cryo_donate_step1))
-            DonationStep(2, stringResource(R.string.cryo_donate_step2))
-            DonationStep(3, stringResource(R.string.cryo_donate_step3))
-        }
+        DonationStep(1, stringResource(R.string.cryo_donate_step1))
+        DonationStep(2, stringResource(R.string.cryo_donate_step2))
+        DonationStep(3, stringResource(R.string.cryo_donate_step3))
         Spacer(Modifier.weight(1f, fill = false))
         Text(
             modifier = Modifier
@@ -271,31 +248,9 @@ private fun DonationInfoPanel(
                 .background(CryoGlassColors.Aurora.copy(alpha = 0.10f))
                 .border(1.dp, CryoGlassColors.Aurora.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
                 .padding(10.dp),
-            text = stringResource(if (afdian) R.string.cryo_donate_afdian_note else R.string.cryo_donate_note),
+            text = stringResource(R.string.cryo_donate_note),
             style = MaterialTheme.typography.labelSmall,
             color = CryoGlassColors.Frost
-        )
-    }
-}
-
-@Composable
-private fun RowScope.DonationMethodTab(label: String, selected: Boolean, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .weight(1f)
-            .height(32.dp)
-            .clip(CircleShape)
-            .then(if (selected) Modifier.cryoBackground(cryoGradient()) else Modifier)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge.copy(shadow = null),
-            fontWeight = FontWeight.Black,
-            color = if (selected) CryoGlassColors.Deep else CryoGlassColors.Frost,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -331,11 +286,9 @@ private fun DonationStep(number: Int, text: String) {
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun DonationWebView(modifier: Modifier = Modifier, method: DonationMethod) {
+private fun DonationWebView(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var webView by remember { mutableStateOf<WebView?>(null) }
-    var loadedMethod by remember { mutableStateOf<DonationMethod?>(null) }
-    var clearHistory by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(0f) }
     var loading by remember { mutableStateOf(true) }
     var canGoBack by remember { mutableStateOf(false) }
@@ -374,7 +327,7 @@ private fun DonationWebView(modifier: Modifier = Modifier, method: DonationMetho
                         .background(if (loading) CryoGlassColors.Aurora else Color(0xFF7CF5A8))
                 )
                 Text(
-                    text = method.address,
+                    text = CRYO_DONATION_URL.removePrefix("https://"),
                     style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
                     color = CryoGlassColors.Frost,
                     maxLines = 1,
@@ -464,11 +417,6 @@ private fun DonationWebView(modifier: Modifier = Modifier, method: DonationMetho
 
                             override fun onPageFinished(view: WebView?, url: String?) {
                                 loading = false
-                                //Ao trocar de Pix para afdian (ou o contrário), o "voltar" não volta para o outro site
-                                if (clearHistory) {
-                                    clearHistory = false
-                                    view?.clearHistory()
-                                }
                                 canGoBack = view?.canGoBack() == true
                                 if (isDonationHost(url)) {
                                     view?.evaluateJavascript(DONATION_LAYOUT_SCRIPT, null)
@@ -488,8 +436,7 @@ private fun DonationWebView(modifier: Modifier = Modifier, method: DonationMetho
                                 canGoBack = view?.canGoBack() == true
                             }
                         }
-                        loadedMethod = method
-                        loadUrl(method.url)
+                        loadUrl(CRYO_DONATION_URL)
                         webView = this
                     }
                 }
@@ -519,16 +466,6 @@ private fun DonationWebView(modifier: Modifier = Modifier, method: DonationMetho
                 }
             }
         }
-    }
-
-    LaunchedEffect(method, webView) {
-        val view = webView ?: return@LaunchedEffect
-        if (loadedMethod == method) return@LaunchedEffect
-        loadedMethod = method
-        failed = false
-        clearHistory = true
-        view.stopLoading()
-        view.loadUrl(method.url)
     }
 
     //Em segundo plano a página para de rodar scripts e animações

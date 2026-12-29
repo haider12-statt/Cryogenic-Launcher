@@ -31,6 +31,14 @@ abstract class AbstractUnpackTask {
         _taskMessage.update { message }
     }
 
+    private val _progress = MutableStateFlow(-1f)
+    /** Quanto já foi instalado (0..1); negativo = não dá para saber. */
+    val progress = _progress.asStateFlow()
+
+    fun updateProgress(value: Float) {
+        _progress.value = value
+    }
+
     abstract fun checkState(): InstallableItem.State
     abstract suspend fun run()
 }

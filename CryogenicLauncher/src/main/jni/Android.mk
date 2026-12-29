@@ -29,6 +29,9 @@ LOCAL_SRC_FILES := \
     ctxbridges/osmesa_loader.c \
     ctxbridges/swap_interval_no_egl.c \
     ctxbridges/virgl_bridge.c \
+    ctxbridges/gameclip_capture.c \
+    ctxbridges/gameclip_audio_queue.c \
+    ctxbridges/gameclip_audio_jni.c \
     environ/environ.c \
     logger/logger.c \
     input_bridge_v3.c \
@@ -42,6 +45,13 @@ ifeq ($(TARGET_ARCH_ABI),arm64-v8a)
 LOCAL_CFLAGS += -DADRENO_POSSIBLE
 LOCAL_LDLIBS += -lEGL -lGLESv2
 endif
+include $(BUILD_SHARED_LIBRARY)
+
+
+# Live em pé: a cópia de um link que só a pessoa vê (ver OutOfCapture.kt)
+include $(CLEAR_VARS)
+LOCAL_MODULE := cryo_capture
+LOCAL_SRC_FILES := capture_hide.c
 include $(BUILD_SHARED_LIBRARY)
 
 
@@ -190,3 +200,12 @@ LOCAL_SRC_FILES := flite_cmu_us_kal16.c
 include $(BUILD_SHARED_LIBRARY)
 
 LOCAL_PATH := $(HERE_PATH)
+
+# Complemento da API C do SPIRV-Tools para o SPV do LWJGL (Minecraft 26.4+ valida o SPIR-V).
+# Depende do libshaderc.so do LWJGL (o stub só existe para o link e não vai para o APK).
+include $(CLEAR_VARS)
+LOCAL_MODULE := cryo_spirv_tools
+LOCAL_SRC_FILES := spirv_tools_shim/spirv_tools_shim.c
+LOCAL_CFLAGS := -O2 -fvisibility=hidden
+LOCAL_LDFLAGS := -Wl,--no-as-needed $(LOCAL_PATH)/spirv_tools_shim/stub/$(TARGET_ARCH_ABI)/libshaderc.so
+include $(BUILD_SHARED_LIBRARY)

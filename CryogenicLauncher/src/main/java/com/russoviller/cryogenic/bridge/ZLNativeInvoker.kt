@@ -22,6 +22,7 @@ import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context.CLIPBOARD_SERVICE
+import android.os.Looper
 import androidx.annotation.Keep
 import androidx.core.net.toUri
 import com.russoviller.cryogenic.BuildKeys
@@ -127,9 +128,28 @@ object ZLNativeInvoker {
     @Keep
     @JvmStatic
     fun jvmExit(exitCode: Int, isSignal: Boolean) {
-        staticLauncher?.exit()
-        staticLauncher?.onExit?.invoke(exitCode, isSignal)
+        val launcher = staticLauncher
         staticLauncher = null
-        killProgress()
+        //parar os servidores locais espera as conexões acabarem (segundos): não pode segurar a tela
+        launcher?.let { Thread({ runCatching { it.exit() } }, "CryoGameServers").apply { isDaemon = true }.start() }
+        launcher?.onExit?.invoke(exitCode, isSignal)
+        if (!returning) {
+            killProgress()
+            return
+        }
+        //quem encerra este processo é o Launcher, assim que aparece; isto é só para o caso de ele não conseguir
+        Thread({ Thread.sleep(RETURN_TIMEOUT_MS); killProgress() }, "CryoGameExit").apply { isDaemon = true }.start()
+        //se quem chamou foi o Java do jogo, ele não pode seguir em frente; se foi um botão, a tela precisa continuar viva
+        if (Looper.myLooper() != Looper.getMainLooper()) holdUntilClosed()
     }
+
+    /** Para a thread aqui até o processo acabar. */
+    fun holdUntilClosed(): Nothing { while (true) Thread.sleep(1_000L) }
+
+    /** A tela do jogo está fechando e o Launcher está aparecendo no lugar dela. */
+    @JvmStatic
+    @Volatile
+    var returning = false
+
+    private const val RETURN_TIMEOUT_MS = 5_000L
 }

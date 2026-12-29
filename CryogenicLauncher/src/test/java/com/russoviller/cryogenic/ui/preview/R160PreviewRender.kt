@@ -1,3 +1,22 @@
+/*
+ * Cryogenic Launcher
+ * Copyright (C) 2026 RussoViller
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/gpl-3.0.txt>.
+ *
+ * Additional terms under Section 7 of the License: see RVCLapk1.2.md, Section 3.
+ */
+
 package com.russoviller.cryogenic.ui.preview
 
 import android.app.Application
@@ -284,7 +303,7 @@ class R160PreviewRender {
             File(dir, name).outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
         rule.mainClock.advanceTimeBy(300L)
-        snap("ui2_0_classic.png")
+        snap("ui2_0_default.png")
         rule.runOnUiThread { com.russoviller.cryogenic.ui.components.CryoInterface2.toggle() }
         rule.waitForIdle()
         rule.mainClock.advanceTimeBy(4000L); snap("ui2_1_star.png")

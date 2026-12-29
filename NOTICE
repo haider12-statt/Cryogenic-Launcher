@@ -1,30 +1,59 @@
 Cryogenic Launcher — created by RussoViller
 https://github.com/RussoViller/Cryogenic-Launcher
-Copyright (C) 2026 RussoViller
+Copyright (C) 2025-2026 MovTery and contributors (Zalith Launcher 2)
+Copyright (C) 2026 RussoViller (modifications and additions)
 
-This program is licensed under the GNU General Public License v3.0 (see LICENSE)
-with the additional terms of RVCLapk1.1 (see CryogenicLauncher/src/main/assets/legal/RVCL.md),
-given under Section 7 of GPL-3.0. In short:
+Cryogenic Launcher is an UNOFFICIAL MODIFIED VERSION of Zalith Launcher 2
+(https://github.com/ZalithLauncher/ZalithLauncher2), modified by RussoViller since 2026.
+It is not affiliated with or endorsed by the Zalith Launcher 2 developers. The changes are
+recorded in the history of the repository above.
 
-  - Every copy, modified or not, must keep visible in the app:
-      "Cryogenic Launcher — created by RussoViller"
-      https://github.com/RussoViller/Cryogenic-Launcher
-    and the original creator credits.            (GPL-3.0 §7b)
-  - No one may claim to be the creator or owner of Cryogenic Launcher or present a
-    copy as the official release. Modified versions must state:
-      "Based on Cryogenic Launcher by RussoViller."  (GPL-3.0 §7c)
-  - Republishing under another name while removing these credits is prohibited.
-  - Violating these terms terminates the rights to distribute and modify
-    the program (GPL-3.0 §8).
+
+1. SOFTWARE
+
+This program is free software: you can redistribute it and/or modify it under the terms of
+the GNU General Public License, version 3 (see LICENSE). It is distributed WITHOUT ANY
+WARRANTY; see sections 15 and 16 of the License. Files that state "or any later version", or
+that carry another license, keep what is written in them.
+
+GPL-3.0 allows use, modification, redistribution and sale. No notice in this repository
+restricts those rights.
+
+The code derived from Zalith Launcher 2 includes the main module (CryogenicLauncher) and the
+modules CardGrid, ColorPicker, Guide, InputMap, LayerController, LWJGL, PetLib and Terracotta.
+Some packages were renamed (com.movtery.* to com.russoviller.*); the authorship of the
+original code did not change.
+
+Additional terms under Section 7 of GPL-3.0, each one for the material of its own author:
+
+  - RussoViller's material: RVCLapk1.2, Section 3 (RVCLapk1.2.md, also in
+    CryogenicLauncher/src/main/assets/legal/RVCL.md). In short: keep the attribution
+    "Cryogenic Launcher — created by RussoViller" among the legal notices the program
+    displays (7b), do not misrepresent the origin and mark modified versions as different
+    (7c), do not use the author's name for publicity (7d), and no trademark rights are
+    granted (7e). Publishing a modified version under another name is allowed.
+  - Zalith Launcher 2 material: the terms its authors publish in their README. In short:
+    modified versions use a different name, identify themselves as unofficial modified
+    versions, and keep the copyright notices the program displays (7b, 7c).
+
+
+2. ORIGINAL MATERIALS
+
+The Hyoka mascot, the logo, the artwork and the original documentation of Cryogenic Launcher
+that belong to RussoViller are not software and have their own conditions: RVCLapk1.2,
+Section 4 and Annex A. Those conditions do not change any right granted by GPL-3.0, which
+prevails for the code it covers.
+
+
+3. OFFICIAL RELEASES
 
 Official releases are signed with RussoViller's certificate:
   SHA-256 c73a7377aa07507b2f215291c91f0e2f88e16e3b88219affcef56518ac30aa56
 
-Cryogenic Launcher uses code from Zalith Launcher 2 (Copyright (C) 2025-2026 MovTery and
-contributors, GPL-3.0, https://github.com/ZalithLauncher/ZalithLauncher2) as its base and is
-identified as an unofficial modified version of it, as its license terms require. It is not
-affiliated with or endorsed by the Zalith Launcher 2 developers. Code from other projects
-keeps its own copyright notices and licenses.
+
+4. THIRD-PARTY COMPONENTS
+
+Code and files from other projects keep their own copyright notices and licenses.
 
 The ChunkBase tab uses cubiomes (Copyright (c) 2020 Cubitect, MIT License,
 https://github.com/Cubitect/cubiomes), included in CryogenicLauncher/src/main/jni/cryoseed/cubiomes
@@ -33,3 +62,23 @@ with its LICENSE file.
 The Miuix scroll effect (top/yukonga/miuix/kmp/utils) comes from compose-miuix-ui
 (Copyright 2025 compose-miuix-ui contributors, Apache License 2.0,
 https://github.com/compose-miuix-ui/miuix), brought in through Zalith Launcher 2.
+
+The multiplayer core is Terracotta (Copyright (C) burningtnt and contributors, GNU AGPL v3.0).
+Version and source code: Terracotta/NOTICE.txt.
+
+PetLib/rust is a port of Minecraft-Desktop-Pet (MIT License): PetLib/rust/LICENSE and
+PetLib/rust/THIRD_PARTY_NOTICES.md.
+
+HUD layouts and icons of Fold Craft Launcher and PojaRush:
+CryogenicLauncher/src/main/assets/hud/NOTICE.txt.
+
+TextMate grammars and themes: CryogenicLauncher/src/main/assets/textmate/NOTICE.md.
+
+The Oxanium font (SIL Open Font License 1.1): CryogenicLauncher/src/main/assets/legal/Oxanium-OFL.txt.
+
+Also used: sherpa-onnx, Kokoro-82M, OpenCC, Filament, LiteRT-LM and RootEncoder (Apache License
+2.0) and espeak-ng data (GPL-3.0). The app lists all the libraries with their license texts, in
+Settings, About.
+
+Minecraft and its artwork belong to Mojang and Microsoft.
+NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.

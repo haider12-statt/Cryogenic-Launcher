@@ -47,7 +47,6 @@ import androidx.compose.ui.unit.dp
 import com.russoviller.cryogenic.R
 import com.russoviller.cryogenic.filemanager.ui.components.FmDialogSurface
 import com.russoviller.cryogenic.filemanager.ui.theme.fmSecondaryTextColor
-import com.russoviller.cryogenic.ui.components.ButtonPosition
 import com.russoviller.cryogenic.ui.components.PositionButton
 import com.russoviller.cryogenic.ui.components.PositionFilledTonalButton
 
@@ -194,11 +193,10 @@ fun FmConflictDialog(
 
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             PositionButton(
                 modifier = Modifier.fillMaxWidth(),
-                position = ButtonPosition.Top,
                 onClick = onOverwrite
             ) {
                 Text(stringResource(R.string.fm_conflict_overwrite))
@@ -206,7 +204,6 @@ fun FmConflictDialog(
 
             PositionButton(
                 modifier = Modifier.fillMaxWidth(),
-                position = ButtonPosition.Middle,
                 onClick = onKeepBoth
             ) {
                 Text(stringResource(R.string.fm_conflict_keep_both))
@@ -214,7 +211,6 @@ fun FmConflictDialog(
 
             PositionFilledTonalButton(
                 modifier = Modifier.fillMaxWidth(),
-                position = ButtonPosition.Bottom,
                 onClick = onSkip
             ) {
                 Text(stringResource(R.string.settings_gamepad_remapping_skip))

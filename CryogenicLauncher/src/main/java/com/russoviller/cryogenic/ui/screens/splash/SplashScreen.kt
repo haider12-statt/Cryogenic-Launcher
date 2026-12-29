@@ -18,37 +18,24 @@
 
 package com.russoviller.cryogenic.ui.screens.splash
 
-import androidx.compose.ui.res.imageResource
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.painter.BitmapPainter
-import com.russoviller.cryogenic.ui.components.CryoLogo
-import com.russoviller.cryogenic.ui.components.CryoAnimatedTitle
-import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.entryProvider
-import com.russoviller.cryogenic.R
 import com.russoviller.cryogenic.components.InstallableItem
 import com.russoviller.cryogenic.legal.AvailableAgreement
 import com.russoviller.cryogenic.ui.base.BaseScreen
-import com.russoviller.cryogenic.ui.components.AnimatedDirection
-import com.russoviller.cryogenic.ui.components.animated
-import com.russoviller.cryogenic.ui.components.rememberAnimatedContext
 import com.russoviller.cryogenic.ui.screens.NavStateHost
 import com.russoviller.cryogenic.ui.screens.NestedNavDisplay
+import com.russoviller.cryogenic.ui.screens.game.overshoot
+import com.russoviller.cryogenic.ui.screens.game.smooth
 import com.russoviller.cryogenic.ui.screens.rememberTransitionSpec
 import com.russoviller.cryogenic.viewmodel.SplashBackStackViewModel
 import kotlinx.coroutines.flow.StateFlow
@@ -67,7 +54,10 @@ fun SplashScreen(
     unpackItems: List<InstallableItem>,
     screenViewModel: SplashBackStackViewModel
 ) {
-    NavStateHost(rootKey = screenViewModel.splashScreen) {
+    //o túnel é um só atrás de todas as telas da entrada
+    val stage = rememberEntrance()
+    CompositionLocalProvider(LocalEntrance provides stage) { NavStateHost(rootKey = screenViewModel.splashScreen) {
+        EntranceStage(stage, Modifier.fillMaxSize())
         NavigationUI(
             modifier = Modifier.fillMaxSize(),
             startAllTask = startAllTask,
@@ -76,7 +66,7 @@ fun SplashScreen(
             unpackItems = unpackItems,
             screenViewModel = screenViewModel
         )
-    }
+    } }
 }
 
 @Composable
@@ -136,26 +126,11 @@ private fun LoadingScreen(
     BaseScreen(
         screenKey = SplashOperation.Loading,
         currentKey = screenViewModel.splashScreen.currentKey
-    ) { isVisible ->
-        val ctx = rememberAnimatedContext(isVisible = isVisible)
-
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .animated(ctx, from = AnimatedDirection.Bottom),
-            contentAlignment = Alignment.Center
-        ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                CryoLogo(modifier = Modifier.size(110.dp), floating = true)
-                CryoAnimatedTitle(fontSize = 24, letterSpacing = 5f)
-                LinearWavyProgressIndicator(
-                    modifier = Modifier.width(128.dp),
-                    wavelength = 32.dp
-                )
-            }
+    ) {
+        val stage = LocalEntrance.current; val t0 = remember { stage.time }
+        EntranceFrame {
+            //quase sempre isto passa num piscar: só a logo, que surge depois de um instante
+            LogoCore(stage, Modifier.align(Alignment.Center).size(150.dp), open = { overshoot(stage.time - t0, 0.12f, 0.55f, 1.3f) }, charge = { smooth(stage.time - t0, 0.2f, 1.4f) })
         }
     }
 }

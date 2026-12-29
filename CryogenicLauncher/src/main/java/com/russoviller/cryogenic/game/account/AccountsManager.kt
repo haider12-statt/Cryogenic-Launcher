@@ -41,6 +41,9 @@ import java.util.concurrent.CopyOnWriteArrayList
 
 private const val TAG = "AccountManager"
 
+/** De quanto em quanto tempo uma conta externa volta a ser conferida ao abrir o jogo */
+private const val EXTERNAL_SESSION_CHECK_INTERVAL = 6 * 60 * 60 * 1000L
+
 object AccountsManager {
     private val scope = CoroutineScope(Dispatchers.IO)
 
@@ -62,7 +65,8 @@ object AccountsManager {
     val refreshWardrobe = _refreshWardrobe.asStateFlow()
 
     //本次启动器会话内已通过服务端校验的账号
-    private val sessionValidatedAccounts: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    //valor = momento da validação: o token do Ely.by vence em 2 dias, com o Launcher aberto ou não
+    private val sessionValidatedAccounts = ConcurrentHashMap<String, Long>()
 
     private lateinit var database: AppDatabase
     private lateinit var accountDao: AccountDao
@@ -190,10 +194,10 @@ object AccountsManager {
      * 该账号在本次会话中是否已通过服务端校验
      */
     fun isSessionValidated(account: Account): Boolean =
-        sessionValidatedAccounts.contains(account.uniqueUUID)
+        sessionValidatedAccounts.containsKey(account.uniqueUUID)
 
     fun markSessionValidated(account: Account) {
-        sessionValidatedAccounts.add(account.uniqueUUID)
+        sessionValidatedAccounts[account.uniqueUUID] = System.currentTimeMillis()
     }
 
     /**
@@ -203,7 +207,8 @@ object AccountsManager {
         account.isNoLoginRequired() -> false
         account.isMicrosoftAccount() -> !isSessionValidated(account) ||
                 System.currentTimeMillis() > account.expiresAt - 5 * 60 * 1000
-        else -> !isSessionValidated(account)
+        else -> sessionValidatedAccounts[account.uniqueUUID]
+            ?.let { System.currentTimeMillis() - it !in 0..EXTERNAL_SESSION_CHECK_INTERVAL } ?: true
     }
 
     /**

@@ -53,13 +53,19 @@ import com.russoviller.cryogenic.ui.upgrade.UpgradeDialog
 import com.russoviller.cryogenic.ui.upgrade.UpgradeFilesDialog
 import com.russoviller.cryogenic.upgrade.GithubContentApi
 import com.russoviller.cryogenic.upgrade.RemoteData
-import com.russoviller.cryogenic.upgrade.TooFrequentOperationException
+import com.russoviller.cryogenic.upgrade.ReleaseInfo
+import com.russoviller.cryogenic.upgrade.UpdateStatus
+import com.russoviller.cryogenic.upgrade.parseReleaseApi
+import com.russoviller.cryogenic.upgrade.parseReleasePage
 import com.russoviller.cryogenic.utils.logging.Logger
 import com.russoviller.cryogenic.utils.network.safeBodyAsJson
 import com.russoviller.cryogenic.utils.network.withRetry
 import com.russoviller.cryogenic.utils.string.decodeBase64
 import io.ktor.client.request.get
+import io.ktor.http.HttpHeaders
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -85,7 +91,8 @@ sealed interface LauncherUpgradeOperation {
 private const val LATEST_VERSION = "latest_version_md.json"
 private const val LATEST_API_URL = "$URL_PROJECT_INFO/$LATEST_VERSION"
 const val CRYO_RELEASES_PAGE = "https://github.com/RussoViller/Cryogenic-Launcher/releases"
-private const val CRYO_RELEASES_API = "https://api.github.com/repos/RussoViller/Cryogenic-Launcher/releases/latest"
+private const val CRYO_REPO = "RussoViller/Cryogenic-Launcher"
+private const val CRYO_RELEASES_API = "https://api.github.com/repos/$CRYO_REPO/releases/latest"
 
 private val cryoVersionRegex = Regex("(?<![\\d.])(\\d{1,3})\\.(\\d{1,3})(?:\\.(\\d{1,3}))?(?![\\d.])")
 
@@ -122,14 +129,10 @@ fun cryoBuildArch(): RemoteData.RemoteFile.Arch = when (com.russoviller.cryogeni
     else -> RemoteData.RemoteFile.Arch.ALL
 }
 
-private fun parseGithubRelease(text: String): RemoteData {
-    val root = com.google.gson.JsonParser.parseString(text).asJsonObject
-    val tag = root.get("tag_name").asString
-    val name = root.get("name")?.takeIf { !it.isJsonNull }?.asString.orEmpty()
-    val assetNames = root.getAsJsonArray("assets")?.mapNotNull { it.asJsonObject.get("name")?.asString }.orEmpty()
+internal fun remoteDataOf(release: ReleaseInfo): RemoteData {
     //o título da release manda (ex.: "r1.8.3 - Part 2 HF"); sem título, o maior entre tag e APKs
-    val best = cryoVersionCode(name)?.let { name to it }
-        ?: (listOf(tag) + assetNames.filter { it.endsWith(".apk", ignoreCase = true) })
+    val best = cryoVersionCode(release.title)?.let { release.title to it }
+        ?: (listOf(release.tag) + release.assets.map { it.name }.filter { it.endsWith(".apk", ignoreCase = true) })
             .mapNotNull { c -> cryoVersionCode(c)?.let { c to it } }.maxByOrNull { it.second }
     val code = best?.second ?: 0
     val version = best?.let { (source, value) ->
@@ -137,36 +140,30 @@ private fun parseGithubRelease(text: String): RemoteData {
         val part = (value / 10) % 10
         val hotfix = if (value % 10 > 0) " HF" else ""
         (if (part > 0) "r$base - Part $part" else "r$base") + hotfix
-    } ?: tag
-    val body = root.get("body")?.takeIf { !it.isJsonNull }?.asString.orEmpty()
+    } ?: release.tag
     //cada APK atualiza para o mesmo tipo: normal → normal, IS → IS
     val thisIsIS = com.russoviller.cryogenic.BuildKeys.STORAGE_MODE == "is"
-    val assets = root.getAsJsonArray("assets")?.mapNotNull { element ->
-        val asset = element.asJsonObject
-        val name = asset.get("name")?.asString ?: return@mapNotNull null
-        if (!name.endsWith(".apk", ignoreCase = true)) return@mapNotNull null
-        if (isInternalStorageApk(name) != thisIsIS) return@mapNotNull null
+    val files = release.assets.filter { it.name.endsWith(".apk", ignoreCase = true) && isInternalStorageApk(it.name) == thisIsIS }.map { asset ->
         RemoteData.RemoteFile(
-            fileName = name,
-            uri = asset.get("browser_download_url").asString,
+            fileName = asset.name,
+            uri = asset.url,
             arch = when {
-                name.contains("arm64", ignoreCase = true) -> RemoteData.RemoteFile.Arch.ARM64
-                name.contains("armeabi-v7a", ignoreCase = true) || name.contains("arm32", ignoreCase = true) -> RemoteData.RemoteFile.Arch.ARM
-                name.contains("x86_64", ignoreCase = true) -> RemoteData.RemoteFile.Arch.X86_64
+                asset.name.contains("arm64", ignoreCase = true) -> RemoteData.RemoteFile.Arch.ARM64
+                asset.name.contains("armeabi-v7a", ignoreCase = true) || asset.name.contains("arm32", ignoreCase = true) -> RemoteData.RemoteFile.Arch.ARM
+                asset.name.contains("x86_64", ignoreCase = true) -> RemoteData.RemoteFile.Arch.X86_64
                 else -> RemoteData.RemoteFile.Arch.ALL
             },
-            size = asset.get("size")?.asLong ?: 0L
+            size = asset.size
         )
-    }.orEmpty()
-    val page = root.get("html_url")?.takeIf { !it.isJsonNull }?.asString ?: CRYO_RELEASES_PAGE
+    }
     return RemoteData(
         code = code,
         version = version,
-        createdAt = root.get("published_at")?.takeIf { !it.isJsonNull }?.asString.orEmpty(),
-        files = assets.ifEmpty {
-            listOf(RemoteData.RemoteFile(fileName = tag, uri = page, arch = RemoteData.RemoteFile.Arch.ALL))
+        createdAt = release.publishedAt,
+        files = files.ifEmpty {
+            listOf(RemoteData.RemoteFile(fileName = release.tag, uri = release.page, arch = RemoteData.RemoteFile.Arch.ALL))
         },
-        defaultBody = RemoteData.RemoteBody(language = "en", markdown = body.ifBlank { page }),
+        defaultBody = RemoteData.RemoteBody(language = "en", markdown = release.body.ifBlank { release.page }),
         bodies = emptyList()
     )
 }
@@ -208,13 +205,11 @@ class LauncherUpgradeViewModel: ViewModel() {
     /**
      * 在启动时，快速完成所有的检查
      */
-    fun checkOnAppStart(
-        onIsLatest: suspend () -> Unit = {}
-    ) {
+    fun checkOnAppStart() {
         viewModelScope.launch {
             if (
                 isWithinRateLimit(
-                    time = TimeUnit.HOURS.toMillis(1L),
+                    time = TimeUnit.MINUTES.toMillis(15L),
                     lastCheckTime = AllSettings.lastUpgradeCheck.getValue()
                 )
             ) {
@@ -222,75 +217,89 @@ class LauncherUpgradeViewModel: ViewModel() {
                 return@launch
             }
 
-            val data = fetchRemoteData()
-            if (data != null) {
+            checkMutex.withLock {
+                //logo ao abrir a internet pode ainda não estar pronta: tenta mais uma vez um pouco depois
+                val data = fetchRemoteData() ?: run { delay(20_000L); fetchRemoteData() } ?: return@withLock
                 checkForUpgrade(
                     data = data,
                     lastIgnored = AllSettings.lastIgnoredVersion.getValue(),
                     ignoreDismissedVersions = true, //启动时检查忽略用户已忽略的版本
                     onUpgrade = { data ->
                         operation = LauncherUpgradeOperation.Upgrade(data)
-                    },
-                    onIsLatest = onIsLatest
+                    }
                 )
+                //só conta quando deu certo: uma falha não pode adiar a próxima procura
+                updateLastCheckTime()
             }
-            updateLastCheckTime()
         }
     }
 
     /**
-     * 用户在设置内手动点击检查更新
-     * @param onInProgress 准备检查更新
-     * @param onIsLatest 当前启动器是最新版
+     * 用户在设置内手动点击检查更新，结果显示在更新卡片内（[UpdateStatus]）
      */
-    suspend fun checkManually(
-        onInProgress: suspend () -> Unit = {},
-        onIsLatest: suspend () -> Unit = {}
-    ): Boolean {
-        return checkMutex.withLock {
-            if (
-                isWithinRateLimit(
-                    time = TimeUnit.SECONDS.toMillis(5L),
-                    lastCheckTime = AllSettings.lastUpgradeCheck.getValue()
-                )
-            ) throw TooFrequentOperationException()
-
-            onInProgress()
-
-            val data = fetchRemoteData()
-            if (data != null) {
+    fun checkManually() {
+        if (UpdateStatus.current == UpdateStatus.Checking) return
+        UpdateStatus.current = UpdateStatus.Checking
+        viewModelScope.launch {
+            var status: UpdateStatus = UpdateStatus.Failed
+            try {
+                val data = fetchRemoteData() ?: return@launch
                 checkForUpgrade(
                     data = data,
                     lastIgnored = AllSettings.lastIgnoredVersion.getValue(),
                     ignoreDismissedVersions = false,
                     onUpgrade = { data ->
+                        status = UpdateStatus.Found(data.version)
                         operation = LauncherUpgradeOperation.Upgrade(data)
                     },
-                    onIsLatest = onIsLatest
+                    onIsLatest = { status = UpdateStatus.Latest(data.version) }
                 )
+                updateLastCheckTime()
+            } finally {
+                UpdateStatus.current = status
             }
-            updateLastCheckTime()
-            data != null
         }
     }
 
     /**
      * 从远端获取最新的启动器信息
+     * Primeiro a API; se ela recusar (limite de pedidos por hora) ou não responder, lê a página da release.
      */
     private suspend fun fetchRemoteData(): RemoteData? {
         return withContext(Dispatchers.IO) {
-            runCatching {
-                withRetry(logTag = "LauncherUpgrade", maxRetries = 2) {
-                    val text = GLOBAL_CLIENT.get(CRYO_RELEASES_API) {
-                        header("Accept", "application/vnd.github+json")
-                    }.bodyAsText()
-                    parseGithubRelease(text)
-                }
-            }.getOrElse { e ->
-                Logger.warning(TAG, "Failed to check for launcher upgrade!", e)
-                null
-            }
+            fetchFromApi() ?: fetchFromPage()
         }
+    }
+
+    internal suspend fun fetchFromApi(url: String = CRYO_RELEASES_API): RemoteData? = attempt("api") {
+        val text = GLOBAL_CLIENT.get(url) {
+            header("Accept", "application/vnd.github+json")
+        }.bodyAsText()
+        remoteDataOf(parseReleaseApi(text, CRYO_RELEASES_PAGE))
+    }
+
+    internal suspend fun fetchFromPage(): RemoteData? = attempt("page") {
+        withRetry(logTag = "LauncherUpgrade", maxRetries = 2) {
+            val html = getPage("$CRYO_RELEASES_PAGE/latest")
+            val tag = parseReleasePage(html, "", CRYO_REPO)?.tag ?: error("release page not recognized")
+            //sem a lista de arquivos ainda dá para avisar: o botão leva à página da release
+            val assets = attempt("assets") { getPage("$CRYO_RELEASES_PAGE/expanded_assets/$tag") }.orEmpty()
+            remoteDataOf(parseReleasePage(html, assets, CRYO_REPO)!!)
+        }
+    }
+
+    //o cliente geral pede JSON por padrão, e com esse pedido o GitHub não devolve a página
+    private suspend fun getPage(url: String): String = GLOBAL_CLIENT.get(url) {
+        headers[HttpHeaders.Accept] = "text/html"
+    }.bodyAsText()
+
+    private suspend fun <T : Any> attempt(source: String, block: suspend () -> T): T? = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Logger.warning(TAG, "Failed to check for launcher upgrade! ($source)", e)
+        null
     }
 
     /**

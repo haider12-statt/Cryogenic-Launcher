@@ -18,6 +18,9 @@
 
 package com.russoviller.cryogenic.ui.screens.content.download.game
 
+import com.russoviller.cryogenic.ui.components.cryoLiquid
+import com.russoviller.cryogenic.ui.components.GlassPill
+import com.russoviller.cryogenic.ui.components.glassTileOr
 import com.russoviller.cryogenic.ui.components.cryoGlow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.layout.height
@@ -252,26 +255,28 @@ fun <E> AddonListLayout(
     ) {
         Column(
             modifier = modifier
-                .then(if (selectedItem != null) Modifier.cryoGlowSafe() else Modifier)
-                .clip(chamfer)
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(
-                            accent.copy(alpha = if (selectedItem != null) 0.24f else 0.10f),
-                            CryoGlassColors.Navy.copy(alpha = 0.55f + 0.35f * fillFactor),
-                            CryoGlassColors.Deep.copy(alpha = 0.65f + 0.3f * fillFactor)
+                .then(if (selectedItem != null && !cryoLiquid) Modifier.cryoGlowSafe() else Modifier)
+                .glassTileOr(20.dp, active = selectedItem != null, accent = if (incompatibleSet.isNotEmpty() || error != null) CryoDanger else Color.Unspecified) {
+                    clip(chamfer)
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(
+                                    accent.copy(alpha = if (selectedItem != null) 0.24f else 0.10f),
+                                    CryoGlassColors.Navy.copy(alpha = 0.55f + 0.35f * fillFactor),
+                                    CryoGlassColors.Deep.copy(alpha = 0.65f + 0.3f * fillFactor)
+                                )
+                            )
                         )
-                    )
-                )
-                .border(
-                    if (selectedItem != null) 1.5.dp else 1.dp,
-                    when {
-                        incompatibleSet.isNotEmpty() || error != null -> Brush.linearGradient(listOf(CryoDanger.copy(alpha = 0.85f), CryoDanger.copy(alpha = 0.2f)))
-                        selectedItem != null -> cryoBorderBrush(1.3f)
-                        else -> cryoBorderBrush(0.55f)
-                    },
-                    chamfer
-                )
+                        .border(
+                            if (selectedItem != null) 1.5.dp else 1.dp,
+                            when {
+                                incompatibleSet.isNotEmpty() || error != null -> Brush.linearGradient(listOf(CryoDanger.copy(alpha = 0.85f), CryoDanger.copy(alpha = 0.2f)))
+                                selectedItem != null -> cryoBorderBrush(1.3f)
+                                else -> cryoBorderBrush(0.55f)
+                            },
+                            chamfer
+                        )
+                }
                 .fillMaxWidth()
         ) {
             AddonListHeader(
@@ -363,9 +368,11 @@ private fun <E> AddonListHeader(
         Box(
             modifier = Modifier
                 .size(44.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(safeRadialGradient(listOf(accent.copy(alpha = 0.28f), CryoGlassColors.Deep.copy(alpha = 0.95f))))
-                .border(1.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(12.dp)),
+                .glassTileOr(14.dp, accent = accent) {
+                    clip(RoundedCornerShape(12.dp))
+                        .background(safeRadialGradient(listOf(accent.copy(alpha = 0.28f), CryoGlassColors.Deep.copy(alpha = 0.95f))))
+                        .border(1.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+                },
             contentAlignment = Alignment.Center
         ) {
             Image(
@@ -447,9 +454,10 @@ private fun <E> AddonListHeader(
                         .clip(pillShape)
                         .then(
                             if (filled) Modifier.cryoBackground(cryoGradient())
-                            else Modifier
-                                .background((if (blocked) CryoDanger else CryoGlassColors.Frost).copy(alpha = 0.08f))
-                                .border(1.dp, (if (blocked) CryoDanger else CryoGlassColors.Frost).copy(alpha = 0.45f), pillShape)
+                            else Modifier.glassTileOr(12.dp, accent = if (blocked) CryoDanger else Color.Unspecified) {
+                                background((if (blocked) CryoDanger else CryoGlassColors.Frost).copy(alpha = 0.08f))
+                                    .border(1.dp, (if (blocked) CryoDanger else CryoGlassColors.Frost).copy(alpha = 0.45f), pillShape)
+                            }
                         )
                         .clickable(enabled = enabled, onClick = onClick)
                         .padding(horizontal = 12.dp),
@@ -500,8 +508,10 @@ private fun AddonCircleButton(iconRes: Int, description: String, tint: Color, on
     Box(
         modifier = Modifier
             .size(34.dp)
-            .clip(CircleShape)
-            .border(1.dp, tint.copy(alpha = 0.45f), CircleShape)
+            .glassTileOr(GlassPill) {
+                clip(CircleShape)
+                    .border(1.dp, tint.copy(alpha = 0.45f), CircleShape)
+            }
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -527,17 +537,19 @@ fun AddonListItem(
     val shape = cryoChamferShape(10.dp)
     Row(
         modifier = modifier
-            .clip(shape)
-            .background(
-                Brush.horizontalGradient(
-                    listOf(
-                        (if (selected) CryoGlassColors.Aurora else ice).copy(alpha = if (selected) 0.24f else 0.06f),
-                        CryoGlassColors.Navy.copy(alpha = 0.7f),
-                        CryoGlassColors.Deep.copy(alpha = 0.85f)
+            .glassTileOr(16.dp, active = selected) {
+                clip(shape)
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(
+                                (if (selected) CryoGlassColors.Aurora else ice).copy(alpha = if (selected) 0.24f else 0.06f),
+                                CryoGlassColors.Navy.copy(alpha = 0.7f),
+                                CryoGlassColors.Deep.copy(alpha = 0.85f)
+                            )
+                        )
                     )
-                )
-            )
-            .border(1.dp, if (selected) cryoBorderBrush(1.3f) else cryoBorderBrush(0.4f), shape)
+                    .border(1.dp, if (selected) cryoBorderBrush(1.3f) else cryoBorderBrush(0.4f), shape)
+            }
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -571,7 +583,7 @@ fun AddonListItem(
                 .clip(CircleShape)
                 .then(
                     if (selected) Modifier.cryoBackground(cryoGradient())
-                    else Modifier.border(1.dp, ice.copy(alpha = 0.35f), CircleShape)
+                    else Modifier.glassTileOr(GlassPill) { border(1.dp, ice.copy(alpha = 0.35f), CircleShape) }
                 ),
             contentAlignment = Alignment.Center
         ) {

@@ -24,6 +24,8 @@
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
     <!-- Painel da Live (TikTok): captura da tela, microfone e botão flutuante -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <!-- só avisa se a sala da Hyoka está sendo gravada ou transmitida (Android 15+), para ela pesar menos -->
+    <uses-permission android:name="android.permission.DETECT_SCREEN_RECORDING" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE"/>
@@ -161,6 +163,22 @@
             android:enableOnBackInvokedCallback="true"
             android:exported="false" />
 
+        <!-- Multiplayer Terracotta (EasyTier): túnel VPN da sala, no processo do jogo -->
+        <service
+            android:name=".terracotta.TerracottaVPNService"
+            android:permission="android.permission.BIND_VPN_SERVICE"
+            android:exported="true"
+            android:process=":game"
+            android:foregroundServiceType="specialUse"
+            tools:ignore="VpnServicePolicy">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_TYPE"
+                android:value="Establish VPN tunnel for the multiplayer feature" />
+            <intent-filter>
+                <action android:name="android.net.VpnService" />
+            </intent-filter>
+        </service>
+
         <service
             android:name=".game.media.CryoMediaListenerService"
             android:exported="true"
@@ -259,6 +277,9 @@
         </intent>
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
         </intent>
         <package android:name="com.discord"/>
         <intent>

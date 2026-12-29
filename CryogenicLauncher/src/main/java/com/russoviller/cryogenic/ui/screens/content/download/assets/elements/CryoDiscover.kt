@@ -1,5 +1,28 @@
+/*
+ * Cryogenic Launcher
+ * Copyright (C) 2026 RussoViller
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/gpl-3.0.txt>.
+ *
+ * Additional terms under Section 7 of the License: see RVCLapk1.2.md, Section 3.
+ */
+
 package com.russoviller.cryogenic.ui.screens.content.download.assets.elements
 
+import com.russoviller.cryogenic.ui.components.GlassPill
+import com.russoviller.cryogenic.ui.components.glassTileOr
+import com.russoviller.cryogenic.ui.components.glassPanelOr
+import com.russoviller.cryogenic.ui.components.cryoSmokedGlass
 import coil3.request.crossfade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -13,6 +36,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -70,7 +96,6 @@ import com.russoviller.cryogenic.ui.components.cryoBackground
 import com.russoviller.cryogenic.ui.components.cryoBorderBrush
 import com.russoviller.cryogenic.ui.components.cryoGradient
 import com.russoviller.cryogenic.ui.components.cryoLiquid
-import com.russoviller.cryogenic.ui.components.cryoLiquidRim
 import com.russoviller.cryogenic.game.download.assets.favorites.FavoriteProjectsRepository
 import com.russoviller.cryogenic.game.download.assets.utils.getMcmodTitle
 import com.russoviller.cryogenic.utils.formatNumberByLocale
@@ -82,11 +107,11 @@ import org.jackhuang.hmcl.addon.AddonProjectInfo
  * verticais e paginação flutuante. Tudo com cantos redondos por igual.
  */
 
-/** Fundo de vidro arredondado usado pelas peças do Discover. */
+/** Fundo de vidro arredondado usado pelas peças do Discover: no Liquid Glass, o vidro fumê do 2.0. */
 @Composable
 internal fun Modifier.discoverGlass(radius: androidx.compose.ui.unit.Dp = 24.dp, strong: Boolean = false): Modifier {
+    if (cryoLiquid) return this.cryoSmokedGlass(radius, depth = if (strong) 1.3f else 1.2f, glow = false)
     val shape = RoundedCornerShape(radius)
-    val liquid = cryoLiquid
     return this
         .clip(shape)
         .background(
@@ -97,12 +122,12 @@ internal fun Modifier.discoverGlass(radius: androidx.compose.ui.unit.Dp = 24.dp,
                 )
             )
         )
-        .border(1.dp, if (liquid) cryoLiquidRim(0.55f) else Brush.linearGradient(listOf(CryoGlassColors.Ice.copy(alpha = 0.45f), CryoGlassColors.Ice.copy(alpha = 0.10f))), shape)
+        .border(1.dp, Brush.linearGradient(listOf(CryoGlassColors.Ice.copy(alpha = 0.45f), CryoGlassColors.Ice.copy(alpha = 0.10f))), shape)
 }
 
 /**
- * Barra de comando: campo de busca grande, troca de plataforma, ordem e o botão que abre o painel
- * de filtros (com o número de filtros ativos).
+ * Barra de comando: campo de busca grande com o botão Pesquisar e o botão que mostra/esconde o
+ * painel lateral de filtros (com o número de filtros ativos). Plataforma e ordem ficam no painel.
  */
 @Composable
 fun DiscoverCommandBar(
@@ -110,11 +135,6 @@ fun DiscoverCommandBar(
     searchName: String,
     onSearchNameChange: (String) -> Unit,
     onSearch: () -> Unit,
-    enablePlatform: Boolean,
-    platform: Platform,
-    onPlatformChange: (Platform) -> Unit,
-    sortField: PlatformSortField,
-    onSortFieldChange: (PlatformSortField) -> Unit,
     activeFilters: Int,
     filtersOpen: Boolean,
     onToggleFilters: () -> Unit
@@ -122,23 +142,25 @@ fun DiscoverCommandBar(
     val focus = LocalFocusManager.current
     Row(
         modifier = modifier
-            .height(56.dp)
-            .discoverGlass(28.dp, strong = true)
-            .padding(horizontal = 6.dp),
+            .height(58.dp)
+            .discoverGlass(29.dp, strong = true)
+            .padding(horizontal = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         //busca
         Row(
             modifier = Modifier
                 .weight(1f)
                 .height(44.dp)
-                .clip(CircleShape)
-                .background(Color.Black.copy(alpha = 0.22f))
-                .border(1.dp, CryoGlassColors.Ice.copy(alpha = 0.25f), CircleShape)
-                .padding(start = 12.dp, end = 4.dp),
+                .glassTileOr(GlassPill) {
+                    clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.26f))
+                        .border(1.dp, CryoGlassColors.Ice.copy(alpha = if (searchName.isEmpty()) 0.25f else 0.6f), CircleShape)
+                }
+                .padding(start = 14.dp, end = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Icon(modifier = Modifier.size(20.dp), painter = painterResource(R.drawable.ic_search), contentDescription = null, tint = CryoGlassColors.Ice)
             Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
@@ -167,77 +189,31 @@ fun DiscoverCommandBar(
                     onSearch()
                 }
             }
-            DiscoverOrb(iconRes = R.drawable.ic_arrow_right_rounded, size = 36, active = true) {
-                focus.clearFocus()
-                onSearch()
-            }
-        }
-        //plataforma
-        if (enablePlatform) {
+            //botão Pesquisar: pílula com ícone e texto, mais fácil de achar e de tocar
             Row(
                 modifier = Modifier
-                    .height(44.dp)
+                    .height(36.dp)
                     .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.22f))
-                    .border(1.dp, CryoGlassColors.Ice.copy(alpha = 0.25f), CircleShape)
-                    .padding(3.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Platform.available.forEach { p ->
-                    val selected = p == platform
-                    Box(
-                        modifier = Modifier
-                            .height(38.dp)
-                            .clip(CircleShape)
-                            .then(if (selected) Modifier.cryoBackground(cryoGradient()) else Modifier)
-                            .clickable(enabled = !selected) { onPlatformChange(p) }
-                            .padding(horizontal = 12.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = p.displayName,
-                            style = MaterialTheme.typography.labelMedium.copy(shadow = null),
-                            fontWeight = FontWeight.Black,
-                            color = if (selected) CryoGlassColors.Deep else CryoGlassColors.Frost,
-                            maxLines = 1
-                        )
+                    .cryoBackground(cryoGradient())
+                    .clickable {
+                        focus.clearFocus()
+                        onSearch()
                     }
-                }
-            }
-        }
-        //ordem
-        var sortOpen by remember { mutableStateOf(false) }
-        Box {
-            DiscoverPill(
-                iconRes = R.drawable.ic_sort,
-                text = stringResource(sortField.getDisplayName()),
-                active = false,
-                onClick = { sortOpen = true }
-            )
-            DropdownMenu(
-                expanded = sortOpen,
-                onDismissRequest = { sortOpen = false },
-                shape = RoundedCornerShape(18.dp),
-                containerColor = CryoGlassColors.Deep
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                PlatformSortField.entries.forEach { field ->
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = stringResource(field.getDisplayName()),
-                                fontWeight = if (field == sortField) FontWeight.Black else FontWeight.Normal,
-                                color = if (field == sortField) CryoGlassColors.Ice else Color.White
-                            )
-                        },
-                        onClick = {
-                            sortOpen = false
-                            if (field != sortField) onSortFieldChange(field)
-                        }
-                    )
-                }
+                Icon(modifier = Modifier.size(17.dp), painter = painterResource(R.drawable.ic_search), contentDescription = null, tint = CryoGlassColors.Deep)
+                Text(
+                    text = stringResource(R.string.generic_search),
+                    style = MaterialTheme.typography.labelLarge.copy(shadow = null),
+                    fontWeight = FontWeight.Black,
+                    color = CryoGlassColors.Deep,
+                    maxLines = 1
+                )
             }
         }
-        //filtros
+        //mostrar/esconder o painel de filtros
         Box {
             DiscoverPill(
                 iconRes = R.drawable.ic_filter_alt_outlined,
@@ -262,6 +238,215 @@ fun DiscoverCommandBar(
                         color = Color.White
                     )
                 }
+            }
+        }
+    }
+}
+
+/** Título de uma seção do painel lateral. */
+@Composable
+fun DiscoverSectionTitle(text: String, modifier: Modifier = Modifier) {
+    Text(
+        modifier = modifier.padding(start = 4.dp),
+        text = text.uppercase(),
+        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp, shadow = null),
+        fontWeight = FontWeight.Black,
+        color = CryoGlassColors.Ice.copy(alpha = 0.85f),
+        maxLines = 1
+    )
+}
+
+/** Troca de plataforma (Modrinth/CurseForge) ocupando a largura do painel. */
+@Composable
+fun DiscoverPlatformSwitch(
+    modifier: Modifier = Modifier,
+    platform: Platform,
+    onPlatformChange: (Platform) -> Unit
+) {
+    Row(
+        modifier = modifier
+            .height(42.dp)
+            .glassTileOr(GlassPill) {
+                clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.24f))
+                    .border(1.dp, CryoGlassColors.Ice.copy(alpha = 0.25f), CircleShape)
+            }
+            .padding(3.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Platform.available.forEach { p ->
+            val selected = p == platform
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(CircleShape)
+                    .then(if (selected) Modifier.cryoBackground(cryoGradient()) else Modifier)
+                    .clickable(enabled = !selected) { onPlatformChange(p) },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = p.displayName,
+                    style = MaterialTheme.typography.labelMedium.copy(shadow = null),
+                    fontWeight = FontWeight.Black,
+                    color = if (selected) CryoGlassColors.Deep else CryoGlassColors.Frost,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Campo da versão do jogo no painel lateral: pílula igual à da ordem, com as versões sugeridas
+ * em chips logo abaixo enquanto o campo está em foco (toque num chip para aplicar).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun DiscoverVersionField(
+    modifier: Modifier = Modifier,
+    value: String,
+    onValueChange: (String) -> Unit,
+    suggestions: List<String>,
+    onSearch: () -> Unit
+) {
+    val focus = LocalFocusManager.current
+    var focused by remember { mutableStateOf(false) }
+    val shown = remember(suggestions, value) {
+        suggestions.asSequence().filter { it != value }.take(12).toList()
+    }
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(42.dp)
+                .glassTileOr(GlassPill, active = focused) {
+                    clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.24f))
+                        .border(1.dp, CryoGlassColors.Ice.copy(alpha = if (focused) 0.8f else 0.3f), CircleShape)
+                }
+                .padding(start = 14.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(modifier = Modifier.size(18.dp), painter = painterResource(R.drawable.ic_search), contentDescription = null, tint = CryoGlassColors.Ice)
+            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                if (value.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.cryo_discover_version_hint),
+                        style = MaterialTheme.typography.labelLarge.copy(shadow = null),
+                        color = CryoGlassColors.Frost.copy(alpha = 0.5f),
+                        maxLines = 1
+                    )
+                }
+                BasicTextField(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusChanged { focused = it.isFocused },
+                    value = value,
+                    onValueChange = onValueChange,
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.labelLarge.copy(color = Color.White, fontWeight = FontWeight.Bold, shadow = null),
+                    cursorBrush = SolidColor(CryoGlassColors.Ice),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { focus.clearFocus(); onSearch() })
+                )
+            }
+            if (value.isNotEmpty()) {
+                DiscoverOrb(iconRes = R.drawable.ic_close, size = 32, active = false) {
+                    onValueChange("")
+                    focus.clearFocus()
+                    onSearch()
+                }
+            }
+        }
+        AnimatedVisibility(visible = focused && shown.isNotEmpty()) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                shown.forEach { version ->
+                    Text(
+                        modifier = Modifier
+                            .glassTileOr(GlassPill) {
+                                clip(CircleShape)
+                                    .background(CryoGlassColors.Ice.copy(alpha = 0.14f))
+                                    .border(1.dp, CryoGlassColors.Ice.copy(alpha = 0.4f), CircleShape)
+                            }
+                            .clickable {
+                                onValueChange(version)
+                                focus.clearFocus()
+                                onSearch()
+                            }
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        text = version,
+                        style = MaterialTheme.typography.labelMedium.copy(shadow = null),
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Ordem dos resultados: pílula larga que abre um menu com as opções. */
+@Composable
+fun DiscoverSortSelector(
+    modifier: Modifier = Modifier,
+    sortField: PlatformSortField,
+    onSortFieldChange: (PlatformSortField) -> Unit
+) {
+    var sortOpen by remember { mutableStateOf(false) }
+    Box(modifier = modifier) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(42.dp)
+                .glassTileOr(GlassPill, active = sortOpen) {
+                    clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.24f))
+                        .border(1.dp, CryoGlassColors.Ice.copy(alpha = if (sortOpen) 0.8f else 0.3f), CircleShape)
+                }
+                .clickable { sortOpen = true }
+                .padding(start = 14.dp, end = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(modifier = Modifier.size(18.dp), painter = painterResource(R.drawable.ic_sort), contentDescription = null, tint = CryoGlassColors.Ice)
+            Text(
+                modifier = Modifier.weight(1f),
+                text = stringResource(sortField.getDisplayName()),
+                style = MaterialTheme.typography.labelLarge.copy(shadow = null),
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Icon(modifier = Modifier.size(18.dp), painter = painterResource(R.drawable.ic_arrow_drop_down_rounded), contentDescription = null, tint = CryoGlassColors.Frost)
+        }
+        DropdownMenu(
+            expanded = sortOpen,
+            onDismissRequest = { sortOpen = false },
+            shape = RoundedCornerShape(18.dp),
+            containerColor = CryoGlassColors.Deep
+        ) {
+            PlatformSortField.entries.forEach { field ->
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = stringResource(field.getDisplayName()),
+                            fontWeight = if (field == sortField) FontWeight.Black else FontWeight.Normal,
+                            color = if (field == sortField) CryoGlassColors.Ice else Color.White
+                        )
+                    },
+                    onClick = {
+                        sortOpen = false
+                        if (field != sortField) onSortFieldChange(field)
+                    }
+                )
             }
         }
     }
@@ -296,9 +481,11 @@ private fun RemovableChip(text: String, onRemove: () -> Unit) {
     Row(
         modifier = Modifier
             .height(30.dp)
-            .clip(CircleShape)
-            .background(CryoGlassColors.Ice.copy(alpha = 0.16f))
-            .border(1.dp, CryoGlassColors.Ice.copy(alpha = 0.6f), CircleShape)
+            .glassPanelOr(GlassPill) {
+                clip(CircleShape)
+                    .background(CryoGlassColors.Ice.copy(alpha = 0.16f))
+                    .border(1.dp, CryoGlassColors.Ice.copy(alpha = 0.6f), CircleShape)
+            }
             .clickable(onClick = onRemove)
             .padding(start = 12.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -318,7 +505,7 @@ internal fun DiscoverOrb(iconRes: Int, size: Int, active: Boolean, enabled: Bool
             .clip(CircleShape)
             .then(
                 if (active) Modifier.cryoBackground(cryoGradient())
-                else Modifier.background(CryoGlassColors.Ice.copy(alpha = 0.12f))
+                else Modifier.glassTileOr(GlassPill) { background(CryoGlassColors.Ice.copy(alpha = 0.12f)) }
             )
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center
@@ -340,9 +527,9 @@ private fun DiscoverPill(iconRes: Int, text: String, active: Boolean, onClick: (
             .clip(CircleShape)
             .then(
                 if (active) Modifier.cryoBackground(cryoGradient())
-                else Modifier.background(Color.Black.copy(alpha = 0.22f))
+                else Modifier.glassTileOr(GlassPill) { background(Color.Black.copy(alpha = 0.22f)) }
             )
-            .border(1.dp, CryoGlassColors.Ice.copy(alpha = if (active) 0.9f else 0.3f), CircleShape)
+            .then(if (cryoLiquid) Modifier else Modifier.border(1.dp, CryoGlassColors.Ice.copy(alpha = if (active) 0.9f else 0.3f), CircleShape))
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -362,7 +549,7 @@ private fun DiscoverPill(iconRes: Int, text: String, active: Boolean, onClick: (
 }
 
 
-/** Grade de resultados (cartões verticais). */
+/** Lista de resultados: um cartão largo abaixo do outro (uma coluna). */
 @Composable
 fun DiscoverGrid(
     modifier: Modifier = Modifier,
@@ -377,7 +564,7 @@ fun DiscoverGrid(
     LazyVerticalGrid(
         modifier = modifier,
         state = state,
-        columns = GridCells.Adaptive(250.dp),
+        columns = GridCells.Fixed(1),
         contentPadding = contentPadding,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -387,7 +574,7 @@ fun DiscoverGrid(
             val iconUrl = remember(item) { item.platformIconUrl() }
             val bannerUrl = remember(item) { item.platformBannerUrl() }
             val categories = remember(item, classes) { item.platformCategories(classes)?.sortedWith { o1, o2 -> o1.index() - o2.index() } }
-            DiscoverCard(
+            DiscoverRowCard(
                 platform = platform,
                 title = mcmod.getMcmodTitle(item.platformTitle(), context),
                 description = item.platformDescription(),
@@ -450,9 +637,11 @@ fun DiscoverCard(
                         .align(Alignment.TopEnd)
                         .padding(12.dp)
                         .size(34.dp)
-                        .clip(CircleShape)
-                        .background(if (isFavorite) Color(0xFFFF6B8A).copy(alpha = 0.35f) else Color.Black.copy(alpha = 0.35f))
-                        .border(1.dp, if (isFavorite) Color(0xFFFF8FA6) else CryoGlassColors.Ice.copy(alpha = 0.4f), CircleShape)
+                        .glassTileOr(GlassPill, active = isFavorite, accent = if (isFavorite) Color(0xFFFF6B8A) else Color.Unspecified) {
+                            clip(CircleShape)
+                                .background(if (isFavorite) Color(0xFFFF6B8A).copy(alpha = 0.35f) else Color.Black.copy(alpha = 0.35f))
+                                .border(1.dp, if (isFavorite) Color(0xFFFF8FA6) else CryoGlassColors.Ice.copy(alpha = 0.4f), CircleShape)
+                        }
                         .clickable(onClick = fav),
                     contentAlignment = Alignment.Center
                 ) {
@@ -568,8 +757,175 @@ fun DiscoverCard(
 }
 
 private val DISCOVER_CARD_HEIGHT = 268.dp
+private val DISCOVER_ROW_HEIGHT = 132.dp
+private val DISCOVER_ROW_BANNER_WIDTH = 176.dp
 private val DISCOVER_BANNER_HEIGHT = 96.dp
 private val DISCOVER_ICON_SIZE = 66.dp
+
+/**
+ * Cartão largo da lista: banner com o ícone à esquerda; título, autor, descrição e etiquetas no
+ * meio; favorito, downloads e "instalado" à direita.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun DiscoverRowCard(
+    modifier: Modifier = Modifier,
+    platform: Platform,
+    title: String,
+    description: String,
+    iconUrl: String?,
+    author: String?,
+    downloads: Long,
+    modloaders: List<PlatformDisplayLabel>?,
+    categories: List<PlatformFilterCode>?,
+    isInstalled: Boolean,
+    isFavorite: Boolean,
+    onFavoriteClick: (() -> Unit)?,
+    onClick: () -> Unit,
+    bannerUrl: String? = null
+) {
+    val context = LocalContext.current
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(DISCOVER_ROW_HEIGHT)
+            .discoverGlass(24.dp)
+            .clickable(onClick = onClick)
+            .padding(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .width(DISCOVER_ROW_BANNER_WIDTH)
+                .fillMaxHeight()
+        ) {
+            DiscoverBanner(
+                modifier = Modifier.matchParentSize(),
+                bannerUrl = bannerUrl,
+                requestWidth = 520,
+                requestHeight = 320
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(8.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(CryoGlassColors.Deep)
+                    .border(2.dp, cryoBorderBrush(), RoundedCornerShape(18.dp))
+                    .padding(3.dp)
+            ) {
+                AssetsIcon(
+                    modifier = Modifier.clip(RoundedCornerShape(15.dp)),
+                    size = 58.dp,
+                    iconUrl = iconUrl
+                )
+            }
+            Text(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(8.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.45f))
+                    .padding(horizontal = 9.dp, vertical = 3.dp),
+                text = platform.displayName,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, shadow = null),
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+                maxLines = 1
+            )
+        }
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .padding(vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    modifier = Modifier.weight(1f, fill = false),
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Black,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                author?.let {
+                    Text(
+                        modifier = Modifier.weight(1f, fill = false),
+                        text = it,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = CryoGlassColors.Ice.copy(alpha = 0.9f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Text(
+                modifier = Modifier.weight(1f),
+                text = description,
+                style = MaterialTheme.typography.bodySmall,
+                color = CryoGlassColors.Frost.copy(alpha = 0.78f),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                maxLines = 1
+            ) {
+                modloaders?.take(4)?.forEach { CryoTag(text = it.getDisplayName(), accent = CryoGlassColors.Ice) }
+                categories?.take(3)?.forEach { CryoTag(text = stringResource(it.getDisplayName()), muted = true) }
+            }
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxHeight()
+                .padding(top = 2.dp, end = 4.dp, bottom = 4.dp),
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            onFavoriteClick?.let { fav ->
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .glassTileOr(GlassPill, active = isFavorite, accent = if (isFavorite) Color(0xFFFF6B8A) else Color.Unspecified) {
+                            clip(CircleShape)
+                                .background(if (isFavorite) Color(0xFFFF6B8A).copy(alpha = 0.3f) else Color.Black.copy(alpha = 0.3f))
+                                .border(1.dp, if (isFavorite) Color(0xFFFF8FA6) else CryoGlassColors.Ice.copy(alpha = 0.4f), CircleShape)
+                        }
+                        .clickable(onClick = fav),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        modifier = Modifier.size(18.dp),
+                        painter = painterResource(if (isFavorite) R.drawable.ic_favorite_filled else R.drawable.ic_favorite_outlined),
+                        contentDescription = null,
+                        tint = if (isFavorite) Color(0xFFFF8FA6) else CryoGlassColors.Frost
+                    )
+                }
+            } ?: Spacer(Modifier.size(34.dp))
+            if (isInstalled) InstalledModBadge()
+            Row(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .cryoBackground(cryoGradient())
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(modifier = Modifier.size(14.dp), painter = painterResource(R.drawable.ic_download_2_outlined), contentDescription = null, tint = CryoGlassColors.Deep)
+                Text(
+                    text = formatNumberByLocale(context, downloads),
+                    style = MaterialTheme.typography.labelMedium.copy(shadow = null),
+                    fontWeight = FontWeight.Black,
+                    color = CryoGlassColors.Deep
+                )
+            }
+        }
+    }
+}
 
 /**
  * Banner do projeto (galeria em destaque do Modrinth / primeira captura do CurseForge). Sem banner,

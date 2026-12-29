@@ -1,9 +1,29 @@
+/*
+ * Cryogenic Launcher
+ * Copyright (C) 2026 RussoViller
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/gpl-3.0.txt>.
+ *
+ * Additional terms under Section 7 of the License: see RVCLapk1.2.md, Section 3.
+ */
+
 package com.russoviller.cryogenic.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -35,6 +55,9 @@ private enum class CryoButtonKind { Primary, Tonal, Outlined }
 
 private val CryoButtonShape = RoundedCornerShape(14.dp)
 
+/** Até onde o brilho do botão vai (reservado em volta dele). */
+private val CryoButtonGlowSpace = 5.dp
+
 @Composable
 private fun CryoButtonBase(
     kind: CryoButtonKind,
@@ -46,6 +69,7 @@ private fun CryoButtonBase(
     border: BorderStroke?,
     contentPadding: PaddingValues,
     interactionSource: MutableInteractionSource?,
+    onLongClick: (() -> Unit)? = null,
     content: @Composable RowScope.() -> Unit
 ) {
     val buttonShape = shape ?: CryoButtonShape
@@ -74,18 +98,29 @@ private fun CryoButtonBase(
     val textStyle = if (kind == CryoButtonKind.Primary || custom != null) baseStyle.copy(shadow = null) else baseStyle
     Row(
         modifier = modifier
+            //espaço do brilho: fica dentro da área do botão (o menu em volta não corta mais a ponta do brilho)
+            .padding(CryoButtonGlowSpace)
             .defaultMinSize(minWidth = 64.dp, minHeight = 40.dp)
             .alpha(if (enabled) 1f else 0.4f)
-            .cryoGlow(14.dp, selected = kind == CryoButtonKind.Primary, strength = 0.9f)
+            .cryoGlow(14.dp, selected = kind == CryoButtonKind.Primary, strength = 0.9f, maxSpread = CryoButtonGlowSpace)
             .clip(buttonShape)
             .cryoBackground(fill)
             .border(if (kind == CryoButtonKind.Primary) 1.5.dp else 1.dp, borderBrush, buttonShape)
-            .clickable(
-                enabled = enabled,
-                role = Role.Button,
-                interactionSource = interactionSource,
-                indication = androidx.compose.material3.ripple(),
-                onClick = onClick
+            .then(
+                if (onLongClick == null) Modifier.clickable(
+                    enabled = enabled,
+                    role = Role.Button,
+                    interactionSource = interactionSource,
+                    indication = androidx.compose.material3.ripple(),
+                    onClick = onClick
+                ) else Modifier.combinedClickable(
+                    enabled = enabled,
+                    role = Role.Button,
+                    interactionSource = interactionSource,
+                    indication = androidx.compose.material3.ripple(),
+                    onLongClick = onLongClick,
+                    onClick = onClick
+                )
             )
             .padding(contentPadding),
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
@@ -112,7 +147,7 @@ fun CryoButton(
     contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
     interactionSource: MutableInteractionSource? = null,
     content: @Composable RowScope.() -> Unit
-) = CryoButtonBase(CryoButtonKind.Primary, onClick, modifier, enabled, shape, colors, border, contentPadding, interactionSource, content)
+) = CryoButtonBase(CryoButtonKind.Primary, onClick, modifier, enabled, shape, colors, border, contentPadding, interactionSource, content = content)
 
 @Composable
 fun CryoTonalButton(
@@ -125,8 +160,9 @@ fun CryoTonalButton(
     border: BorderStroke? = null,
     contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
     interactionSource: MutableInteractionSource? = null,
+    onLongClick: (() -> Unit)? = null,
     content: @Composable RowScope.() -> Unit
-) = CryoButtonBase(CryoButtonKind.Tonal, onClick, modifier, enabled, shape, colors, border, contentPadding, interactionSource, content)
+) = CryoButtonBase(CryoButtonKind.Tonal, onClick, modifier, enabled, shape, colors, border, contentPadding, interactionSource, onLongClick, content)
 
 @Composable
 fun CryoOutlinedButton(
@@ -140,4 +176,4 @@ fun CryoOutlinedButton(
     contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
     interactionSource: MutableInteractionSource? = null,
     content: @Composable RowScope.() -> Unit
-) = CryoButtonBase(CryoButtonKind.Outlined, onClick, modifier, enabled, shape, colors, border, contentPadding, interactionSource, content)
+) = CryoButtonBase(CryoButtonKind.Outlined, onClick, modifier, enabled, shape, colors, border, contentPadding, interactionSource, content = content)

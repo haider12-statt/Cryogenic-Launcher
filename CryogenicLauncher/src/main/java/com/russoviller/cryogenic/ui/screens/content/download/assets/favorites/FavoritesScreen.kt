@@ -21,6 +21,8 @@
 
 package com.russoviller.cryogenic.ui.screens.content.download.assets.favorites
 
+import com.russoviller.cryogenic.ui.components.glassGemOr
+import com.russoviller.cryogenic.ui.components.glassTileOr
 import com.russoviller.cryogenic.ui.screens.content.download.assets.elements.discoverGlass
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.background
@@ -447,10 +449,11 @@ private fun FavoriteCategoryChip(
         modifier = Modifier
             .clip(shape)
             .then(
-                if (selected) Modifier.background(Brush.horizontalGradient(listOf(ice, aurora)))
-                else Modifier
-                    .background(CryoGlassColors.Deep.copy(alpha = 0.45f))
-                    .border(1.dp, ice.copy(alpha = 0.35f), shape)
+                if (selected) Modifier.glassGemOr(12.dp) { background(Brush.horizontalGradient(listOf(ice, aurora))) }
+                else Modifier.glassTileOr(12.dp) {
+                    background(CryoGlassColors.Deep.copy(alpha = 0.45f))
+                        .border(1.dp, ice.copy(alpha = 0.35f), shape)
+                }
             )
             .clickable(onClick = onClick)
             .alpha(if (count == 0 && !selected) 0.55f else 1f)

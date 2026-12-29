@@ -38,6 +38,9 @@ void *SDL_EGL_GetProcAddress(const char *proc);
 // egl_bridge.c（libpojavexec.so），SDL 路径下经 EGL 交换代理计帧
 void calculateFPS(void);
 
+// gpu_timer.c（libpojavexec.so）：uso da GPU, medido em volta da troca de quadro
+#include "ctxbridges/gpu_timer.h"
+
 // input_bridge_v3.c（libpojavexec.so），SDL 主窗口创建/销毁时同步指针，供文本输入通道判定渲染路径
 void sdlBridgeSetPrimaryWindow(struct SDL_Window *window);
 
@@ -257,7 +260,18 @@ static EGLBoolean proxyEglSwapBuffers(EGLDisplay dpy, void *surface) {
         return 0;
     }
     calculateFPS();
-    return sOrigEglSwapBuffers(dpy, surface);
+    cryo_gpu_timer_frame_end();
+    EGLBoolean swapped = sOrigEglSwapBuffers(dpy, surface);
+    if (swapped) cryo_gpu_timer_frame_begin();
+    return swapped;
+}
+
+// o medidor da GPU usa o mesmo EGL que o SDL abriu
+static void shareEglWithGpuTimer(void *handle, const char *name) {
+    if (handle == NULL || name == NULL || strcmp(name, "eglSwapBuffers") != 0) return;
+    void *(*current)(void) = (void *(*)(void)) dlsym(handle, "eglGetCurrentContext");
+    void *(*proc)(const char *) = (void *(*)(const char *)) dlsym(handle, "eglGetProcAddress");
+    if (current != NULL && proc != NULL) cryo_gpu_timer_use_egl(current, proc);
 }
 
 // EGL 函数解析出口统一注入代理（bytehook 层与 dlsym 代理层共用）
@@ -280,6 +294,7 @@ static void *injectEglProxy(const char *name, void *resolved) {
 static void *custom_SDL_LoadFunction_Func(void *handle, const char *name) {
     void *r = BYTEHOOK_CALL_PREV(custom_SDL_LoadFunction_Func, SDL_LoadFunction_t, handle, name);
     BYTEHOOK_POP_STACK();
+    shareEglWithGpuTimer(handle, name);
     return injectEglProxy(name, r);
 }
 
@@ -568,6 +583,7 @@ static void *proxy_SDL_LoadObject(const char *path) {
 }
 
 static void *proxy_SDL_LoadFunction(void *handle, const char *name) {
+    shareEglWithGpuTimer(handle, name);
     return injectEglProxy(name, realSdlLoadFunction(handle, name));
 }
 

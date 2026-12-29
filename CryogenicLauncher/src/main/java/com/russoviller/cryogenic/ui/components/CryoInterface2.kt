@@ -1,5 +1,25 @@
+/*
+ * Cryogenic Launcher
+ * Copyright (C) 2026 RussoViller
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/gpl-3.0.txt>.
+ *
+ * Additional terms under Section 7 of the License: see RVCLapk1.2.md, Section 3.
+ */
+
 package com.russoviller.cryogenic.ui.components
 
+import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
@@ -52,6 +72,7 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -60,25 +81,22 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.russoviller.cryogenic.R
-import com.russoviller.cryogenic.game.account.wardrobe.toArmModel
-import androidx.compose.runtime.collectAsState
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.aspectRatio
 import com.russoviller.cryogenic.setting.AllSettings
+import com.russoviller.cryogenic.ui.components.star.StarClock
+import com.russoviller.cryogenic.ui.components.star.StarPrelude
+import com.russoviller.cryogenic.ui.components.star.StarRenderer
+import com.russoviller.cryogenic.ui.components.star.StarSound
+import com.russoviller.cryogenic.ui.components.star.StarStage
+import com.russoviller.cryogenic.ui.components.star.StarStory
+import com.russoviller.cryogenic.ui.components.star.starInput
+import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.cos
 import kotlin.math.sin
-import kotlin.random.Random
 
 /** Tempo que o botão precisa ficar pressionado. */
 private const val HOLD_MS = 3500
-
-/* Roteiro da cutscene, em segundos (total: 11,4 s). */
-private const val T_DARK = 2.0f      // a tela termina de escurecer (limbo preto)
-private const val T_STAR = 1.8f      // a estrela cadente cruza o céu (plano 1 da cena 3D)
-private const val T_BOOM = 7.4f      // a estrela bate no chão: explosão, a interface troca aqui
-private const val T_END = 11.4f
 
 /** Estado do Liquid Glass e da cutscene de entrada. */
 object CryoInterface2 {
@@ -199,10 +217,10 @@ object CryoInterface2 {
         val on = AllSettings.cryoInterface2.getValue()
         val canMorph = activity != null && android.os.Build.VERSION.SDK_INT >= 26
         when {
-            on && canMorph -> startMorph(activity!!, originInWindow, scope, target = false, extraWindow = extraWindow)
+            on && canMorph -> startMorph(activity, originInWindow, scope, target = false, extraWindow = extraWindow)
             on -> AllSettings.cryoInterface2.save(false)
             !AllSettings.cryoLiquidSkipCutscene.getValue() -> playing = true
-            canMorph -> startMorph(activity!!, originInWindow, scope, target = true, extraWindow = extraWindow)
+            canMorph -> startMorph(activity, originInWindow, scope, target = true, extraWindow = extraWindow)
             else -> AllSettings.cryoInterface2.save(true)
         }
     }
@@ -225,11 +243,24 @@ object CryoInterface2 {
         else -> null
     }
 
-    /** Onde a estrela cadente bate no chão (na janela): centro da explosão e da abertura. */
+    /** Quanto a borda da abertura ondula (0 = círculo perfeito): a mesma forma que a cena desenha. */
+    fun waveWobble(): Float = if (playing) 1f - 0.55f * StarStory.reveal(time.floatValue) else 0f
+
+    /** Onde a estrela toca o mar (na janela): centro da explosão e da abertura. */
     internal var cutsceneImpact: Offset? = null
+    /** Até onde a abertura vai, em fração do maior lado da tela. */
+    internal var cutsceneReach = 1.15f
+
+    /** A cena cobre a tela inteira: o Launcher não precisa se desenhar por baixo dela. */
+    var covered by mutableStateOf(false)
+        internal set
 
     /** Fator do som dos wallpapers (0..1): abaixa junto com a tela escurecendo e volta no fim. */
     val audioScale = mutableFloatStateOf(1f)
+
+    /** Sala da Hyoka: escurece o wallpaper (0..1) e abaixa o som dele (multiplicador do volume). */
+    val roomDim = mutableFloatStateOf(0f)
+    val roomDuck = mutableFloatStateOf(1f)
 
     /** Tempo da cutscene em segundos (lido na hora de desenhar, sem recompor). */
     val time = mutableFloatStateOf(0f)
@@ -241,11 +272,7 @@ object CryoInterface2 {
     fun revealFraction(): Float {
         if (morphing) return if (morphStyle == com.russoviller.cryogenic.setting.enums.CryoLiquidWave.RANDOM) morphRadius() / morphMaxDim else 0f
         if (!playing) return 0f
-        val p = time.floatValue - T_BOOM - 0.35f
-        if (p <= 0f) return 0f
-        val k = (p / 2.3f).coerceIn(0f, 1f)
-        val e = 1f - (1f - k) * (1f - k) * (1f - k)
-        return 1.15f * e
+        return StarStory.reveal(time.floatValue) * cutsceneReach
     }
 
     /** Força da onda de vidro sobre a interface (0 quando parada). */
@@ -257,10 +284,8 @@ object CryoInterface2 {
             return (p / 0.08f).coerceIn(0f, 1f) * (1f - p).coerceIn(0f, 1f) * 0.85f
         }
         if (!playing) return 0f
-        val p = time.floatValue - T_BOOM - 0.35f
-        if (p <= 0f || p >= 2.5f) return 0f
-        val inK = (p / 0.25f).coerceIn(0f, 1f)
-        return inK * (1f - p / 2.5f)
+        val open = StarStory.reveal(time.floatValue)
+        return if (open <= 0f || open >= 1f) 0f else (open / 0.12f).coerceIn(0f, 1f) * (1f - open).coerceIn(0f, 1f) * 1.35f
     }
 
     /** Liga (com cutscene, se não estiver ignorada) ou desliga o Liquid Glass. */
@@ -274,9 +299,23 @@ object CryoInterface2 {
         }
     }
 
+    /** A cena não pôde ser desenhada: a troca acontece com a onda, saindo do meio da tela. */
+    internal fun fallBack(activity: android.app.Activity?) {
+        val owner = activity as? androidx.lifecycle.LifecycleOwner
+        if (owner == null) { finish(); return }
+        clear()
+        val view = activity.window?.decorView
+        startMorph(activity, Offset((view?.width ?: 0) / 2f, (view?.height ?: 0) / 2f), owner.lifecycleScope)
+    }
+
     internal fun finish() {
-        cutsceneImpact = null
         if (!AllSettings.cryoInterface2.getValue()) AllSettings.cryoInterface2.save(true)
+        clear()
+    }
+
+    private fun clear() {
+        cutsceneImpact = null
+        covered = false
         audioScale.floatValue = 1f
         time.floatValue = 0f
         playing = false
@@ -352,6 +391,7 @@ fun Interface2Button(modifier: Modifier = Modifier) {
                         return@awaitEachGesture
                     }
                     var completed = false
+                    if (!AllSettings.cryoLiquidSkipCutscene.getValue()) StarPrelude.warm(starGatherer(context))
                     val job: Job = scope.launch {
                         progress.snapTo(0f)
                         var tick = 1
@@ -371,6 +411,7 @@ fun Interface2Button(modifier: Modifier = Modifier) {
                     if (!completed) {
                         val short = progress.value < 0.12f
                         job.cancel()
+                        StarPrelude.drop()
                         scope.launch { progress.animateTo(0f, tween(220)) }
                         if (short) com.russoviller.cryogenic.utils.CryoToast.makeText(context, hint, Toast.LENGTH_SHORT).show()
                     }
@@ -412,6 +453,16 @@ internal tailrec fun android.content.Context.findActivity(): android.app.Activit
 
 /** Foto exata da janela (inclui vídeo do wallpaper e efeitos), pelo PixelCopy. */
 private suspend fun captureWindow(window: android.view.Window): android.graphics.Bitmap? {
+    val photo = copyWindow(window) ?: return null
+    //vai para a memória da GPU antes da onda começar, fora da thread da interface: no primeiro quadro ela já está pronta
+    val ready = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+        runCatching { photo.copy(android.graphics.Bitmap.Config.HARDWARE, false) }.getOrNull()
+    } ?: return photo
+    photo.recycle()
+    return ready
+}
+
+private suspend fun copyWindow(window: android.view.Window): android.graphics.Bitmap? {
     if (android.os.Build.VERSION.SDK_INT < 26) return null
     val view = window.decorView
     if (view.width <= 0 || view.height <= 0) return null
@@ -434,7 +485,7 @@ private suspend fun captureWindow(window: android.view.Window): android.graphics
 
 /** Contorno da onda: um círculo com ondulações em várias direções (forma orgânica, não um anel perfeito). */
 private fun morphWavePath(center: Offset, radius: Float, phase: Float, amp: Float): Path = Path().apply {
-    val steps = 120
+    val steps = 72
     for (i in 0..steps) {
         val a = i / steps.toFloat() * 6.2832f
         val wobble = 0.055f * sin(5f * a + phase) + 0.035f * sin(8f * a - phase * 1.7f) + 0.022f * sin(13f * a + phase * 0.6f)
@@ -465,7 +516,15 @@ fun Interface2Morph(
     var pos by remember { mutableStateOf(Offset.Zero) }
     var shift by remember { mutableStateOf(Offset.Zero) }
     if (!overWindow) LaunchedEffect(img) {
-        val start = withFrameNanos { it }
+        //a interface nova é montada agora, escondida atrás da foto: a onda só sai quando os quadros voltam ao ritmo normal
+        var start = withFrameNanos { it }
+        val limit = start + 700_000_000L
+        var calm = 0
+        while (calm < 3 && start < limit) {
+            val now = withFrameNanos { it }
+            calm = if (now - start < 28_000_000L) calm + 1 else 0
+            start = now
+        }
         val duration = 1500_000_000L
         while (true) {
             val now = withFrameNanos { it }
@@ -475,6 +534,7 @@ fun Interface2Morph(
         }
         CryoInterface2.endMorph()
     }
+    val wave = remember(img) { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) runCatching { MorphWave(img) }.getOrNull() else null }
     Canvas(modifier = modifier.onGloballyPositioned {
         pos = it.positionInWindow()
         shift = if (overWindow) it.positionOnScreen() - CryoInterface2.morphWindowOnScreen else pos
@@ -483,6 +543,27 @@ fun Interface2Morph(
         val full = CryoInterface2.morphSize.takeIf { it.width > 0f && it.height > 0f } ?: size
         val phase = p * 9f
         val fade = (1f - p).coerceIn(0f, 1f)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && wave != null && drawContext.canvas.nativeCanvas.isHardwareAccelerated) {
+            with(wave) {
+                when (val style = CryoInterface2.morphStyle) {
+                    com.russoviller.cryogenic.setting.enums.CryoLiquidWave.RANDOM ->
+                        round(listOf(WaveSpot(CryoInterface2.morphOrigin - shift, CryoInterface2.morphRadius(p))), pos, phase, 1f - p * 0.4f, fade)
+                    com.russoviller.cryogenic.setting.enums.CryoLiquidWave.THREE_POINTS -> {
+                        val circles = CryoInterface2.morphPoints.mapIndexed { index, point ->
+                            val delay = index * 0.09f
+                            WaveSpot(point - shift, easeOut(((p - delay) / (1f - delay)).coerceIn(0f, 1f)) * CryoInterface2.morphPointsReach, index * 2.1f)
+                        }
+                        round(circles, pos, phase, 1f - p * 0.4f, fade)
+                    }
+                    else -> {
+                        val along = if (style == com.russoviller.cryogenic.setting.enums.CryoLiquidWave.LEFT_RIGHT) full.width else full.height
+                        val amp = 22.dp.toPx() * (1f - p * 0.35f)
+                        straight(style, easeOut(p) * (along + amp * 2f + 64.dp.toPx()) - amp, full, shift, pos, phase, amp, fade)
+                    }
+                }
+            }
+            return@Canvas
+        }
         when (val style = CryoInterface2.morphStyle) {
             com.russoviller.cryogenic.setting.enums.CryoLiquidWave.RANDOM -> {
                 val origin = CryoInterface2.morphOrigin - shift
@@ -539,7 +620,7 @@ fun Interface2Morph(
                     val x = a / across * 6.2832f
                     return amp * (0.55f * sin(3f * x + ph) + 0.3f * sin(7f * x - ph * 1.7f) + 0.15f * sin(13f * x + ph * 0.6f))
                 }
-                val steps = 90
+                val steps = 60
                 val line = Path()
                 val hole = Path().apply {
                     val m0 = map(0f, -band * 4f)
@@ -626,524 +707,144 @@ private fun easeOut(x: Float): Float {
     return 1f - t * t * t
 }
 
-private class Spark(val angle: Float, val speed: Float, val size: Float, val tint: Int, val drag: Float, val twinkle: Float)
-private class Dot(val x: Float, val y: Float, val size: Float, val phase: Float)
-private class Burst(val x: Float, val y: Float, val at: Float, val tint: Int, val sparks: List<Spark>)
-private class Shard(val angle: Float, val speed: Float, val size: Float, val spin: Float, val tint: Int)
-private class Ember(val x: Float, val delay: Float, val speed: Float, val sway: Float, val size: Float, val phase: Float)
-
-/** Sons da cutscene (gerados para o Cryogenic). SoundPool: toca sem travar a animação. */
-private class CutsceneSounds(context: android.content.Context) {
-    private val pool = android.media.SoundPool.Builder()
-        .setMaxStreams(5)
-        .setAudioAttributes(
-            android.media.AudioAttributes.Builder()
-                .setUsage(android.media.AudioAttributes.USAGE_GAME)
-                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .build()
-        )
-        .build()
-    private val loaded = java.util.Collections.synchronizedSet(HashSet<Int>())
-    private val ocean: Int
-    private val twinkle: Int
-    private val flyby: Int
-    private val fall: Int
-    private val impact: Int
-
-    init {
-        pool.setOnLoadCompleteListener { _, id, status -> if (status == 0) loaded.add(id) }
-        ocean = pool.load(context, R.raw.cryo_cutscene_ocean, 1)
-        twinkle = pool.load(context, R.raw.cryo_comet_twinkle, 1)
-        flyby = pool.load(context, R.raw.cryo_comet_flyby, 1)
-        fall = pool.load(context, R.raw.cryo_comet_fall, 1)
-        impact = pool.load(context, R.raw.cryo_comet_impact, 1)
-    }
-
-    private fun play(id: Int, volume: Float, l: Float = 1f, r: Float = 1f) {
-        if (id in loaded) pool.play(id, volume * l, volume * r, 1, 0, 1f)
-    }
-
-    /** mar raso + grave no escuro */
-    fun ocean() = play(ocean, 0.55f)
-    /** o cometa aparece no céu */
-    fun twinkle() = play(twinkle, 0.75f)
-    /** passa por cima do personagem (da esquerda para a direita) */
-    fun flyby() = play(flyby, 0.9f, 0.85f, 1f)
-    /** mergulho até a água (termina no impacto) */
-    fun fall() = play(fall, 0.85f)
-    /** impacto na água */
-    fun impact() = play(impact, 1f)
-    fun release() = runCatching { pool.release() }
-}
-
 /**
- * Cutscene de entrada do Liquid Glass, por cima de qualquer tela:
- * a tela escurece, nasce uma estrela (som de brilho), ela carrega (som subindo) e explode
- * (estrondo, ondas, raios de luz, faíscas, estilhaços, fogos secundários e brasas caindo).
- * O clarão esconde a troca para o Liquid Glass e depois some mostrando a interface nova. Dura 11 segundos.
+ * Abertura do Liquid Glass, por cima de qualquer tela: a interface apaga, uma estrela nasce sozinha no céu, cai, e o personagem da
+ * pessoa se vira na água rasa para ver ela tocar o mar. A luz cobre tudo, a interface troca por baixo e um vidro ondulado se abre
+ * mostrando a nova. O desenho (OpenGL) fica em ui/components/star; aqui ficam o tempo, o som, a vibração e a troca.
  */
 @Composable
 fun Interface2Cutscene(modifier: Modifier = Modifier) {
-    if (!CryoInterface2.playing) return
+    if (CryoInterface2.playing) StarCutscene(modifier)
+}
+
+@Composable
+private fun StarCutscene(modifier: Modifier) {
     val context = LocalContext.current
     val view = androidx.compose.ui.platform.LocalView.current
     val time = CryoInterface2.time
-    val palette = listOf(Color.White, CryoGlassColors.Ice, CryoGlassColors.Aurora, Color(0xFFFF8AD8), Color(0xFFFFE08A))
-    val sparks = remember {
-        val r = Random(2026)
-        List(260) {
-            Spark(
-                angle = r.nextFloat() * 6.2832f,
-                speed = 0.25f + r.nextFloat() * 1.05f,
-                size = 1.0f + r.nextFloat() * 2.8f,
-                tint = r.nextInt(5),
-                drag = 1.4f + r.nextFloat() * 2.2f,
-                twinkle = r.nextFloat() * 6.2832f
-            )
-        }
-    }
-    val bursts = remember {
-        val r = Random(91)
-        List(7) { i ->
-            Burst(
-                x = 0.12f + r.nextFloat() * 0.76f,
-                y = 0.12f + r.nextFloat() * 0.66f,
-                at = 0.35f + i * 0.17f + r.nextFloat() * 0.1f,
-                tint = 1 + r.nextInt(4),
-                sparks = List(34) { Spark(it / 34f * 6.2832f + r.nextFloat() * 0.2f, 0.6f + r.nextFloat() * 0.5f, 1.2f + r.nextFloat() * 1.4f, 0, 2.6f, r.nextFloat() * 6.2832f) }
-            )
-        }
-    }
-    val shards = remember {
-        val r = Random(33)
-        List(46) { Shard(r.nextFloat() * 6.2832f, 0.3f + r.nextFloat() * 0.8f, 5f + r.nextFloat() * 9f, (r.nextFloat() - 0.5f) * 900f, r.nextInt(3)) }
-    }
-    val embers = remember {
-        val r = Random(12)
-        List(130) { Ember(r.nextFloat(), r.nextFloat() * 1.6f, 0.12f + r.nextFloat() * 0.22f, 8f + r.nextFloat() * 22f, 0.8f + r.nextFloat() * 2f, r.nextFloat() * 6.2832f) }
-    }
-    val dots = remember {
-        val r = Random(57)
-        List(130) { Dot(r.nextFloat(), r.nextFloat(), 0.8f + r.nextFloat() * 2.2f, r.nextFloat() * 6.2832f) }
-    }
-    //ninguém toca nem volta durante a cutscene
+    val clock = remember { StarClock() }
+    val sound = remember { StarSound(context.applicationContext) }
+    //ninguém toca nem volta durante a abertura
     BackHandler(enabled = true) {}
-    val sounds = remember { runCatching { CutsceneSounds(context.applicationContext) }.getOrNull() }
     DisposableEffect(Unit) {
         //saiu da tela no meio (app fechado, tela trocada): a interface nova entra mesmo assim
         onDispose {
-            sounds?.release()
+            sound.release()
             if (CryoInterface2.playing) CryoInterface2.finish()
         }
     }
+    //foi para outro app: não fica nada tocando nem desenhando escondido
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) {
+        sound.release()
+        CryoInterface2.finish()
+    }
     LaunchedEffect(Unit) {
-        var start = -1L
+        val open = StarStory.OPEN
+        val first = withFrameNanos { it }
+        clock.begin(first)
+        val buzz = ArrayDeque(
+            listOf(
+                StarStory.GLINT to android.view.HapticFeedbackConstants.CLOCK_TICK,
+                StarStory.BIRTH to android.view.HapticFeedbackConstants.LONG_PRESS,
+                StarStory.LAND to android.view.HapticFeedbackConstants.CLOCK_TICK,
+                StarStory.BOOM to android.view.HapticFeedbackConstants.LONG_PRESS
+            )
+        )
         var switched = false
-        var playedOcean = false
-        var playedFlyby = false
-        var playedAppear = false
-        var playedCharge = false
-        var playedBoom = false
         while (true) {
             val now = withFrameNanos { it }
-            if (start < 0) start = now
-            val t = (now - start) / 1_000_000_000f
+            val t = clock.tick(now)
             time.floatValue = t
-            //som do fundo: abaixa no mesmo ritmo da tela escurecendo, fica mudo na estrela e na
-            //explosão e volta devagar enquanto a interface nova aparece
-            val pb = t - T_BOOM
+            //este aparelho não desenha a cena, ou demorou demais para montar: troca com a onda
+            if (clock.failed || (!clock.ready && now - first > 9_000_000_000L)) {
+                CryoInterface2.fallBack(context.findActivity())
+                return@LaunchedEffect
+            }
+            if (clock.ready && t >= open) sound.play(t)
+            //o som do wallpaper some com a tela e volta devagar com a interface nova
             CryoInterface2.audioScale.floatValue = when {
-                t < T_DARK -> 1f - smooth(t / T_DARK)
-                pb < 1.2f -> 0f
-                else -> smooth((pb - 1.2f) / (T_END - T_BOOM - 1.2f))
+                t < open -> 1f - smooth(t / open)
+                t < StarStory.REVEAL + 0.4f -> 0f
+                else -> smooth((t - StarStory.REVEAL - 0.4f) / (StarStory.END - StarStory.REVEAL - 0.4f))
             }
-            if (!playedOcean && t >= T_DARK - 0.6f) { playedOcean = true; sounds?.ocean() }
-            if (!playedAppear && t >= T_STAR) {
-                playedAppear = true
-                sounds?.twinkle()
-                view.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
-            }
-            //o pico do som de passagem bate com o cometa passando por cima da cabeça (4,7 s)
-            if (!playedFlyby && t >= 4.05f) { playedFlyby = true; sounds?.flyby() }
-            //o mergulho termina exatamente no impacto
-            if (!playedCharge && t >= T_BOOM - 2.0f) { playedCharge = true; sounds?.fall() }
-            if (!playedBoom && t >= T_BOOM) {
-                playedBoom = true
-                sounds?.impact()
-                view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-            }
-            if (!switched && t >= T_BOOM + 0.2f) {
+            while (buzz.isNotEmpty() && t >= buzz.first().first) view.performHapticFeedback(buzz.removeFirst().second)
+            if (!switched && t >= StarStory.WHITE) {
                 switched = true
                 AllSettings.cryoInterface2.save(true)
             }
-            if (t >= T_END) break
+            CryoInterface2.covered = clock.shown && t > open + 0.12f && t < StarStory.WHITE
+            if (t >= StarStory.END) break
         }
         CryoInterface2.finish()
     }
 
-    val ice = CryoGlassColors.Ice
-    val aurora = CryoGlassColors.Aurora
-    //cena 3D: personagem com a skin da conta (cubos por pixel) e a câmera de cinema
-    val account by com.russoviller.cryogenic.game.account.AccountsManager.currentAccountFlow.collectAsState()
-    val scene by androidx.compose.runtime.produceState<CutsceneScene?>(null, account) {
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            runCatching {
-                val arm = account?.skinModelType?.toArmModel()
-                val skin = account?.getSkinFile()?.takeIf { it.exists() }?.readBytes()
-                val fallback = context.assets.open(if (arm == com.russoviller.petlib.ArmModel.Slim) "skin/alex.png" else "skin/steve.png").use { it.readBytes() }
-                CutsceneScene(PlayerModel.from(skin, fallback, arm?.let { it == com.russoviller.petlib.ArmModel.Slim }))
-            }.getOrElse { CutsceneScene(null) }
-        }
-    }
-    var canvasPos by remember { mutableStateOf(Offset.Zero) }
+    val lite = remember { com.russoviller.cryogenic.utils.platform.modestDevice(context) }
     Box(
-        modifier = modifier.pointerInput(Unit) {
-            awaitPointerEventScope {
-                while (true) awaitPointerEvent().changes.forEach { it.consume() }
+        modifier = modifier
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) awaitPointerEvent().changes.forEach { it.consume() }
+                }
             }
-        },
+            .onGloballyPositioned {
+                val w = it.size.width.toFloat()
+                val h = it.size.height.toFloat()
+                if (w > 0f && h > 0f) {
+                    val from = StarRenderer.impact(w / h)
+                    CryoInterface2.cutsceneImpact = it.positionInWindow() + Offset(from.x * w, (1f - from.y) * h)
+                    CryoInterface2.cutsceneReach = StarRenderer.reach(from, w / h) * h / maxOf(w, h)
+                }
+            },
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.fillMaxSize().onGloballyPositioned {
-            canvasPos = it.positionInWindow()
-            val sz = Size(it.size.width.toFloat(), it.size.height.toFloat())
-            CryoInterface2.cutsceneImpact = canvasPos + (scene?.impactOnScreen(sz, T_BOOM) ?: Offset(sz.width / 2f, sz.height / 2f))
-        }) {
+        androidx.compose.ui.viewinterop.AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { c -> val gather = starGatherer(c); StarStage(c, clock, lite, gather) },
+            onRelease = { it.close() }
+        )
+        //a interface apagando; a cena também começa no preto, e só fica à mostra com o primeiro quadro dela já na tela
+        Canvas(Modifier.fillMaxSize()) {
             val t = time.floatValue
-            val p = t - T_BOOM                       // tempo desde a explosão
-            val unit = size.minDimension
-            val reach = size.maxDimension * 0.75f
-            //tremor da tela na explosão
-            val quake = if (p in 0f..0.9f) (1f - p / 0.9f) * unit * 0.018f else 0f
-            val impact = scene?.impactOnScreen(size, T_BOOM) ?: Offset(size.width / 2f, size.height / 2f)
-            val center = Offset(impact.x + sin(t * 97f) * quake, impact.y + cos(t * 83f) * quake)
-
-            // 1) a tela escurece; depois da explosão a interface nova aparece por um círculo de
-            //    vidro que cresce do centro (a onda entorta a interface na borda dele)
-            val night = Color(0xFF02040A)
-            if (p < 0.35f) {
-                drawRect(color = night.copy(alpha = smooth(t / T_DARK).coerceIn(0f, 1f)))
-            } else {
-                val fade = 1f - smooth((p - 2.2f) / 0.6f)
-                if (fade > 0f) {
-                    val hole = CryoInterface2.revealFraction() * size.maxDimension
-                    val feather = unit * 0.22f
-                    val outer = hole + feather
-                    drawRect(
-                        brush = Brush.radialGradient(
-                            0f to Color.Transparent,
-                            (hole / outer).coerceIn(0f, 0.999f) to Color.Transparent,
-                            1f to night.copy(alpha = fade),
-                            center = impact,
-                            radius = outer.coerceAtLeast(1f)
-                        )
-                    )
-                    //aro de luz na borda da abertura
-                    if (hole > 0f) drawCircle(
-                        brush = Brush.radialGradient(
-                            0f to Color.Transparent,
-                            ((hole - feather * 0.25f) / outer).coerceIn(0f, 0.999f) to Color.Transparent,
-                            (hole / outer).coerceIn(0f, 0.999f) to ice.copy(alpha = 0.55f * fade),
-                            1f to Color.Transparent,
-                            center = impact,
-                            radius = outer.coerceAtLeast(1f)
-                        ),
-                        radius = outer.coerceAtLeast(1f),
-                        center = impact
-                    )
-                }
-            }
-
-            // 2) poeira de estrelas no fundo; é puxada para a estrela enquanto ela carrega
-            //poeira 2D só enquanto escurece; depois a cena 3D tem a própria poeira
-            val dustAlpha = smooth((t - 0.6f) / 1.0f) * (1f - smooth((t - 1.4f) / 0.4f))
-            if (dustAlpha > 0f) {
-                val pull = 0f
-                for (d in dots) {
-                    val x = d.x * size.width + (center.x - d.x * size.width) * pull
-                    val y = d.y * size.height + (center.y - d.y * size.height) * pull
-                    val twinkle = 0.45f + 0.55f * sin(t * 2.4f + d.phase)
-                    val a = (dustAlpha * twinkle).coerceIn(0f, 1f)
-                    val rr = d.size.dp.toPx() * (1f - pull * 0.5f)
-                    //gotinhas de vidro: corpo gelado translúcido, aro claro e um ponto de brilho
-                    drawCircle(color = ice.copy(alpha = a * 0.35f), radius = rr, center = Offset(x, y))
-                    drawCircle(color = Color.White.copy(alpha = a * 0.7f), radius = rr, center = Offset(x, y), style = Stroke(rr * 0.25f))
-                    drawCircle(color = Color.White.copy(alpha = a), radius = rr * 0.32f, center = Offset(x - rr * 0.35f, y - rr * 0.35f))
-                }
-            }
-
-            // 3) cena 3D: céu com a estrela, close de baixo do personagem olhando para cima, e a
-            //    estrela descendo até bater no chão do limbo (some no clarão da explosão)
-            scene?.draw(this, t, T_BOOM, 1f - smooth(p / 0.12f), ice, aurora)
-
-            // 5) explosão: no ponto em que a estrela bateu no chão
-            if (p >= 0f) {
-                // núcleo de plasma que se expande
-                val core = (p / 0.9f).coerceIn(0f, 1f)
-                if (core < 1f) {
-                    val cr = reach * 0.55f * easeOut(core)
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            listOf(Color.White.copy(alpha = 1f - core), ice.copy(alpha = 0.7f * (1f - core)), aurora.copy(alpha = 0.35f * (1f - core)), Color.Transparent),
-                            center = center,
-                            radius = cr.coerceAtLeast(1f)
-                        ),
-                        radius = cr.coerceAtLeast(1f),
-                        center = center
-                    )
-                }
-                // raios de luz girando
-                val rays = (p / 1.8f).coerceIn(0f, 1f)
-                if (rays < 1f) {
-                    val a = (1f - rays) * 0.5f
-                    rotate(degrees = p * 40f, pivot = center) {
-                        for (i in 0 until 18) {
-                            val ang = i * 20f * (3.14159f / 180f)
-                            val len = reach * (0.6f + 0.4f * ((i * 7) % 5) / 5f) * easeOut(rays * 2f)
-                            val w = (if (i % 2 == 0) 0.07f else 0.035f)
-                            val path = Path().apply {
-                                moveTo(center.x, center.y)
-                                lineTo(center.x + cos(ang - w) * len, center.y + sin(ang - w) * len)
-                                lineTo(center.x + cos(ang + w) * len, center.y + sin(ang + w) * len)
-                                close()
-                            }
-                            drawPath(
-                                path,
-                                brush = Brush.radialGradient(listOf(Color.White.copy(alpha = a), (if (i % 3 == 0) aurora else ice).copy(alpha = a * 0.5f), Color.Transparent), center = center, radius = len.coerceAtLeast(1f))
-                            )
-                        }
-                    }
-                }
-                // ondas de choque (5, cores alternadas)
-                for (i in 0 until 5) {
-                    val k = ((p - i * 0.13f) / (1.5f + i * 0.15f)).coerceIn(0f, 1f)
-                    if (k > 0f && k < 1f) {
-                        val color = when (i % 3) { 0 -> ice; 1 -> aurora; else -> Color(0xFFFF8AD8) }
-                        drawCircle(
-                            color = color.copy(alpha = (1f - k) * 0.85f),
-                            radius = reach * easeOut(k) * (1f - i * 0.06f),
-                            center = center,
-                            style = Stroke(width = (12f - i * 2f).dp.toPx() * (1f - k * 0.7f))
-                        )
-                    }
-                }
-                // reflexo de lente horizontal
-                val flare = (p / 1.2f).coerceIn(0f, 1f)
-                if (flare < 1f) {
-                    val fw = size.width * (0.3f + 0.9f * easeOut(flare))
-                    val fh = 6.dp.toPx() * (1f - flare)
-                    drawRect(
-                        brush = Brush.horizontalGradient(
-                            listOf(Color.Transparent, ice.copy(alpha = 0.8f * (1f - flare)), Color.White.copy(alpha = 1f - flare), ice.copy(alpha = 0.8f * (1f - flare)), Color.Transparent),
-                            startX = center.x - fw / 2f,
-                            endX = center.x + fw / 2f
-                        ),
-                        topLeft = Offset(center.x - fw / 2f, center.y - fh / 2f),
-                        size = Size(fw, fh.coerceAtLeast(0.5f))
-                    )
-                }
-                // faíscas principais: saem rápido, freiam no ar e caem com gravidade
-                val pk = (p / 3.4f).coerceIn(0f, 1f)
-                if (pk < 1f) {
-                    val gravity = unit * 0.16f
-                    for (s in sparks) {
-                        val dist = reach * s.speed * (1f - kotlin.math.exp(-s.drag * p)) / s.drag * 2.2f
-                        val dir = Offset(cos(s.angle), sin(s.angle))
-                        val fall = gravity * p * p * 0.5f
-                        val pos = Offset(center.x + dir.x * dist, center.y + dir.y * dist + fall)
-                        val vel = kotlin.math.exp(-s.drag * p)
-                        val tail = Offset(pos.x - dir.x * reach * 0.06f * vel * s.speed, pos.y - dir.y * reach * 0.06f * vel * s.speed - gravity * p * 0.03f)
-                        val blink = 0.55f + 0.45f * sin(p * 18f + s.twinkle)
-                        val a = ((1f - pk) * (if (p > 1f) blink else 1f)).coerceIn(0f, 1f)
-                        val color = palette[s.tint].copy(alpha = a)
-                        drawLine(color = color, start = tail, end = pos, strokeWidth = s.size.dp.toPx() * 0.7f, cap = StrokeCap.Round)
-                        drawCircle(color = color, radius = s.size.dp.toPx() * (1f - pk * 0.6f), center = pos)
-                    }
-                }
-                // estilhaços de vidro girando
-                val sk = (p / 2.4f).coerceIn(0f, 1f)
-                if (sk < 1f) {
-                    for (sh in shards) {
-                        val dist = reach * sh.speed * easeOut(sk) * 0.9f
-                        val pos = Offset(center.x + cos(sh.angle) * dist, center.y + sin(sh.angle) * dist + unit * 0.1f * sk * sk)
-                        val sz = sh.size.dp.toPx()
-                        rotate(degrees = sh.spin * p, pivot = pos) {
-                            val path = Path().apply {
-                                moveTo(pos.x, pos.y - sz)
-                                lineTo(pos.x + sz * 0.55f, pos.y + sz * 0.6f)
-                                lineTo(pos.x - sz * 0.5f, pos.y + sz * 0.35f)
-                                close()
-                            }
-                            drawPath(path, color = palette[sh.tint].copy(alpha = 0.55f * (1f - sk)))
-                            drawPath(path, color = Color.White.copy(alpha = 0.9f * (1f - sk)), style = Stroke(1.dp.toPx()))
-                        }
-                    }
-                }
-                // fogos secundários espalhados pela tela
-                for (b in bursts) {
-                    val bp = p - b.at
-                    if (bp < 0f || bp > 1.4f) continue
-                    val bk = bp / 1.4f
-                    val bc = Offset(b.x * size.width, b.y * size.height)
-                    val br = unit * 0.16f
-                    if (bp < 0.25f) {
-                        drawCircle(color = Color.White.copy(alpha = 1f - bp / 0.25f), radius = br * 0.3f * (bp / 0.25f), center = bc)
-                    }
-                    drawCircle(color = palette[b.tint].copy(alpha = (1f - bk) * 0.7f), radius = br * easeOut(bk), center = bc, style = Stroke(2.dp.toPx() * (1f - bk)))
-                    for (s in b.sparks) {
-                        val d = br * s.speed * (1f - kotlin.math.exp(-s.drag * bp)) / s.drag * 3f
-                        val pos = Offset(bc.x + cos(s.angle) * d, bc.y + sin(s.angle) * d + unit * 0.05f * bp * bp)
-                        drawCircle(color = palette[b.tint].copy(alpha = (1f - bk).coerceIn(0f, 1f)), radius = s.size.dp.toPx() * (1f - bk * 0.5f), center = pos)
-                    }
-                }
-                // brasas brilhantes caindo devagar enquanto a interface nova aparece
-                for (e in embers) {
-                    val ep = p - 0.6f - e.delay
-                    if (ep < 0f || ep > 2.6f) continue
-                    val ek = ep / 2.6f
-                    val x = e.x * size.width + sin(ep * 2.2f + e.phase) * e.sway.dp.toPx()
-                    val y = size.height * (-0.05f + e.speed * ep * 1.6f) + (e.phase * 30f)
-                    val a = (sin(ek * 3.14159f) * (0.6f + 0.4f * sin(ep * 9f + e.phase))).coerceIn(0f, 1f)
-                    drawCircle(color = palette[(e.phase * 10).toInt() % 5].copy(alpha = a), radius = e.size.dp.toPx(), center = Offset(x, y))
-                    drawCircle(color = Color.White.copy(alpha = a * 0.25f), radius = e.size.dp.toPx() * 3f, center = Offset(x, y))
-                }
-                // clarão branco: sobe em 0,12 s, segura (a interface troca por baixo) e some
-                //clarão curto: as faíscas aparecem logo depois, sobre o fundo ainda escuro
-                val flash = when {
-                    p < 0.12f -> p / 0.12f
-                    p < 0.4f -> 1f
-                    else -> 1f - smooth((p - 0.4f) / 0.75f)
-                }
-                if (flash > 0f) drawRect(color = Color.White.copy(alpha = (flash * 0.96f).coerceIn(0f, 1f)))
-            }
+            if (!clock.shown || t < StarStory.OPEN + 0.12f) drawRect(Color.Black, alpha = smooth(t / StarStory.OPEN))
         }
-
-        // 6) título
-        Column(
-            modifier = Modifier.graphicsLayer {
-                val p = time.floatValue - T_BOOM
-                alpha = (smooth((p - 0.9f) / 0.7f) * (1f - smooth((p - 3.0f) / 0.7f))).coerceIn(0f, 1f)
-                val s = 0.92f + 0.08f * easeOut((p - 0.9f) / 1.4f)
-                scaleX = s
-                scaleY = s
-            },
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            val shadow = Shadow(color = Color.Black.copy(alpha = 0.75f), blurRadius = 24f)
-            Text(
-                text = "LIQUID GLASS",
-                style = MaterialTheme.typography.displayMedium.copy(
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = 6.sp,
-                    shadow = shadow
-                ),
-                color = Color.White
-            )
-            Text(
-                text = "CRYOGENIC LAUNCHER",
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 8.sp,
-                    shadow = shadow
-                ),
-                color = ice
-            )
-        }
+        StarTitle(time)
     }
 }
 
-/**
- * Estrela: núcleo branco com halo, 4 pontas principais com degradê (branco → gelo → transparente),
- * 4 pontas finas na diagonal, raios de difração longos e um anel de brilho. Cresce enquanto carrega.
- */
-private fun DrawScope.drawStar(center: Offset, r: Float, t: Float, charge: Float, ice: Color, aurora: Color) {
-    if (r <= 0f) return
-    //halo grande e macio
-    val glow = r * (8f + 10f * charge)
-    drawCircle(
-        brush = Brush.radialGradient(
-            listOf(Color.White.copy(alpha = 0.45f + 0.35f * charge), ice.copy(alpha = 0.30f), aurora.copy(alpha = 0.14f), Color.Transparent),
-            center = center,
-            radius = glow
-        ),
-        radius = glow,
-        center = center
-    )
-    //anel de brilho fino em volta do núcleo
-    drawCircle(
-        brush = Brush.radialGradient(
-            listOf(Color.Transparent, ice.copy(alpha = 0.55f), Color.Transparent),
-            center = center,
-            radius = r * 2.6f
-        ),
-        radius = r * 2.6f,
-        center = center,
-        style = Stroke(width = r * 0.35f)
-    )
-    //raios de difração: linhas bem finas e longas, piscando de leve
-    val flicker = 0.75f + 0.25f * sin(t * 9f)
-    for (k in 0 until 4) {
-        val a = (k * 90f + 45f + t * 6f) * (3.14159f / 180f)
-        val len = r * (9f + 9f * charge) * flicker
-        val dir = Offset(cos(a), sin(a))
-        drawLine(
-            brush = Brush.linearGradient(listOf(Color.White.copy(alpha = 0.7f), Color.Transparent), start = center, end = center + dir * len),
-            start = center,
-            end = center + dir * len,
-            strokeWidth = r * 0.07f + 0.6f
-        )
-        drawLine(
-            brush = Brush.linearGradient(listOf(Color.White.copy(alpha = 0.7f), Color.Transparent), start = center, end = center - dir * len),
-            start = center,
-            end = center - dir * len,
-            strokeWidth = r * 0.07f + 0.6f
-        )
+/** O que junta a skin, as texturas e as cores do tema para a cena (chamado fora da thread da interface). */
+private fun starGatherer(context: android.content.Context): () -> com.russoviller.cryogenic.ui.components.star.StarInput {
+    val app = context.applicationContext
+    val account = com.russoviller.cryogenic.game.account.AccountsManager.currentAccountFlow.value
+    val a = CryoGlassColors.Ice.let { floatArrayOf(it.red, it.green, it.blue) }
+    val b = CryoGlassColors.Aurora.let { floatArrayOf(it.red, it.green, it.blue) }
+    return { starInput(app, account, a, b) }
+}
+
+/** O nome que aparece quando o vidro se abre. */
+@Composable
+private fun StarTitle(time: androidx.compose.runtime.FloatState) {
+    val at = StarStory.REVEAL + 0.35f
+    Column(
+        modifier = Modifier.graphicsLayer {
+            val p = time.floatValue - at
+            alpha = (smooth(p / 0.55f) * (1f - smooth((p - 1.75f) / 0.6f))).coerceIn(0f, 1f)
+            val s = 0.90f + 0.10f * easeOut(p / 1.1f) + 0.03f * smooth((p - 1.75f) / 0.6f)
+            scaleX = s
+            scaleY = s
+            translationY = (1f - easeOut(p / 0.9f)) * 14.dp.toPx()
+        },
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        GlowText("LIQUID GLASS 2.0", MaterialTheme.typography.displayMedium.copy(fontWeight = FontWeight.Black, letterSpacing = 6.sp), Color.White)
+        GlowText("CRYOGENIC LAUNCHER", MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, letterSpacing = 8.sp), CryoGlassColors.Ice)
     }
-    /** Estrela fina de 4 pontas (curvas cúbicas com controles perto do centro: braços finos e pontudos). */
-    fun sparkle(lv: Float, lh: Float): Path = Path().apply {
-        val cv = lv * 0.09f
-        val ch = lh * 0.09f
-        moveTo(center.x, center.y - lv)
-        cubicTo(center.x, center.y - cv, center.x + ch, center.y, center.x + lh, center.y)
-        cubicTo(center.x + ch, center.y, center.x, center.y + cv, center.x, center.y + lv)
-        cubicTo(center.x, center.y + cv, center.x - ch, center.y, center.x - lh, center.y)
-        cubicTo(center.x - ch, center.y, center.x, center.y - cv, center.x, center.y - lv)
-        close()
+}
+
+/** Texto com contorno escuro: dá para ler por cima de qualquer wallpaper. */
+@Composable
+private fun GlowText(text: String, style: androidx.compose.ui.text.TextStyle, color: Color) {
+    Box {
+        Text(text = text, style = style.copy(drawStyle = Stroke(width = 7f, join = androidx.compose.ui.graphics.StrokeJoin.Round), shadow = Shadow(Color.Black.copy(alpha = 0.8f), blurRadius = 26f)), color = Color(0xFF04070C).copy(alpha = 0.72f), maxLines = 1)
+        Text(text = text, style = style, color = color, maxLines = 1)
     }
-    val spin = t * 10f
-    //pontas finas na diagonal
-    rotate(degrees = 45f + spin, pivot = center) {
-        val l = r * (2.6f + 2.4f * charge)
-        drawPath(
-            sparkle(l, l),
-            brush = Brush.radialGradient(
-                listOf(Color.White.copy(alpha = 0.85f), ice.copy(alpha = 0.7f), Color.Transparent),
-                center = center,
-                radius = l
-            )
-        )
-    }
-    //pontas principais (vertical um pouco mais longa)
-    rotate(degrees = spin, pivot = center) {
-        val lv = r * (4.6f + 5.4f * charge)
-        val lh = r * (3.8f + 4.2f * charge)
-        drawPath(
-            sparkle(lv, lh),
-            brush = Brush.radialGradient(
-                0f to Color.White,
-                0.3f to Color.White,
-                0.6f to ice,
-                0.88f to aurora.copy(alpha = 0.55f),
-                1f to Color.Transparent,
-                center = center,
-                radius = lv
-            )
-        )
-    }
-    //núcleo
-    drawCircle(
-        brush = Brush.radialGradient(listOf(Color.White, Color.White, ice.copy(alpha = 0.6f), Color.Transparent), center = center, radius = r * 1.3f),
-        radius = r * 1.3f,
-        center = center
-    )
 }

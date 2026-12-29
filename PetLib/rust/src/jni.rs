@@ -2,7 +2,7 @@
 
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
-use jni::objects::{JByteArray, JClass, JObject, JString};
+use jni::objects::{JByteArray, JByteBuffer, JClass, JObject, JString};
 use jni::sys::{jboolean, jfloat, jint, jlong};
 use jni::JNIEnv;
 
@@ -517,4 +517,79 @@ pub extern "system" fn Java_com_russoviller_petlib_PetLibNative_nativeHitTest(
         // SAFETY: 句柄由宿主渲染线程独占使用。
         unsafe { model_from(ptr) }.is_some_and(|model| model.hit_test(x, y)) as jboolean
     })
+}
+
+/// 直接缓冲区的可写切片；容量不足或非直接缓冲返回 None。
+fn direct<'a>(env: &JNIEnv, buffer: &JByteBuffer, bytes: usize) -> Option<&'a mut [u8]> {
+    if buffer.is_null() || env.get_direct_buffer_capacity(buffer).ok()? < bytes {
+        return None;
+    }
+    let addr = env.get_direct_buffer_address(buffer).ok()?;
+    // SAFETY: 缓冲由宿主渲染线程独占，容量已校验，仅在本次调用内使用。
+    Some(unsafe { std::slice::from_raw_parts_mut(addr, bytes) })
+}
+
+/// 推进一帧并把 GPU 网格写入 `out`（直接缓冲，本机字节序 f32）。
+/// 返回值按 10 位打包三段顶点数：基础皮肤 | 披风 << 10 | 外层 << 20；失败为 -1。
+#[no_mangle]
+pub extern "system" fn Java_com_russoviller_petlib_PetLibNative_nativeMesh(
+    env: JNIEnv,
+    _class: JClass,
+    ptr: jlong,
+    width: jint,
+    height: jint,
+    dt: jfloat,
+    out: JByteBuffer,
+) -> jint {
+    let packed = guard(|| {
+        // SAFETY: 句柄由宿主渲染线程独占使用。
+        let model = unsafe { model_from(ptr) }?;
+        let len = crate::render::MESH_MAX_VERTICES * crate::render::MESH_STRIDE;
+        let bytes = direct(&env, &out, len * 4)?;
+        // SAFETY: allocateDirect 的地址至少 8 字节对齐；对齐不符时返回的前缀非空，按失败处理。
+        let (head, floats, _) = unsafe { bytes.align_to_mut::<f32>() };
+        if !head.is_empty() {
+            return None;
+        }
+        let [base, cape, outer] = model.mesh(width.max(0) as usize, height.max(0) as usize, dt, floats);
+        Some((base | cape << 10 | outer << 20) as jint)
+    });
+    packed.unwrap_or(-1)
+}
+
+/// 纹理尺寸：宽 << 16 | 高；没有该纹理时为 0。
+#[no_mangle]
+pub extern "system" fn Java_com_russoviller_petlib_PetLibNative_nativeTextureSize(
+    _env: JNIEnv,
+    _class: JClass,
+    ptr: jlong,
+    cape: jboolean,
+) -> jint {
+    guard(|| {
+        // SAFETY: 句柄由宿主渲染线程独占使用。
+        unsafe { model_from(ptr) }
+            .and_then(|model| model.texture(cape != 0))
+            .map_or(0, |t| (t.width << 16 | t.height) as jint)
+    })
+}
+
+/// 把纹理像素（RGBA，未预乘）写入直接缓冲。
+#[no_mangle]
+pub extern "system" fn Java_com_russoviller_petlib_PetLibNative_nativeTexture(
+    env: JNIEnv,
+    _class: JClass,
+    ptr: jlong,
+    cape: jboolean,
+    out: JByteBuffer,
+) -> jboolean {
+    guard(|| {
+        // SAFETY: 句柄由宿主渲染线程独占使用。
+        let texture = unsafe { model_from(ptr) }.and_then(|model| model.texture(cape != 0))?;
+        let bytes = direct(&env, &out, texture.pixels.len() * 4)?;
+        for (to, from) in bytes.chunks_exact_mut(4).zip(&texture.pixels) {
+            to.copy_from_slice(from);
+        }
+        Some(())
+    })
+    .is_some() as jboolean
 }

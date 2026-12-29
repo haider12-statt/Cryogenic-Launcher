@@ -185,7 +185,7 @@ object AllSettings : SettingsRegistry() {
     /**
      * 实体鼠标控制
      */
-    val physicalMouseMode = boolSetting("physicalMouseMode", true)
+    val physicalMouseMode = boolSetting("physicalMouseMode", false)
 
     /**
      * 按键键值，按下按键呼出输入法
@@ -332,6 +332,12 @@ object AllSettings : SettingsRegistry() {
     /** Estilo dos nomes dos botões (automático pelo fabricante do controle) */
     val gamepadGlyphStyle = enumSetting("cryoGamepadGlyphStyle", com.russoviller.cryogenic.ui.control.gamepad.GamepadGlyphStyle.Auto)
 
+    /** Ícone do Launcher ao lado do nick de quem joga com o Cryogenic */
+    val nickIcon = boolSetting("cryoNickIcon", true)
+
+    /** O próprio nick em terceira pessoa */
+    val ownNick = boolSetting("cryoOwnNick", true)
+
     /**
      * 手势控制
      */
@@ -340,12 +346,12 @@ object AllSettings : SettingsRegistry() {
     /**
      * 手势控制点击时触发的鼠标按钮
      */
-    val gestureTapMouseAction = enumSetting("gestureTapMouseAction", GestureActionType.MOUSE_RIGHT)
+    val gestureTapMouseAction = enumSetting("gestureTapMouseAction", GestureActionType.AUTO)
 
     /**
      * 手势控制长按时触发的鼠标按钮
      */
-    val gestureLongPressMouseAction = enumSetting("gestureLongPressMouseAction", GestureActionType.MOUSE_LEFT)
+    val gestureLongPressMouseAction = enumSetting("gestureLongPressMouseAction", GestureActionType.AUTO)
 
     /**
      * 手势控制长按延迟
@@ -408,14 +414,18 @@ object AllSettings : SettingsRegistry() {
      * 自定义颜色配色风格
      */
     val launcherCustomPaletteStyle = enumSetting("launcherCustomPaletteStyle", PaletteStyle.TonalSpot)
-    /** Modo streamer: as 4 sobreposições (JSON, ver StreamOverlayStore) */
+    /** Modo streamer: os links de widgets (JSON, ver StreamOverlayStore) */
     val cryoStreamOverlays = stringSetting("cryoStreamOverlays", "")
-    /** Modo streamer: volume das sobreposições (vale para as 4) */
+    /** Modo streamer: volume dos widgets (vale para todos) */
     val cryoStreamOverlayVolume = intSetting("cryoStreamOverlayVolume", 100, 0..100)
     /** Modo streamer: PNGs na tela (JSON, ver StreamExtrasStore) */
     val cryoStreamImages = stringSetting("cryoStreamImages", "")
     /** Modo streamer: textos na tela (JSON, ver StreamExtrasStore) */
     val cryoStreamTexts = stringSetting("cryoStreamTexts", "")
+    /** Modo streamer: onde a pessoa deixou a barra do ajuste de posição ("x;y", de 0 a 1) */
+    val cryoStreamEditBar = stringSetting("cryoStreamEditBar", "")
+    /** Modo streamer: com a live ligada, os overlays continuam aparecendo fora do jogo */
+    val cryoStreamOutside = boolSetting("cryoStreamOutside", true)
     /** Música: player flutuante na tela */
     val cryoMusicFloating = boolSetting("cryoMusicFloating", false)
     /** Música: estilo do player flutuante (0 = padrão, 1 = quadrado, 2 = disco) */
@@ -516,7 +526,6 @@ object AllSettings : SettingsRegistry() {
     val cryoHeroWallpaperOpacity = intSetting("cryoHeroWallpaperOpacity", 100, 0..100)
     val cryoPortraitWallpaperOpacity = intSetting("cryoPortraitWallpaperOpacity", 100, 0..100)
     val cryoQuickShortcuts = stringSetting("cryoQuickShortcuts", "renderer,game,control,launcher")
-    val cryoHomeFeatureCards = stringSetting("cryoHomeFeatureCards", "shaders,mods")
     val cryoDiscordAppId = stringSetting("cryoDiscordAppId", "")
     val cryoFmWallpaperVolume = intSetting("cryoFmWallpaperVolume", 0, 0..100)
     val cryoFmBackgroundOpacity = intSetting("cryoFmBackgroundOpacity", 55, 0..100)
@@ -617,6 +626,10 @@ object AllSettings : SettingsRegistry() {
      */
     val launcherTaskMenuExpanded = boolSetting("launcherTaskMenuExpanded", true)
 
+    /** Onde as tarefas flutuam: milésimos do espaço livre da tela, da esquerda para a direita e de cima para baixo */
+    val cryoTasksX = intSetting("cryoTasksX", 300, 0..1000)
+    val cryoTasksY = intSetting("cryoTasksY", 1000, 0..1000)
+
     /**
      * 在游戏菜单悬浮窗上显示帧率
      */
@@ -635,6 +648,8 @@ object AllSettings : SettingsRegistry() {
     val showCpuUsage = boolSetting("cryoShowCpuUsage", false)
 
     val showGpuUsage = boolSetting("cryoShowGpuUsage", false)
+
+    val showTemperature = boolSetting("cryoShowTemperature", false)
 
     /**
      * 在游戏画面上展示菜单悬浮窗
@@ -716,9 +731,14 @@ object AllSettings : SettingsRegistry() {
     /** Barra lateral do Launcher presa do lado direito (segurar e arrastar para trocar de lado) */
     val cryoSidebarRight = boolSetting("cryoSidebarRight", false)
 
-    /** Tela inicial: trocar de lado "Suas versões" ⇄ "Conta" e "Funções extras" ⇄ "Configurações rápidas" */
+    /** Tela inicial: trocar de lado "Suas versões" ⇄ "Conta", "Wallpaper principal" ⇄ "Estúdio de temas" e "Funções extras" ⇄ "Configurações rápidas" */
     val cryoHomeSwapAccount = boolSetting("cryoHomeSwapAccount", false)
+    val cryoHomeSwapStudio = boolSetting("cryoHomeSwapStudio", false)
     val cryoHomeSwapExtras = boolSetting("cryoHomeSwapExtras", false)
+
+    /** Tela inicial: o wallpaper 16:9 à direita (o cartão da versão passa para a esquerda) e o 9:16 à esquerda */
+    val cryoHomeHeroRight = boolSetting("cryoHomeHeroRight", false)
+    val cryoHomePortraitLeft = boolSetting("cryoHomePortraitLeft", false)
 
     /** Tela inicial: "Suas versões" em lista ou em cartões quadrados */
     val cryoHomeVersionsGrid = boolSetting("cryoHomeVersionsGrid", false)
@@ -740,21 +760,17 @@ object AllSettings : SettingsRegistry() {
      */
     val finishedGame = intSetting("finishedGame", 0)
 
-    /**
-     * 是否在打开启动器时，根据特定的运行游戏次数，显示赞助支持弹窗
-     */
-    val showSponsorship = boolSetting("showSponsorship", true)
+    /** Multiplayer Terracotta ativado */
+    val enableTerracotta = boolSetting("enableTerracotta", false)
 
-    /**
-     * 上次已展示结算报告的上月赞助者月份标识
-     */
-    val lastSponsorReportMonth = stringSetting("lastSponsorReportMonth", "")
+    /** Cartão principal (16:9) da tela inicial só com o wallpaper (2 toques alternam; fica salvo). */
+    val cryoHeroInfoHidden = boolSetting("cryoHeroInfoHidden", false)
 
-    /** A tela de patrocinadores já apareceu uma vez (primeira abertura do Launcher). */
-    val cryoSponsorIntroShown = boolSetting("cryoSponsorIntroShown", false)
+    /** Multiplayer Terracotta: usar servidores (nós EasyTier) próprios */
+    val enableTerracottaNodes = boolSetting("enableTerracottaNodes", false)
 
-    /** Patrocínio mais recente já mostrado (segundos Unix): se aparecer um mais novo, a tela abre de novo. */
-    val cryoSponsorSeen = stringSetting("cryoSponsorSeen", "")
+    /** Multiplayer Terracotta: nós EasyTier próprios */
+    val terracottaNodes = stringSetting("terracottaNodes", "")
 
     /**
      * 搜索模组的初始搜索平台

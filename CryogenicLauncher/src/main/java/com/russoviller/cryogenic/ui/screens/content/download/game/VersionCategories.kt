@@ -1,5 +1,28 @@
+/*
+ * Cryogenic Launcher
+ * Copyright (C) 2026 RussoViller
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/gpl-3.0.txt>.
+ *
+ * Additional terms under Section 7 of the License: see RVCLapk1.2.md, Section 3.
+ */
+
 package com.russoviller.cryogenic.ui.screens.content.download.game
 
+import com.russoviller.cryogenic.ui.components.cryoLiquid
+import com.russoviller.cryogenic.ui.components.GlassPill
+import com.russoviller.cryogenic.ui.components.glassTileOr
+import com.russoviller.cryogenic.ui.components.glassPanelOr
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -53,7 +76,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
+import com.russoviller.cryogenic.ui.components.CryoDialog as Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.russoviller.cryogenic.R
 import com.russoviller.cryogenic.game.versioninfo.MinecraftVersion
@@ -160,6 +183,9 @@ private fun imageForGroup(group: String): Int = when (group) {
     "1.17" -> R.drawable.img_mc_cat_1_17
     "1.16" -> R.drawable.img_mc_cat_1_16
     "1.15" -> R.drawable.img_mc_cat_1_15
+    "1.14" -> R.drawable.img_mc_cat_1_14
+    "1.13" -> R.drawable.img_mc_cat_1_13
+    "1.12" -> R.drawable.img_mc_cat_1_12
     else -> R.drawable.img_mc_cat_other
 }
 
@@ -253,16 +279,18 @@ private fun VersionCategoryTile(category: VersionCategory, onClick: () -> Unit) 
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(1f)
-            .clip(shape)
-            .background(
-                Brush.linearGradient(
-                    listOf(
-                        accent.copy(alpha = 0.30f),
-                        CryoGlassColors.Navy.copy(alpha = 0.6f + 0.35f * fill),
-                        CryoGlassColors.Deep.copy(alpha = 0.75f + 0.25f * fill)
+            .glassPanelOr(20.dp) {
+                clip(shape)
+                    .background(
+                        Brush.linearGradient(
+                            listOf(
+                                accent.copy(alpha = 0.30f),
+                                CryoGlassColors.Navy.copy(alpha = 0.6f + 0.35f * fill),
+                                CryoGlassColors.Deep.copy(alpha = 0.75f + 0.25f * fill)
+                            )
+                        )
                     )
-                )
-            )
+            }
             .drawBehind {
                 val step = 18.dp.toPx()
                 var x = 0f
@@ -284,7 +312,7 @@ private fun VersionCategoryTile(category: VersionCategory, onClick: () -> Unit) 
                     style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
                 )
             }
-            .border(1.5.dp, Brush.linearGradient(listOf(accent, accent.copy(alpha = 0.1f), accent.copy(alpha = 0.6f))), shape)
+            .then(if (cryoLiquid) Modifier else Modifier.border(1.5.dp, Brush.linearGradient(listOf(accent, accent.copy(alpha = 0.1f), accent.copy(alpha = 0.6f))), shape))
             .clickable(onClick = onClick)
     ) {
         CategoryArt(category = category, modifier = Modifier.matchParentSize())
@@ -318,9 +346,11 @@ private fun VersionCategoryTile(category: VersionCategory, onClick: () -> Unit) 
             androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
             Text(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(CryoGlassColors.Deep.copy(alpha = 0.75f))
-                    .border(1.dp, accent.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                    .glassTileOr(GlassPill, accent = accent) {
+                        clip(RoundedCornerShape(8.dp))
+                            .background(CryoGlassColors.Deep.copy(alpha = 0.75f))
+                            .border(1.dp, accent.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                    }
                     .padding(horizontal = 8.dp, vertical = 3.dp),
                 text = stringResource(R.string.cryo_dl_versions_count, category.versions.size),
                 style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
@@ -362,9 +392,11 @@ private fun VersionCategoryDialog(
                 modifier = Modifier
                     .width(220.dp)
                     .fillMaxHeight()
-                    .clip(cryoChamferShape(18.dp))
-                    .background(Brush.verticalGradient(listOf(accent.copy(alpha = 0.25f), CryoGlassColors.Deep)))
-                    .border(1.dp, accent.copy(alpha = 0.6f), cryoChamferShape(18.dp))
+                    .glassTileOr(18.dp, accent = accent) {
+                        clip(cryoChamferShape(18.dp))
+                            .background(Brush.verticalGradient(listOf(accent.copy(alpha = 0.25f), CryoGlassColors.Deep)))
+                            .border(1.dp, accent.copy(alpha = 0.6f), cryoChamferShape(18.dp))
+                    }
                     .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -410,9 +442,11 @@ private fun VersionCategoryDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(40.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(Color.White.copy(alpha = 0.06f))
-                        .border(1.dp, CryoGlassColors.Ice.copy(alpha = 0.4f), RoundedCornerShape(50))
+                        .glassTileOr(GlassPill) {
+                            clip(RoundedCornerShape(50))
+                                .background(Color.White.copy(alpha = 0.06f))
+                                .border(1.dp, CryoGlassColors.Ice.copy(alpha = 0.4f), RoundedCornerShape(50))
+                        }
                         .clickable(onClick = onDismiss),
                     contentAlignment = Alignment.Center
                 ) {
@@ -465,18 +499,20 @@ private fun VersionPickRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .then(if (latest) Modifier.cryoGlow(12.dp, selected = true, strength = 0.5f) else Modifier)
-            .clip(shape)
-            .background(
-                Brush.horizontalGradient(
-                    listOf(
-                        accent.copy(alpha = if (latest) 0.22f else 0.08f),
-                        CryoGlassColors.Navy.copy(alpha = 0.7f),
-                        CryoGlassColors.Deep.copy(alpha = 0.85f)
+            .then(if (latest && !cryoLiquid) Modifier.cryoGlow(12.dp, selected = true, strength = 0.5f) else Modifier)
+            .glassTileOr(if (cryoLiquid) 18.dp else 12.dp, active = latest) {
+                clip(shape)
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(
+                                accent.copy(alpha = if (latest) 0.22f else 0.08f),
+                                CryoGlassColors.Navy.copy(alpha = 0.7f),
+                                CryoGlassColors.Deep.copy(alpha = 0.85f)
+                            )
+                        )
                     )
-                )
-            )
-            .border(1.dp, if (latest) cryoBorderBrush(1.3f) else cryoBorderBrush(0.5f), shape)
+                    .border(1.dp, if (latest) cryoBorderBrush(1.3f) else cryoBorderBrush(0.5f), shape)
+            }
             .clickable(onClick = onInstall)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -523,8 +559,10 @@ private fun VersionPickRow(
             Box(
                 modifier = Modifier
                     .size(34.dp)
-                    .clip(CircleShape)
-                    .border(1.dp, CryoGlassColors.Ice.copy(alpha = 0.4f), CircleShape)
+                    .glassTileOr(GlassPill) {
+                        clip(CircleShape)
+                            .border(1.dp, CryoGlassColors.Ice.copy(alpha = 0.4f), CircleShape)
+                    }
                     .clickable { openLink(url) },
                 contentAlignment = Alignment.Center
             ) {

@@ -1,6 +1,24 @@
+/*
+ * Cryogenic Launcher
+ * Copyright (C) 2026 RussoViller
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/gpl-3.0.txt>.
+ *
+ * Additional terms under Section 7 of the License: see RVCLapk1.2.md, Section 3.
+ */
+
 package com.russoviller.cryogenic.live
 
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -46,9 +64,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -103,11 +124,11 @@ fun LivePanel(
     var page by remember { mutableIntStateOf(0) }
     when (page) {
         1 -> Column(modifier) {
-            LiveBackHeader(stringResource(R.string.cryo_live_tiktok_testing)) { page = 0 }
-            TikTokLivePanel(Modifier.fillMaxWidth().weight(1f), color, contentColor)
+            com.russoviller.cryogenic.ui.components.PanelBack(stringResource(R.string.cryo_live_tiktok)) { page = 0 }
+            TikTokLivePanel(Modifier.fillMaxWidth().weight(1f), color, contentColor, onCloseMenu)
         }
         2 -> Column(modifier) {
-            LiveBackHeader(stringResource(R.string.cryo_stream_mode)) { page = 0 }
+            com.russoviller.cryogenic.ui.components.PanelBack(stringResource(R.string.cryo_stream_mode), wide = true) { page = 0 }
             com.russoviller.cryogenic.streamer.StreamerPanel(
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 onAdjustPositions = onAdjustPositions,
@@ -190,22 +211,6 @@ private fun LiveIconBox(icon: String, accent: Color, size: Int = 36) {
     }
 }
 
-@Composable
-private fun LiveBackHeader(title: String, onBack: () -> Unit) {
-    Text(
-        modifier = Modifier
-            .padding(start = 8.dp, top = 6.dp, end = 8.dp)
-            .clip(CircleShape)
-            .clickable(onClick = onBack)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        text = "‹  $title",
-        style = MaterialTheme.typography.titleSmall,
-        fontWeight = FontWeight.Black,
-        color = CryoGlassColors.Ice,
-        maxLines = 2
-    )
-}
-
 // ======================================================================== estado compartilhado
 
 /** Seções da configuração da live. */
@@ -224,25 +229,43 @@ private class LiveUi(
     val update: ((LiveConfig) -> LiveConfig) -> Unit,
     val start: () -> Unit,
     val stop: () -> Unit,
-    val pickImage: () -> Unit
-)
+    /** abre a galeria para trocar uma das telas de bloqueio */
+    val pickImage: (LiveLock) -> Unit,
+    /** a última imagem escolhida não abriu */
+    val pickFailed: Boolean,
+    /** a tela que está recebendo o arquivo escolhido (um vídeo grande demora um pouco para copiar) */
+    val saving: LiveLock?,
+    val removeImage: (LiveLock) -> Unit
+) {
+    val locked: Boolean get() = if (active) LiveClient.privacy else config.privacyEnabled
+    /** a tela que aparece ao bloquear agora */
+    val lock: LiveLock get() = if (active) LiveClient.lock else config.lock
+
+    fun setLock(on: Boolean, screen: LiveLock? = null) {
+        if (active) LiveClient.changePrivacy(on, screen) else update { it.copy(privacyEnabled = on, lock = screen ?: it.lock) }
+    }
+}
 
 @Composable
 private fun rememberLiveUi(): LiveUi {
     val context = LocalContext.current
-    LaunchedEffect(Unit) {
-        LiveConfigStore.reload(context)
-        LiveClient.connect(context)
-    }
+    LaunchedEffect(Unit) { LiveClient.connect(context) }
+    //a live também grava as opções dela: quando ela começa ou acaba, os botões mostram o que ficou valendo
+    LaunchedEffect(LiveClient.active) { LiveConfigStore.reload(context) }
     val start = rememberLiveStarter()
     val scope = rememberCoroutineScope()
-    val imageFailed = stringResource(R.string.cryo_stream_image_failed)
+    var target by rememberSaveable { mutableStateOf(LiveLock.START) }
+    var pickFailed by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf<LiveLock?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
+            val screen = target
+            saving = screen
             scope.launch {
-                val path = withContext(Dispatchers.IO) { LiveConfigStore.importPrivacyImage(context, uri) }
-                if (path == null) com.russoviller.cryogenic.utils.CryoToast.makeText(context, imageFailed, Toast.LENGTH_SHORT).show()
-                else LiveConfigStore.update(context) { it.copy(privacyImagePath = path) }
+                try {
+                    val path = withContext(Dispatchers.IO) { LiveConfigStore.importLockImage(context, uri) }
+                    if (path == null) pickFailed = true else LiveConfigStore.setLockImage(context, screen, path)
+                } finally { saving = null }
             }
         }
     }
@@ -253,7 +276,15 @@ private fun rememberLiveUi(): LiveUi {
         update = { change -> LiveConfigStore.update(context, change) },
         start = start,
         stop = { LiveClient.stop(context) },
-        pickImage = { runCatching { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) } }
+        pickImage = { screen ->
+            if (saving == null) {
+                target = screen; pickFailed = false
+                runCatching { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
+            }
+        },
+        pickFailed = pickFailed,
+        saving = saving,
+        removeImage = { screen -> LiveConfigStore.setLockImage(context, screen, "") }
     )
 }
 
@@ -269,7 +300,7 @@ private fun tabTag(tab: LiveTab, ui: LiveUi): String {
             (if (mic) "🎙 ${if (ui.active) LiveClient.micVolume else c.micVolume}%" else "🎙✕") +
                 " · 🔊 ${if (ui.active) LiveClient.internalVolume else c.internalVolume}%"
         }
-        LiveTab.PRIVACY -> stringResource(if (if (ui.active) LiveClient.privacy else c.privacyEnabled) R.string.cryo_live_on else R.string.cryo_live_off)
+        LiveTab.PRIVACY -> stringResource(if (ui.locked) ui.lock.title else R.string.cryo_live_off)
         LiveTab.CHAT -> if (c.tiktokUser.isBlank()) stringResource(R.string.cryo_live_not_set) else "@${c.tiktokUser}"
         LiveTab.BUBBLE -> stringResource(if (c.floatingBubble) R.string.cryo_live_on else R.string.cryo_live_off)
     }
@@ -282,7 +313,7 @@ private fun tabTag(tab: LiveTab, ui: LiveUi): String {
  * aviso de testes, cartão de status com os botões e as seções em abas.
  */
 @Composable
-fun TikTokLivePanel(modifier: Modifier, color: Color, contentColor: Color) {
+fun TikTokLivePanel(modifier: Modifier, color: Color, contentColor: Color, onCloseMenu: () -> Unit = {}) {
     val ui = rememberLiveUi()
     var tab by rememberSaveable { mutableStateOf(LiveTab.STREAM) }
     Column(
@@ -293,6 +324,7 @@ fun TikTokLivePanel(modifier: Modifier, color: Color, contentColor: Color) {
     ) {
         LiveTestingBanner()
         LiveHeroCard(ui, showPreview = true)
+        LiveFormatRow(ui) { com.russoviller.cryogenic.streamer.StreamFormatEditor.choose(); onCloseMenu() }
         LiveActions(ui)
         Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -343,6 +375,9 @@ private fun LiveTabChip(tab: LiveTab, selected: Boolean, onClick: () -> Unit) {
 fun TikTokLiveLauncherContent(modifier: Modifier, color: Color, contentColor: Color) {
     val ui = rememberLiveUi()
     var tab by rememberSaveable { mutableStateOf(LiveTab.STREAM) }
+    if (com.russoviller.cryogenic.streamer.StreamFormatEditor.open) FullScreenDialog({ com.russoviller.cryogenic.streamer.StreamFormatEditor.close() }) {
+        com.russoviller.cryogenic.streamer.StreamFormatEditorHost(Modifier.fillMaxSize())
+    }
     Column(
         modifier = modifier
             .cryoGlass(shape = RoundedCornerShape(26.dp), cornerRadius = 26.dp, window = true)
@@ -382,6 +417,7 @@ fun TikTokLiveLauncherContent(modifier: Modifier, color: Color, contentColor: Co
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 LiveHeroCard(ui, showPreview = true)
+                LiveFormatRow(ui) { com.russoviller.cryogenic.streamer.StreamFormatEditor.choose() }
                 LiveActions(ui)
                 LiveTabContent(tab, ui)
                 LiveNoteBox(stringResource(R.string.cryo_live_screen_note))
@@ -628,26 +664,7 @@ private fun androidx.compose.foundation.layout.BoxScope.LivePreviewContent(portr
  */
 @Composable
 private fun LiveFullscreenPreview(portrait: Boolean, onClose: () -> Unit) {
-    androidx.compose.ui.window.Dialog(
-        onDismissRequest = onClose,
-        properties = androidx.compose.ui.window.DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false
-        )
-    ) {
-        // esconde as barras do sistema: tela cheia de verdade
-        val view = androidx.compose.ui.platform.LocalView.current
-        androidx.compose.runtime.DisposableEffect(view) {
-            val window = (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
-            window?.let { w ->
-                w.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
-                androidx.core.view.WindowCompat.getInsetsController(w, w.decorView).apply {
-                    systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                    hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
-                }
-            }
-            onDispose { }
-        }
+    FullScreenDialog(onClose) {
         val elapsed = rememberLiveElapsed(LiveClient.startedAt)
         BoxWithConstraints(
             modifier = Modifier
@@ -695,6 +712,71 @@ private fun LiveFullscreenPreview(portrait: Boolean, onClose: () -> Unit) {
     }
 }
 
+/** Uma janela na tela inteira do celular, sem as barras do sistema. */
+@Composable
+private fun FullScreenDialog(onClose: () -> Unit, content: @Composable () -> Unit) {
+    com.russoviller.cryogenic.ui.components.CryoDialog(
+        onDismissRequest = onClose,
+        properties = androidx.compose.ui.window.DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
+    ) {
+        // esconde as barras do sistema: tela cheia de verdade
+        val view = androidx.compose.ui.platform.LocalView.current
+        androidx.compose.runtime.DisposableEffect(view) {
+            val window = (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+            window?.let { w ->
+                w.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
+                androidx.core.view.WindowCompat.getInsetsController(w, w.decorView).apply {
+                    systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+                }
+            }
+            onDispose { }
+        }
+        content()
+    }
+}
+
+/** Deitada (16:9) ou em pé (9:16), antes de começar; e o editor dos overlays. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun LiveFormatRow(ui: LiveUi, onEditor: () -> Unit) {
+    androidx.compose.foundation.layout.FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        itemVerticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            Modifier.weight(1f).clip(CircleShape).background(Color.Black.copy(alpha = 0.32f)).border(1.dp, CryoGlassColors.Ice.copy(alpha = 0.25f), CircleShape).padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            for (o in LiveOrientation.entries) {
+                val on = ui.config.orientation == o; val ink = if (on) CryoGlassColors.Deep else Color.White
+                Row(
+                    Modifier.weight(1f).alpha(if (ui.active && !on) 0.4f else 1f).clip(CircleShape)
+                        .background(if (on) cryoGradient() else Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent)))
+                        .clickable(enabled = !ui.active && !on) { ui.update { it.copy(orientation = o) } }.padding(horizontal = 10.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
+                ) {
+                    androidx.compose.material3.Icon(
+                        androidx.compose.ui.res.painterResource(R.drawable.ic_cryo_phone), null,
+                        Modifier.size(16.dp).then(if (o == LiveOrientation.LANDSCAPE) Modifier.rotate(90f) else Modifier), tint = ink
+                    )
+                    Text(
+                        stringResource(if (o == LiveOrientation.LANDSCAPE) R.string.cryo_live_orientation_landscape else R.string.cryo_live_orientation_portrait),
+                        Modifier.weight(1f, fill = false), color = ink, fontWeight = if (on) FontWeight.Black else FontWeight.Medium, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+        com.russoviller.cryogenic.streamer.EditorButton(Modifier, onEditor)
+    }
+}
+
 /** Iniciar/encerrar, microfone e bloquear tela. */
 @Composable
 private fun LiveActions(ui: LiveUi) {
@@ -727,14 +809,121 @@ private fun LiveActions(ui: LiveUi) {
         ) {
             MarqueeText(text = stringResource(if (micOn) R.string.cryo_live_mic_on else R.string.cryo_live_mic_off))
         }
-        val privacyOn = if (ui.active) LiveClient.privacy else ui.config.privacyEnabled
+        var choosing by remember { mutableStateOf(false) }
         CryoTonalButton(
             modifier = Modifier.weight(1f),
-            onClick = { if (ui.active) LiveClient.changePrivacy(!privacyOn) else ui.update { it.copy(privacyEnabled = !privacyOn) } }
+            onLongClick = { choosing = true },
+            onClick = { ui.setLock(!ui.locked) }
         ) {
-            MarqueeText(text = stringResource(if (privacyOn) R.string.cryo_live_privacy_on_short else R.string.cryo_live_privacy_off_short))
+            MarqueeText(text = stringResource(ui.lock.button(ui.locked)))
+        }
+        if (choosing) LiveLockMenu(ui) { choosing = false }
+    }
+}
+
+/** Segurar o botão de bloquear: a tela escolhida já entra na hora. */
+@Composable
+private fun LiveLockMenu(ui: LiveUi, onClose: () -> Unit) {
+    com.russoviller.cryogenic.ui.components.CryoDialog(onDismissRequest = onClose) {
+        Column(
+            modifier = Modifier
+                .width(460.dp)
+                .cryoGlass(shape = RoundedCornerShape(24.dp), cornerRadius = 24.dp, opaque = true)
+                .verticalScroll(rememberScrollState())
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.cryo_live_lock_choose),
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.Black,
+                    brush = Brush.horizontalGradient(listOf(Color.White, CryoGlassColors.Ice))
+                )
+            )
+            LiveLockScreens(ui, edit = false) { ui.setLock(true, it); onClose() }
         }
     }
+}
+
+/** A tela inicial e a tela pausada, lado a lado. [edit] = com os botões de alterar e tirar a imagem. */
+@Composable
+private fun LiveLockScreens(ui: LiveUi, edit: Boolean, onPick: (LiveLock) -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        for (screen in LiveLock.entries) {
+            val used = ui.lock == screen; val path = ui.config.lockImage(screen); val shape = RoundedCornerShape(20.dp)
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(shape)
+                    .background(Color.White.copy(alpha = if (used) 0.10f else 0.04f))
+                    .border(if (used) 2.dp else 1.dp, if (used) cryoGradient() else SolidColor(CryoGlassColors.Ice.copy(alpha = 0.3f)), shape)
+                    .clickable { onPick(screen) }
+                    .padding(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(
+                    modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp)).background(Color.Black),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (ui.saving == screen) androidx.compose.material3.CircularProgressIndicator(Modifier.size(34.dp), color = CryoGlassColors.Ice, strokeWidth = 3.dp)
+                    else if (path.isEmpty()) Text(stringResource(R.string.cryo_live_lock_black), color = Color.White.copy(alpha = 0.6f), style = MaterialTheme.typography.labelMedium)
+                    else LiveLockPicture(path)
+                    if (edit && path.isNotEmpty()) Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd).padding(6.dp).size(36.dp).clip(CircleShape)
+                            .background(Brush.verticalGradient(listOf(Color(0xFFFF6B81), Color(0xFFE0314F))))
+                            .border(1.5.dp, Color.White.copy(alpha = 0.85f), CircleShape)
+                            .clickable { ui.removeImage(screen) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        androidx.compose.material3.Icon(
+                            androidx.compose.ui.res.painterResource(R.drawable.ic_delete_filled), stringResource(R.string.cryo_live_privacy_remove),
+                            Modifier.size(20.dp), tint = Color.White
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(26.dp).padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = stringResource(screen.title), modifier = Modifier.weight(1f), color = Color.White, fontWeight = FontWeight.Black,
+                        style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                    if (used) Text("✓", color = CryoGlassColors.Ice, fontWeight = FontWeight.Black, style = MaterialTheme.typography.titleMedium)
+                }
+                if (edit) CryoTonalButton(modifier = Modifier.fillMaxWidth(), onClick = { ui.pickImage(screen) }) {
+                    MarqueeText(text = stringResource(if (path.isEmpty()) R.string.cryo_live_privacy_pick else R.string.cryo_live_privacy_change))
+                }
+            }
+        }
+    }
+}
+
+/** A imagem inteira, como quem assiste vê; o GIF aparece se mexendo e o vídeo mostra um quadro dele. */
+@Composable
+private fun LiveLockPicture(path: String) {
+    if (LiveConfig.isVideo(path)) {
+        val frame by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, path) {
+            value = withContext(Dispatchers.IO) { LiveConfigStore.lockFrame(path, 640)?.asImageBitmap() }
+        }
+        frame?.let { androidx.compose.foundation.Image(it, null, Modifier.fillMaxSize()) }
+        Box(
+            Modifier.size(42.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)).border(1.5.dp, Color.White.copy(alpha = 0.85f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) { androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_play_arrow_filled), null, Modifier.size(26.dp), tint = Color.White) }
+        return
+    }
+    if (!path.endsWith(".gif", ignoreCase = true)) {
+        coil3.compose.AsyncImage(java.io.File(path), null, Modifier.fillMaxSize())
+        return
+    }
+    val ratio = remember(path) { com.russoviller.cryogenic.streamer.StreamExtrasStore.sizeOf(java.io.File(path))?.let { (w, h) -> w / h.toFloat() } } ?: return
+    com.russoviller.cryogenic.streamer.CroppedImage(
+        (if (ratio >= 16f / 9f) Modifier.fillMaxWidth() else Modifier.fillMaxHeight()).aspectRatio(ratio, matchHeightConstraintsFirst = ratio < 16f / 9f),
+        com.russoviller.cryogenic.streamer.StreamImage(file = path)
+    )
 }
 
 /** Opções de uma seção, num cartão igual aos do Estúdio de temas. */
@@ -844,22 +1033,13 @@ private fun LiveTabContent(tab: LiveTab, ui: LiveUi) {
                 ) { v -> if (!ui.active) ui.update { it.copy(internalVolume = v) } }
             }
             LiveTab.PRIVACY -> {
-                val on = if (ui.active) LiveClient.privacy else c.privacyEnabled
-                LiveSwitchRow(
-                    title = stringResource(R.string.cryo_live_privacy),
-                    checked = on
-                ) { v -> if (ui.active) LiveClient.changePrivacy(v) else ui.update { it.copy(privacyEnabled = v) } }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    CryoTonalButton(modifier = Modifier.weight(1f), onClick = ui.pickImage) {
-                        MarqueeText(text = stringResource(if (c.privacyImagePath.isBlank()) R.string.cryo_live_privacy_pick else R.string.cryo_live_privacy_change))
-                    }
-                    if (c.privacyImagePath.isNotBlank()) {
-                        CryoTonalButton(modifier = Modifier.weight(1f), onClick = { ui.update { it.copy(privacyImagePath = "") } }) {
-                            MarqueeText(text = stringResource(R.string.cryo_live_privacy_remove))
-                        }
-                    }
-                }
-                LiveHint(stringResource(if (c.privacyImagePath.isBlank()) R.string.cryo_live_privacy_note_black else R.string.cryo_live_privacy_note_image))
+                LiveSwitchRow(title = stringResource(R.string.cryo_live_privacy), checked = ui.locked) { ui.setLock(it) }
+                LiveLockScreens(ui, edit = true) { ui.setLock(ui.locked, it) }
+                if (ui.pickFailed) Text(
+                    stringResource(R.string.cryo_stream_image_failed), color = Color(0xFFFFAB91), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium
+                )
+                LiveHint(stringResource(R.string.cryo_live_lock_note))
+                LiveHint(stringResource(R.string.cryo_live_lock_auto_note))
             }
             LiveTab.CHAT -> {
                 LiveTextField(
@@ -919,6 +1099,8 @@ private fun LiveTabContent(tab: LiveTab, ui: LiveUi) {
                     title = stringResource(R.string.cryo_live_bubble),
                     checked = c.floatingBubble
                 ) { v -> ui.update { it.copy(floatingBubble = v) } }
+                //cor do menu flutuante e do chat na tela
+                LiveMenuColorChoices(selected = c.menuTheme) { i -> ui.update { it.copy(menuTheme = i) } }
                 var granted by remember { mutableStateOf(LiveConfigStore.canDrawOverlays(context)) }
                 LaunchedEffect(Unit) {
                     while (true) {
@@ -1025,6 +1207,44 @@ private fun LiveSliderRow(
             valueRange = range.first.toFloat()..range.last.toFloat(),
             onValueChangeFinished = { onCommit(v.roundToInt()) }
         )
+    }
+}
+
+/** Cores do menu flutuante/chat: bolinha com o fundo e o anel na cor de destaque. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun LiveMenuColorChoices(selected: Int, onSelect: (Int) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = stringResource(R.string.cryo_live_menu_color),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            color = Color.White
+        )
+        androidx.compose.foundation.layout.FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            LiveConfig.MENU_THEMES.forEachIndexed { i, t ->
+                val on = i == selected
+                val accent = Color(t.accent)
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .border(if (on) 3.dp else 1.5.dp, if (on) Color.White else accent.copy(alpha = 0.7f), androidx.compose.foundation.shape.CircleShape)
+                        .padding(if (on) 5.dp else 3.dp)
+                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(Brush.linearGradient(listOf(Color(t.background), accent.copy(alpha = 0.85f))))
+                        .clickable(enabled = !on) { onSelect(i) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (on) {
+                        Text(text = "✓", color = Color.White, fontWeight = FontWeight.Black, fontSize = 15.sp)
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1198,13 +1418,28 @@ fun LiveChatOverlay(modifier: Modifier = Modifier) {
         }
         val scale = config.chatSize / 100f
         val bg = config.chatOpacity / 100f
+        val menuTheme = LiveConfig.menuTheme(config.menuTheme)
+        val panelColor = if (config.menuTheme == 0) Color.Black else Color(menuTheme.background)
+        val nameColor = if (config.menuTheme == 0) TikTokCyan else Color(menuTheme.accent)
+        val iconSize = (13 * scale).sp
+        val inline = mapOf(
+            "tiktok" to androidx.compose.foundation.text.InlineTextContent(
+                androidx.compose.ui.text.Placeholder(iconSize, iconSize, androidx.compose.ui.text.PlaceholderVerticalAlign.TextCenter)
+            ) {
+                androidx.compose.foundation.Image(
+                    painter = androidx.compose.ui.res.painterResource(R.drawable.ic_live_tiktok),
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize().alpha(0.5f + 0.5f * bg)
+                )
+            }
+        )
         Column(
             modifier = Modifier
                 .align(align)
                 .padding(horizontal = 12.dp, vertical = 10.dp)
                 .width(maxWidth * (config.chatWidth / 100f))
                 .clip(RoundedCornerShape(14.dp))
-                .background(Color.Black.copy(alpha = 0.55f * bg))
+                .background(panelColor.copy(alpha = (if (config.menuTheme == 0) 0.55f else 0.7f) * bg))
                 .padding(horizontal = 10.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
@@ -1244,11 +1479,15 @@ fun LiveChatOverlay(modifier: Modifier = Modifier) {
                 Text(
                     text = buildAnnotatedString {
                         if (m.user.isNotEmpty()) {
-                            withStyle(SpanStyle(color = TikTokCyan.copy(alpha = 0.4f + 0.6f * bg), fontWeight = FontWeight.Bold)) { append(m.user) }
+                            //ícone do TikTok: o comentário veio do TikTok
+                            appendInlineContent("tiktok", "♪")
+                            append(" ")
+                            withStyle(SpanStyle(color = nameColor.copy(alpha = 0.4f + 0.6f * bg), fontWeight = FontWeight.Bold)) { append(m.user) }
                             append("  ")
                         }
                         withStyle(SpanStyle(color = Color.White.copy(alpha = 0.4f + 0.6f * bg))) { append(m.text) }
                     },
+                    inlineContent = inline,
                     fontSize = (12 * scale).sp,
                     lineHeight = (15 * scale).sp,
                     maxLines = 3,

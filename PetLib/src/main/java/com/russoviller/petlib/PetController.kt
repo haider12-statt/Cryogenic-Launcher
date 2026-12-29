@@ -30,7 +30,8 @@ import android.view.Choreographer
 import android.view.Surface
 import androidx.annotation.FloatRange
 import androidx.core.graphics.createBitmap
-import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.PI
@@ -77,7 +78,6 @@ class PetController(
 ) : AutoCloseable {
     private val thread = HandlerThread("PetLibRender").apply { start() }
     private val handler = Handler(thread.looper)
-    private val mainHandler = Handler(Looper.getMainLooper())
 
     @Volatile
     private var ptr: Long = PetLibNative.nativeCreate(skin, ArmModel.codeOf(arm))
@@ -89,7 +89,11 @@ class PetController(
     @Volatile
     private var yawTarget = 0f
 
+    //o laço de quadros vive na própria thread de desenho: a interface ocupada (ou rolando) não segura o personagem
     private var frameCallback: Choreographer.FrameCallback? = null
+    private var gpu: PetGl? = PetGl()
+    @Volatile
+    private var area: IntArray? = null
     // 双缓冲：光栅写后台缓冲，提交展示前台缓冲，锁画布的等待期不再把
     // 光栅时间串联进提交关键路径
     private var backBuffer: FrameBuffer? = null
@@ -104,6 +108,8 @@ class PetController(
     private var lastRenderNanos = 0L
     @Volatile
     private var minFrameIntervalNanos = frameIntervalNanos(60)
+    @Volatile
+    private var minGpuIntervalNanos = frameIntervalNanos(60)
     // Parada quando ocioso: com o modelo parado o último quadro fica na tela e a CPU descansa
     @Volatile
     private var lastActivityNanos = System.nanoTime()
@@ -114,7 +120,6 @@ class PetController(
     private var lastSlowLogNanos = 0L
     private var attachedSurface: Surface? = null
     private val surfaceRef = AtomicReference<Surface?>(null)
-    private val frameInFlight = AtomicBoolean(false)
     private val widthHint = AtomicInteger(0)
     private val heightHint = AtomicInteger(0)
 
@@ -138,6 +143,7 @@ class PetController(
                 Log.w(TAG, "Skin rejected: $error")
                 onError?.invoke(error)
             }
+            gpu?.skinChanged = true
         }
     }
 
@@ -155,6 +161,7 @@ class PetController(
                 Log.w(TAG, "Cape rejected: $error")
                 onError?.invoke(error)
             }
+            gpu?.capeChanged = true
         }
     }
 
@@ -185,6 +192,17 @@ class PetController(
     /** Limite de quadros por segundo da prévia. */
     fun setMaxFps(fps: Int) {
         minFrameIntervalNanos = frameIntervalNanos(fps)
+    }
+
+    /** Limite quando quem desenha é a placa de vídeo (pode ser o da tela: não pesa). */
+    fun setMaxGpuFps(fps: Int) {
+        minGpuIntervalNanos = frameIntervalNanos(fps)
+    }
+
+    /** Onde fica o quadrado do modelo dentro da superfície, em pixels dela (null = a superfície inteira). */
+    internal fun setArea(left: Int, top: Int, side: Int) {
+        area = if (side <= 0) null else intArrayOf(left, top, side)
+        post { }
     }
 
     /** Limite de threads do rasterizador (0 = automático). */
@@ -361,24 +379,25 @@ class PetController(
         post { }
     }
 
-    internal fun detachSurface() {
-        post {
-            if (surfaceRef.getAndSet(null) != null) {
-                attachedSurface = null
-            }
-            stopFrameLoop()
-        }
+    /** [wait]: a superfície deixa de existir quando isto volta (SurfaceView), então espera o quadro em andamento terminar. */
+    internal fun detachSurface(wait: Boolean = false) {
+        val done = if (wait) CountDownLatch(1) else null
+        if (released || !handler.post {
+                if (surfaceRef.getAndSet(null) != null) attachedSurface = null
+                gpu?.detach()
+                stopFrameLoop()
+                done?.countDown()
+            }) return
+        runCatching { done?.await(150, TimeUnit.MILLISECONDS) }
     }
 
     override fun close() {
         if (released) return
         released = true
 
-        mainHandler.post {
-            frameCallback?.let { Choreographer.getInstance().removeFrameCallback(it) }
-            frameCallback = null
-        }
         handler.post {
+            stopFrameLoop()
+            gpu?.close(); gpu = null
             surfaceRef.set(null)
             attachedSurface = null
             PetLibNative.nativeDestroy(ptr)
@@ -401,32 +420,23 @@ class PetController(
     }
 
     private fun startFrameLoop() {
-        mainHandler.post {
-            if (frameCallback != null || released) return@post
-            val choreographer = Choreographer.getInstance()
-            val callback = object : Choreographer.FrameCallback {
-                override fun doFrame(nanos: Long) {
-                    if (frameCallback !== this || released) return
-                    if (shouldSleep()) {
-                        //parado: o laço desliga sozinho e volta na próxima mudança
-                        frameCallback = null
-                        return
-                    }
-                    if (frameInFlight.compareAndSet(false, true)) {
-                        handler.post {
-                            try {
-                                renderOneFrame()
-                            } finally {
-                                frameInFlight.set(false)
-                            }
-                        }
-                    }
-                    choreographer.postFrameCallback(this)
+        if (Looper.myLooper() !== handler.looper) { handler.post { startFrameLoop() }; return }
+        if (frameCallback != null || released) return
+        val choreographer = Choreographer.getInstance()
+        val callback = object : Choreographer.FrameCallback {
+            override fun doFrame(nanos: Long) {
+                if (frameCallback !== this || released) return
+                if (shouldSleep()) {
+                    //parado: o laço desliga sozinho e volta na próxima mudança
+                    frameCallback = null
+                    return
                 }
+                choreographer.postFrameCallback(this)
+                renderOneFrame()
             }
-            frameCallback = callback
-            choreographer.postFrameCallback(callback)
         }
+        frameCallback = callback
+        choreographer.postFrameCallback(callback)
     }
 
     private fun shouldSleep(): Boolean {
@@ -437,10 +447,8 @@ class PetController(
     }
 
     private fun stopFrameLoop() {
-        mainHandler.post {
-            frameCallback?.let { Choreographer.getInstance().removeFrameCallback(it) }
-            frameCallback = null
-        }
+        frameCallback?.let { Choreographer.getInstance().removeFrameCallback(it) }
+        frameCallback = null
     }
 
     private fun onSurfaceFailure(surface: Surface, error: Exception? = null) {
@@ -464,7 +472,8 @@ class PetController(
 
         // 帧率上限：跳过的帧不推进计时基准，帧间隔随之累积，动画按真实时间推进不受采样率影响
         val startedNanos = System.nanoTime()
-        if (lastRenderNanos != 0L && startedNanos - lastRenderNanos < minFrameIntervalNanos) {
+        val byGpu = gpu
+        if (lastRenderNanos != 0L && startedNanos - lastRenderNanos < if (byGpu != null) minGpuIntervalNanos else minFrameIntervalNanos) {
             return
         }
 
@@ -475,6 +484,19 @@ class PetController(
             ((startedNanos - lastRenderNanos) / 1_000_000_000f).coerceIn(0.001f, 0.25f)
         }
         lastRenderNanos = startedNanos
+
+        val place = area
+        if (byGpu != null) {
+            when (byGpu.draw(surface, width, height, place, ptr, dt)) {
+                PetGl.Result.DRAWN -> surfaceFailures = 0
+                PetGl.Result.SURFACE_LOST -> onSurfaceFailure(surface)
+                //aparelho sem como: daqui em diante o processador desenha, como antes
+                PetGl.Result.UNAVAILABLE -> { byGpu.close(); gpu = null }
+            }
+            return
+        }
+        val modelWidth = place?.get(2) ?: width
+        val modelHeight = place?.get(2) ?: height
 
         // surface 被系统侧失效时，lockCanvas 可能抛异常，也可能只返回 null 并由
         // native 层打印错误。先锁画布再渲染，失败帧不产生渲染开销。
@@ -492,17 +514,18 @@ class PetController(
         }
         try {
             var back = backBuffer
-            if (back == null || back.bitmap.width != width || back.bitmap.height != height) {
-                back = FrameBuffer(createBitmap(width, height))
+            if (back == null || back.bitmap.width != modelWidth || back.bitmap.height != modelHeight) {
+                back = FrameBuffer(createBitmap(modelWidth, modelHeight))
                 backBuffer = back
             }
             // 渲染直写位图像素，位图为预乘 RGBA，随 SRC 模式整幅覆写画布
-            PetLibNative.nativeRender(ptr, width, height, startedNanos / 1_000_000_000f, dt, back.bitmap)
+            PetLibNative.nativeRender(ptr, modelWidth, modelHeight, startedNanos / 1_000_000_000f, dt, back.bitmap)
             // 交换：刚完成的帧转为待提交，旧的前台缓冲留给下一轮光栅
             val previousFront = frontBuffer
             frontBuffer = back
             backBuffer = previousFront
-            canvas.drawBitmap(back.bitmap, 0f, 0f, overwritePaint)
+            if (place != null) canvas.drawColor(0, PorterDuff.Mode.CLEAR)
+            canvas.drawBitmap(back.bitmap, (place?.get(0) ?: 0).toFloat(), (place?.get(1) ?: 0).toFloat(), overwritePaint)
             surface.unlockCanvasAndPost(canvas)
         } catch (e: IllegalArgumentException) {
             // 原生渲染失败或 surface 在锁画布与提交之间被废弃。先释放画布锁，

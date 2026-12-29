@@ -72,7 +72,6 @@ import com.russoviller.cryogenic.ui.screens.NestedNavKey
 import com.russoviller.cryogenic.ui.screens.NormalNavKey
 import com.russoviller.cryogenic.ui.screens.content.elements.Background
 import com.russoviller.cryogenic.ui.screens.content.elements.LaunchGameOperation
-import com.russoviller.cryogenic.ui.screens.content.elements.TitleTaskFlowDialog
 import com.russoviller.cryogenic.ui.screens.content.navigateToLogView
 import com.russoviller.cryogenic.ui.screens.content.navigateToWeb
 import com.russoviller.cryogenic.ui.screens.main.MainScreen
@@ -84,7 +83,6 @@ import com.russoviller.cryogenic.ui.theme.showThemed
 import com.russoviller.cryogenic.ui.toAndroidString
 import com.russoviller.cryogenic.ui.vulkan_checker.VCOperation
 import com.russoviller.cryogenic.ui.vulkan_checker.VulkanChecker
-import com.russoviller.cryogenic.upgrade.TooFrequentOperationException
 import com.russoviller.cryogenic.utils.compareLangTag
 import com.russoviller.cryogenic.utils.copyText
 import com.russoviller.cryogenic.utils.file.shareFile
@@ -265,7 +263,7 @@ class MainActivity : BaseAppCompatActivity() {
                         }
                     }
                     is EventViewModel.Event.CheckUpdate -> {
-                        checkUpdate()
+                        launcherUpgradeViewModel.checkManually()
                     }
                     is EventViewModel.Event.KeepScreen -> {
                         keepScreen(event.on)
@@ -387,11 +385,13 @@ class MainActivity : BaseAppCompatActivity() {
                     val flow = launchFlow
                     if (flow != null) {
                         val launchTasks by flow.tasksFlow.collectAsStateWithLifecycle()
-                        TitleTaskFlowDialog(
-                            title = stringResource(R.string.main_launch_game),
+                        com.russoviller.cryogenic.ui.screens.content.tasks.CryoLaunchWindow(
+                            version = flow.version,
                             tasks = launchTasks,
                             onCancel = {
                                 launchGameViewModel.cancel()
+                                //foi a Hyoka que apertou Jogar: ela comenta a desistência
+                                com.russoviller.cryogenic.assistant.AssistantBrain.playCancelled()
                             }
                         )
                     }
@@ -550,37 +550,6 @@ class MainActivity : BaseAppCompatActivity() {
         withContext(Dispatchers.Main) {
             val (result, useTurnip) = vulkanCheckerViewModel.check(version)
             vulkanCheckerViewModel.changeOperation(VCOperation.Result(result, useTurnip))
-        }
-    }
-
-    /**
-     * 检查启动器更新
-     */
-    private fun checkUpdate() {
-        lifecycleScope.launch(Dispatchers.IO) {
-            try {
-                val success = launcherUpgradeViewModel.checkManually(
-                    onInProgress = {
-                        withContext(Dispatchers.Main) {
-                            com.russoviller.cryogenic.utils.CryoToast.makeText(this@MainActivity, getString(R.string.generic_in_progress), Toast.LENGTH_SHORT).show()
-                        }
-                    },
-                    onIsLatest = {
-                        withContext(Dispatchers.Main) {
-                            com.russoviller.cryogenic.utils.CryoToast.makeText(this@MainActivity, getString(R.string.upgrade_is_latest), Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                )
-                if (!success) throw RuntimeException()
-            } catch (_: TooFrequentOperationException) {
-                //太频繁了
-                return@launch
-            } catch (_: Exception) {
-                withContext(Dispatchers.Main) {
-                    com.russoviller.cryogenic.utils.CryoToast.makeText(this@MainActivity, getString(R.string.upgrade_get_remote_failed), Toast.LENGTH_SHORT).show()
-                }
-                return@launch
-            }
         }
     }
 

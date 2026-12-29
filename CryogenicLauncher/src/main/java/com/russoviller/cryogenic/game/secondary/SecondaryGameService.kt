@@ -38,7 +38,6 @@ import com.russoviller.cryogenic.game.launch.MCOptions
 import com.russoviller.cryogenic.game.launch.loadLanguage
 import com.russoviller.cryogenic.game.plugin.PluginLoader
 import com.russoviller.cryogenic.game.renderer.Renderers
-import com.russoviller.cryogenic.game.version.installed.GraphicsApi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -191,14 +190,10 @@ class SecondaryGameService : Service() {
                     set("touchscreen", "false")
                     set("overrideWidth", size.width.toString())
                     set("overrideHeight", size.height.toString())
-                    val graphicsApi = version.getGraphicsApi()
-                    val graphicsOption = "preferredGraphicsBackend"
-                    when (graphicsApi) {
-                        GraphicsApi.DEFAULT, GraphicsApi.DEFAULT_OPENGL -> {
-                            if (!containsKey(graphicsOption)) set(graphicsOption, graphicsApi.option)
-                        }
-                        else -> set(graphicsOption, graphicsApi.option)
-                    }
+                    val graphicsOption = com.russoviller.cryogenic.game.launch.GraphicsBackendRule.OPTION
+                    com.russoviller.cryogenic.game.launch.GraphicsBackendRule.optionValue(
+                        version.getGraphicsApi(), version.getVersionInfo()?.minecraftVersion, get(graphicsOption)
+                    )?.let { set(graphicsOption, it) }
                     version.getVersionInfo()?.minecraftVersion?.let { loadLanguage(it) }
                     save()
                 }

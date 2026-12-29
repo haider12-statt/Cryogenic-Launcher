@@ -121,11 +121,9 @@ fun ControlEditorLayer(
         val guideLines = remember { mutableStateMapOf<ObservableWidget, List<GuideLine>>() }
 
         val renderingLayers = when (focusedLayer) {
-            null -> layers
-                //仅渲染编辑器可见层
-                .filter { !it.editorHide }
-                //反转：将最后一层视为底层，逐步向上渲染
-                .reversed()
+            //编辑时显示所有控制层，包括游戏运行时设置为隐藏的层。
+            //隐藏状态仍保留在 layer.hide/editorHide 中，并由正常运行时及预览模式处理。
+            null -> layers.reversed()
             //开启聚焦模式
             else -> listOf(focusedLayer)
         }

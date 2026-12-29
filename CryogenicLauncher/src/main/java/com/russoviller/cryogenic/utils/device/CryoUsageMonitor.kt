@@ -1,11 +1,39 @@
+/*
+ * Cryogenic Launcher
+ * Copyright (C) 2026 RussoViller
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/gpl-3.0.txt>.
+ *
+ * Additional terms under Section 7 of the License: see RVCLapk1.2.md, Section 3.
+ */
+
 package com.russoviller.cryogenic.utils.device
 
+import android.content.Context
+import android.os.Build
+import android.os.GpuHeadroomParams
+import android.os.Handler
+import android.os.HandlerThread
 import android.os.SystemClock
+import android.os.health.SystemHealthManager
 import android.system.Os
 import android.system.OsConstants
+import android.view.FrameMetrics
+import android.view.Window
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.produceState
+import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -102,29 +130,84 @@ object CryoUsageMonitor {
         org.lwjgl.glfw.CallbackBridge.getGpuBusyPercent()
     }.getOrNull()
 
-    fun setGpuTimer(enabled: Boolean) {
-        runCatching { org.lwjgl.glfw.CallbackBridge.setGpuTimerEnabled(enabled) }
+    /** quantas telas estão mostrando o uso agora (o menu e o medidor flutuante podem estar abertos juntos) */
+    private var gpuUsers = 0
+    fun startGpu(context: Context) {
+        if (!inGame) { WindowGpuTimer.start(context); return }
+        if (gpuUsers++ == 0) runCatching { org.lwjgl.glfw.CallbackBridge.setGpuTimerEnabled(true) }
+    }
+    fun stopGpu() {
+        if (!inGame) { WindowGpuTimer.stop(); return }
+        if (gpuUsers > 0 && --gpuUsers == 0) runCatching { org.lwjgl.glfw.CallbackBridge.setGpuTimerEnabled(false) }
     }
 
+    /** O jogo roda num processo só dele; fora dele quem usa a GPU é a tela do próprio Launcher. */
+    private val inGame: Boolean by lazy {
+        val name = if (Build.VERSION.SDK_INT >= 28) android.app.Application.getProcessName()
+            else runCatching { File("/proc/self/cmdline").readText().trim('\u0000', ' ') }.getOrDefault("")
+        name.substringAfter(':', "").startsWith("game")
+    }
+
+    /**
+     * De onde vem o número, da fonte mais completa para a mais indireta:
+     * 1. o uso do sistema em /sys, quando o aparelho deixa ler (a maioria não deixa mais);
+     * 2. o tempo que a GPU gastou desenhando: o jogo mede no renderizador (gpu_timer.c), o Launcher mede na janela dele;
+     * 3. a folga da GPU informada pelo Android 16 ou mais novo;
+     * 4. a frequência da GPU em relação à máxima.
+     */
     @Synchronized
-    fun gpuReading(): GpuReading {
-        val native = nativeGpuPercent()
-        if (native != null && native >= 0) return GpuReading(native.coerceIn(0, 100), null)
-        val sysfs = sysfsGpuReading()
-        if (sysfs.percent == null && sysfs.mhz == null && native == -1) return GpuReading(null, null, pending = true)
-        return sysfs
+    fun gpuReading(context: Context? = null): GpuReading {
+        sysfsBusy()?.let { return GpuReading(it, null) }
+        val drawn = if (inGame) nativeGpuPercent() else WindowGpuTimer.percent()
+        if (drawn != null && drawn >= 0) return GpuReading(drawn.coerceIn(0, 100), null)
+        context?.let { headroomPercent(it) }?.let { return GpuReading(it, null) }
+        val clock = sysfsClock()
+        if (clock.percent == null && clock.mhz == null && drawn == -1) return GpuReading(null, null, pending = true)
+        return clock
     }
 
-    private fun sysfsGpuReading(): GpuReading {
+    private var headroomManager: SystemHealthManager? = null
+    private var headroomOff = Build.VERSION.SDK_INT < 36
+    private var headroomAt = 0L
+    private var headroomLast: Int? = null
+
+    /** Quanto da GPU está ocupada pela folga que o Android informa (100 = nenhuma folga). */
+    private fun headroomPercent(context: Context): Int? {
+        if (headroomOff || Build.VERSION.SDK_INT < 36) return null
+        return try {
+            val manager = headroomManager ?: (context.applicationContext.getSystemService(Context.SYSTEM_HEALTH_SERVICE) as SystemHealthManager).also { headroomManager = it }
+            val now = SystemClock.elapsedRealtime()
+            //pedir antes do intervalo mínimo devolve o valor velho
+            if (headroomAt != 0L && now - headroomAt < manager.gpuHeadroomMinIntervalMillis) return headroomLast
+            headroomAt = now
+            val params = GpuHeadroomParams.Builder()
+                .setCalculationType(GpuHeadroomParams.GPU_HEADROOM_CALCULATION_TYPE_AVERAGE)
+                .setCalculationWindowMillis(1000)
+                .build()
+            val free = manager.getGpuHeadroom(params)
+            if (!free.isNaN()) headroomLast = (100f - free).toInt().coerceIn(0, 100)
+            headroomLast
+        } catch (e: Throwable) {
+            //o aparelho não informa a folga da GPU: não adianta perguntar de novo
+            headroomOff = true
+            null
+        }
+    }
+
+    private fun sysfsBusy(): Int? {
         busyPaths.forEach { path ->
             val text = readText(path) ?: return@forEach
-            parseBusy(path, text)?.let { return GpuReading(it.coerceIn(0, 100), null) }
+            parseBusy(path, text)?.let { return it.coerceIn(0, 100) }
         }
         devfreqGpuDirs().forEach { dir ->
             readText(File(dir, "load").path)?.let { text ->
-                numbers(text).firstOrNull()?.let { return GpuReading(it.toInt().coerceIn(0, 100), null) }
+                numbers(text).firstOrNull()?.let { return it.toInt().coerceIn(0, 100) }
             }
         }
+        return null
+    }
+
+    private fun sysfsClock(): GpuReading {
         freqPairs.forEach { (curPath, maxPath) ->
             val cur = readText(curPath)?.let { numbers(it).firstOrNull() } ?: return@forEach
             val max = readText(maxPath)?.let { numbers(it).firstOrNull() }
@@ -137,27 +220,103 @@ object CryoUsageMonitor {
         }
         return GpuReading(null, null)
     }
+}
 
-    fun gpuPercent(): Int? = gpuReading().percent
+/**
+ * Tempo de GPU gasto pela janela do Launcher (Android 12 ou mais novo): o sistema entrega a duração de cada quadro, e a soma
+ * do último segundo vira a porcentagem. Vale fora do jogo.
+ */
+private object WindowGpuTimer {
+    private class Frame(val at: Long, val ns: Long)
+    private val frames = ArrayDeque<Frame>()
+    private var users = 0
+    private var since = 0L
+    private var window: Window? = null
+    private var measured = false
+    private val listener = Window.OnFrameMetricsAvailableListener { _, metrics, _ ->
+        if (Build.VERSION.SDK_INT >= 31) {
+            val ns = metrics.getMetric(FrameMetrics.GPU_DURATION)
+            synchronized(frames) {
+                if (ns > 0L) { measured = true; frames.addLast(Frame(SystemClock.elapsedRealtimeNanos(), ns)) }
+            }
+        }
+    }
+    private val handler by lazy { Handler(HandlerThread("cryo-gpu-frames").apply { start() }.looper) }
+
+    /** na thread da tela */
+    fun start(context: Context) {
+        if (Build.VERSION.SDK_INT < 31) return
+        val target = with(com.russoviller.cryogenic.ui.components.CryoInterface2) { context.activityOrNull() }?.window ?: return
+        if (users++ > 0) return
+        window = target
+        synchronized(frames) { frames.clear(); since = SystemClock.elapsedRealtimeNanos() }
+        runCatching { target.addOnFrameMetricsAvailableListener(listener, handler) }.onFailure { window = null }
+    }
+
+    fun stop() {
+        if (Build.VERSION.SDK_INT < 31 || users == 0) return
+        if (--users > 0) return
+        window?.let { w -> runCatching { w.removeOnFrameMetricsAvailableListener(listener) } }
+        window = null
+    }
+
+    /** null = este aparelho não informa; -1 = ainda juntando o primeiro segundo */
+    fun percent(): Int? {
+        if (window == null) return null
+        synchronized(frames) {
+            val now = SystemClock.elapsedRealtimeNanos()
+            if (now - since < 900_000_000L) return -1
+            while (frames.isNotEmpty() && now - frames.first().at > 1_000_000_000L) frames.removeFirst()
+            if (!measured) return null
+            return (frames.sumOf { it.ns } / 10_000_000L).toInt().coerceIn(0, 100)
+        }
+    }
 }
 
 @Composable
-fun rememberGpuReading(enabled: Boolean): State<CryoUsageMonitor.GpuReading?> =
-    produceState<CryoUsageMonitor.GpuReading?>(null, enabled) {
+fun rememberGpuReading(enabled: Boolean): State<CryoUsageMonitor.GpuReading?> {
+    val context = LocalContext.current
+    return produceState<CryoUsageMonitor.GpuReading?>(null, enabled) {
         if (!enabled) {
             value = null
             return@produceState
         }
-        CryoUsageMonitor.setGpuTimer(true)
+        CryoUsageMonitor.startGpu(context)
         try {
             while (true) {
-                value = withContext(Dispatchers.IO) { CryoUsageMonitor.gpuReading() }
+                value = withContext(Dispatchers.IO) { CryoUsageMonitor.gpuReading(context) }
                 delay(1000)
             }
         } finally {
-            CryoUsageMonitor.setGpuTimer(false)
+            CryoUsageMonitor.stopGpu()
         }
     }
+}
+
+/**
+ * Temperatura do aparelho em °C, pelo sensor da bateria: é o único que o Android deixa os apps lerem (os do processador só com root).
+ * null = o aparelho não informa.
+ */
+fun deviceTemperature(context: android.content.Context): Float? {
+    val now = context.registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
+    val tenths = now?.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0
+    return if (tenths in 1..900) tenths / 10f else null
+}
+
+@Composable
+fun rememberTemperature(enabled: Boolean): State<Float?> {
+    val context = LocalContext.current
+    return produceState<Float?>(null, enabled) {
+        if (!enabled) {
+            value = null
+            return@produceState
+        }
+        while (true) {
+            value = withContext(Dispatchers.IO) { runCatching { deviceTemperature(context) }.getOrNull() }
+            delay(2000)
+        }
+    }
+}
 
 @Composable
 fun rememberUsagePercent(enabled: Boolean, reader: () -> Int?): State<Int?> =

@@ -18,6 +18,12 @@
 
 package com.russoviller.cryogenic.ui.screens.content.download.assets.search
 
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.LocalContentColor
+import com.russoviller.cryogenic.ui.components.CryoGlassColors
+import com.russoviller.cryogenic.ui.components.cryoLiquid
+import com.russoviller.cryogenic.ui.components.glassPanelOr
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -340,15 +346,17 @@ private fun IconTip(
     text: String,
 ) {
     Column(
+        modifier = Modifier.glassPanelOr(28.dp, depth = 1.2f) { this }.then(if (cryoLiquid) Modifier.padding(horizontal = 28.dp, vertical = 20.dp) else Modifier),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Icon(
             modifier = Modifier.size(68.dp),
             painter = icon,
-            contentDescription = null
+            contentDescription = null,
+            tint = if (cryoLiquid) CryoGlassColors.Ice else LocalContentColor.current
         )
-        Text(text = text)
+        Text(text = text, color = if (cryoLiquid) Color.White else Color.Unspecified, textAlign = TextAlign.Center)
     }
 }
 
@@ -474,7 +482,10 @@ private fun ContentFilter(
     val ctx = rememberAnimatedContext(isVisible = isVisible)
 
     Column(
-        modifier = modifier.animated(ctx, from = AnimatedDirection.Right),
+        modifier = modifier
+            .animated(ctx, from = AnimatedDirection.Right)
+            .glassPanelOr(28.dp, depth = 1.2f) { this }
+            .then(if (cryoLiquid) Modifier.padding(12.dp) else Modifier),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {

@@ -1,3 +1,22 @@
+/*
+ * Cryogenic Launcher
+ * Copyright (C) 2026 RussoViller
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/gpl-3.0.txt>.
+ *
+ * Additional terms under Section 7 of the License: see RVCLapk1.2.md, Section 3.
+ */
+
 package com.russoviller.cryogenic.live
 
 import android.Manifest
@@ -12,10 +31,6 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.RectF
 import android.media.MediaRecorder
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
@@ -31,12 +46,10 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.pedro.common.ConnectChecker
-import com.pedro.encoder.input.gl.render.filters.`object`.ImageObjectFilterRender
 import com.pedro.encoder.input.sources.audio.AudioSource
 import com.pedro.encoder.input.sources.audio.InternalAudioSource
 import com.pedro.encoder.input.sources.audio.MicrophoneSource
 import com.pedro.encoder.input.sources.audio.MixAudioSource
-import com.pedro.encoder.input.sources.audio.SilenceAudioSource
 import com.russoviller.cryogenic.R
 import com.russoviller.cryogenic.utils.logging.Logger
 import java.io.File
@@ -72,6 +85,8 @@ class LiveService : Service(), ConnectChecker {
     private val main = Handler(Looper.getMainLooper())
     private val clients = LinkedHashMap<IBinder, Messenger>()
     private val foregroundClients = HashMap<String, Boolean>()
+    /** quais deles são o jogo */
+    private val gameClients = HashSet<String>()
     private val clientIds = HashMap<IBinder, String>()
 
     private var config = LiveConfig()
@@ -84,6 +99,11 @@ class LiveService : Service(), ConnectChecker {
     private var micVolume = 100
     private var internalVolume = 100
     private var privacy = false
+    /** a tela que aparece ao bloquear agora (ver [LiveLock.next]) */
+    private var lock = LiveLock.START
+    @Volatile private var lockFilter: LiveLockFilter? = null
+    /** o som do vídeo da tela bloqueada: vai para a live sem tocar no celular */
+    private val lockSound = LiveLockSound(AUDIO_SAMPLE_RATE)
     private var chatState = ""
     private var chatDetail = ""
     private var viewers = ""
@@ -129,16 +149,21 @@ class LiveService : Service(), ConnectChecker {
                 LiveProtocol.MSG_SET_MIC -> setMic(msg.arg1 == 1)
                 LiveProtocol.MSG_SET_MIC_VOLUME -> setMicVolume(msg.arg1)
                 LiveProtocol.MSG_SET_INTERNAL_VOLUME -> setInternalVolume(msg.arg1)
-                LiveProtocol.MSG_SET_PRIVACY -> setPrivacy(msg.arg1 == 1)
+                LiveProtocol.MSG_SET_PRIVACY -> setPrivacy(msg.arg1 == 1, LiveLock.entries.getOrNull(msg.arg2 - 1))
                 LiveProtocol.MSG_STOP -> stopLive(byUser = true)
                 LiveProtocol.MSG_FOREGROUND -> {
                     foregroundClients[clientId] = msg.arg1 == 1
+                    if (msg.arg2 == 1) gameClients += clientId
                     updateFloating()
+                    //trocando de uma tela do app para outra, as duas avisam quase juntas
+                    main.removeCallbacks(placeLater)
+                    main.postDelayed(placeLater, 250L)
                 }
                 LiveProtocol.MSG_CONFIG_CHANGED -> reloadConfig()
                 LiveProtocol.MSG_RELOAD_CHAT -> if (stream != null) restartChat()
                 LiveProtocol.MSG_VOICE_PCM -> handleVoice(msg)
                 LiveProtocol.MSG_PREVIEW -> handleRemotePreview(clientId, msg.data)
+                LiveProtocol.MSG_OVERLAYS -> overlays?.changed(msg.arg1 - 1, adjusting = msg.arg2 == 1)
                 else -> super.handleMessage(msg)
             }
         }
@@ -200,6 +225,7 @@ class LiveService : Service(), ConnectChecker {
         micVolume = config.micVolume
         internalVolume = config.internalVolume
         privacy = config.privacyEnabled
+        lock = LiveLock.next(config.lock, privacy, null)
         status = LiveStatus.CONNECTING
         startedAt = 0L
         notificationKey = ""
@@ -247,11 +273,12 @@ class LiveService : Service(), ConnectChecker {
                         useMic = hasMic,
                         explicitMic = route.explicit,
                         micDevice = route.device,
-                        communication = route.communication
+                        communication = route.communication,
+                        lockSound = lockSound
                     )
                 }
-                hasMic -> MicrophoneSource()
-                else -> SilenceAudioSource()
+                hasMic -> MicrophoneSource().apply { setAudioEffect(LiveLockSound.OverMic(lockSound)) }
+                else -> LiveLockSound.Alone(lockSound)
             }
             audio = audioSource
             // tela direto no codificador de vídeo (sem cópia pela GPU do app): ver CryoScreenStream
@@ -262,9 +289,17 @@ class LiveService : Service(), ConnectChecker {
                 return
             }
             applyAudio()
-            // tela bloqueada desde o início: o modo GL já começa ligado
-            if (privacy) s.setGlNeeded(true)
+            videoSize = w to h
+            val o = LiveOverlays(this, ::overlaysChanged)
+            overlays = o
+            updatePlace()
+            o.start(w, h)
+            getSystemService(android.hardware.display.DisplayManager::class.java).registerDisplayListener(displayListener, main)
+            // tela bloqueada ou overlays desde o início: o modo GL já começa ligado
+            if (privacy) s.setCapturePaused(true)
+            if (privacy || o.wantsSheet) s.setGlNeeded(true)
             s.start(config.fullUrl(), mp)
+            main.removeCallbacks(applySheet)
             applyPrivacy()
             // prévia na tela do launcher ou no painel da live do jogo (se estiverem abertos)
             LivePreview.listener = { surface, pw, ph -> setPreviewSource(LOCAL_PREVIEW, surface, pw, ph) }
@@ -309,6 +344,12 @@ class LiveService : Service(), ConnectChecker {
         previewSources.remove(LOCAL_PREVIEW)
         appliedPreview = null
         previewOn = false
+        main.removeCallbacks(applySheet); main.removeCallbacks(placeLater)
+        overlays?.sheets(null, null)
+        overlays?.stop()
+        overlays = null; sheetFilter = null
+        lockFilter?.stop(); lockFilter = null
+        runCatching { getSystemService(android.hardware.display.DisplayManager::class.java).unregisterDisplayListener(displayListener) }
         stream = null
         runCatching { s?.release() }
         audio = null
@@ -390,8 +431,8 @@ class LiveService : Service(), ConnectChecker {
         runCatching {
             if (surface == null || !surface.isValid || w <= 0 || h <= 0) {
                 previewOn = false
-                // sem prévia e sem privacidade: volta ao modo direto (o mais leve)
-                s.detachPreview(stillNeedGl = privacy)
+                // sem prévia, sem privacidade e sem nada só da live: volta ao modo direto (o mais leve)
+                s.detachPreview(stillNeedGl = privacy || overlays?.wantsSheet == true)
             } else {
                 previewOn = true
                 s.attachPreview(surface, w, h)
@@ -480,6 +521,7 @@ class LiveService : Service(), ConnectChecker {
     private fun applyAudio() {
         val mic = if (micOn && hasMic) micVolume / 100f else 0f
         val internal = internalVolume / 100f
+        lockSound.volume = internal
         when (val a = audio) {
             is CryoLiveAudioSource -> {
                 a.micVolume = mic
@@ -516,40 +558,58 @@ class LiveService : Service(), ConnectChecker {
         broadcastState(force = false)
     }
 
-    private fun setPrivacy(on: Boolean) {
+    private fun setPrivacy(on: Boolean, screen: LiveLock?) {
         privacy = on
+        lock = LiveLock.next(lock, on, screen)
         saveConfig { it.copy(privacyEnabled = on) }
         applyPrivacy()
         broadcastState(force = true)
     }
 
-    /** Tela bloqueada: quem assiste vê preto ou o PNG escolhido; o áudio continua. */
+    /** Tela bloqueada: quem assiste vê a imagem ou o GIF da tela da vez (ou preto, sem nada escolhido); o áudio continua. */
     private fun applyPrivacy() {
         val s = stream ?: return
+        s.setCapturePaused(privacy)
         if (!privacy) {
-            s.withGl { gl ->
-                runCatching { gl.clearFilters() }
-                if (gl.isVideoMuted()) gl.unMuteVideo()
+            lockFilter?.stop(); lockFilter = null
+            val o = overlays
+            if (o == null || !o.wantsSheet) {
+                sheetFilter = null
+                s.withGl { gl ->
+                    runCatching { gl.clearFilters() }
+                    if (gl.isVideoMuted()) gl.unMuteVideo()
+                }
+                s.setGlNeeded(previewOn)
+            } else {
+                //as folhas nascem de novo a cada vez: as de antes foram embora com os filtros
+                val filter = LiveSheetFilter { front, back, fw, fh ->
+                    if (!privacy) o.sheets(com.russoviller.cryogenic.streamer.LiveSheet(front, fw, fh), com.russoviller.cryogenic.streamer.LiveSheet(back, fw, fh))
+                }
+                filter.setScreen(screenOnVideo())
+                sheetFilter = filter
+                s.setGlNeeded(true) { gl ->
+                    if (sheetFilter === filter) runCatching {
+                        gl.clearFilters()
+                        if (gl.isVideoMuted()) gl.unMuteVideo()
+                        gl.addFilter(filter)
+                    }.onFailure { Logger.error(TAG, "Live sheet failed", it) }
+                }
             }
-            s.setGlNeeded(previewOn)
             return
         }
-        val (w, h) = config.videoSize()
-        val image = buildPrivacyBitmap(w, h, config.privacyImagePath)
+        //tela bloqueada: os overlays também não aparecem
+        overlays?.sheets(null, null); sheetFilter = null
+        val picture = config.lockImage(lock)
+        lockFilter?.let { it.show(picture); return }
+        val filter = LiveLockFilter(picture, lockSound)
+        lockFilter = filter
         // a tela bloqueada é desenhada pelo GL: liga o modo GL só enquanto ela estiver ativa
         s.setGlNeeded(true) { gl ->
-            runCatching {
+            //a tela já foi aberta enquanto o GL ligava
+            if (lockFilter === filter) runCatching {
                 gl.clearFilters()
-                if (image != null) {
-                    if (gl.isVideoMuted()) gl.unMuteVideo()
-                    val filter = ImageObjectFilterRender()
-                    gl.addFilter(filter)
-                    filter.setImage(image)
-                    filter.setScale(100f, 100f)
-                    filter.setPosition(0f, 0f)
-                } else {
-                    gl.muteVideo()
-                }
+                gl.addFilter(filter)
+                if (gl.isVideoMuted()) gl.unMuteVideo()
             }.onFailure {
                 Logger.error(TAG, "Privacy screen failed", it)
                 runCatching { gl.muteVideo() }
@@ -557,22 +617,47 @@ class LiveService : Service(), ConnectChecker {
         }
     }
 
-    /** Fundo preto do tamanho do vídeo com o PNG centralizado (sem distorcer). null = sem imagem válida. */
-    private fun buildPrivacyBitmap(w: Int, h: Int, path: String): Bitmap? {
-        if (path.isBlank()) return null
-        val src = runCatching { BitmapFactory.decodeFile(path) }.getOrNull() ?: return null
-        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(out)
-        canvas.drawColor(Color.BLACK)
-        val scale = minOf(w / src.width.toFloat(), h / src.height.toFloat())
-        val dw = src.width * scale
-        val dh = src.height * scale
-        val left = (w - dw) / 2f
-        val top = (h - dh) / 2f
-        canvas.drawBitmap(src, null, RectF(left, top, left + dw, top + dh), Paint(Paint.FILTER_BITMAP_FLAG))
-        src.recycle()
-        return out
+    // ---------------------------------------------------------------- overlays
+
+    /** widgets, imagens e textos da live (ver [LiveOverlays]) */
+    private var overlays: LiveOverlays? = null
+    @Volatile private var sheetFilter: LiveSheetFilter? = null
+
+    private val displayListener = object : android.hardware.display.DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) {}
+        override fun onDisplayRemoved(displayId: Int) {}
+        override fun onDisplayChanged(displayId: Int) {
+            if (displayId != android.view.Display.DEFAULT_DISPLAY) return
+            sheetFilter?.setScreen(screenOnVideo())
+            overlays?.displayChanged()
+        }
     }
+
+    /** Onde a tela do celular está no vídeo agora (muda quando ele gira). */
+    private fun screenOnVideo(): FloatArray {
+        val (w, h) = videoSize; val screen = LiveOverlays.screenSize(this)
+        return LiveSheetFilter.screenIn(w, h, screen.x, screen.y)
+    }
+    /** o tamanho do vídeo da live que está no ar (a configuração pode mudar no meio dela) */
+    private var videoSize = 0 to 0
+
+    /** Começou ou deixou de ter overlay para somar ao vídeo. */
+    private fun overlaysChanged() {
+        overlays?.sheets(null, null)
+        //um tiquinho depois: o palco para de desenhar na folha antiga antes de ela sumir
+        main.removeCallbacks(applySheet)
+        main.postDelayed(applySheet, 90L)
+        broadcastState(force = true)
+    }
+    private val applySheet = Runnable { applyPrivacy() }
+
+    private fun updatePlace() {
+        overlays?.place(
+            inGame = foregroundClients.any { it.value && it.key in gameClients },
+            inApp = foregroundClients.any { it.value }
+        )
+    }
+    private val placeLater = Runnable { updatePlace() }
 
     private fun saveConfig(change: (LiveConfig) -> LiveConfig) {
         config = change(LiveConfig.load(this))
@@ -584,7 +669,7 @@ class LiveService : Service(), ConnectChecker {
         config = LiveConfig.load(this)
         if (stream != null) {
             if (old.tiktokUser != config.tiktokUser || old.chatApiKey != config.chatApiKey) restartChat()
-            if (old.privacyImagePath != config.privacyImagePath && privacy) applyPrivacy()
+            if (privacy && old.lockImage(lock) != config.lockImage(lock)) applyPrivacy()
             updateFloating()
         }
     }
@@ -686,7 +771,7 @@ class LiveService : Service(), ConnectChecker {
             override fun setMic(on: Boolean) = this@LiveService.setMic(on)
             override fun setMicVolume(value: Int) = this@LiveService.setMicVolume(value)
             override fun setInternalVolume(value: Int) = this@LiveService.setInternalVolume(value)
-            override fun setPrivacy(on: Boolean) = this@LiveService.setPrivacy(on)
+            override fun setPrivacy(on: Boolean, screen: LiveLock?) = this@LiveService.setPrivacy(on, screen)
             override fun stopLive() = this@LiveService.stopLive(byUser = true)
             override fun openApp() {
                 packageManager.getLaunchIntentForPackage(packageName)?.let {
@@ -699,6 +784,7 @@ class LiveService : Service(), ConnectChecker {
                 saveConfig { it.copy(chatOpacity = value.coerceIn(10, 100)) }
             }
         }).also { floating = it }
+        window.setTheme(LiveConfig.menuTheme(config.menuTheme))
         if (!window.showing && window.canShow()) {
             window.setAvatar(avatarBitmap)
             window.show(config.chatOpacity)
@@ -715,6 +801,7 @@ class LiveService : Service(), ConnectChecker {
         micVolume = micVolume,
         internalVolume = internalVolume,
         privacy = privacy,
+        lock = lock,
         viewers = viewers,
         chatState = chatState,
         chatDetail = chatDetail
@@ -744,10 +831,12 @@ class LiveService : Service(), ConnectChecker {
             foregroundClients.remove(clientId)
             // o jogo fechou com a prévia aberta: para de desenhar nela
             if (previewSources.containsKey(clientId)) setPreviewSource(clientId, null, 0, 0)
+            gameClients.remove(clientId)
         }
         // processo do cliente morreu: não sabemos qual id era; recalcula pelo que sobrou
         if (clients.isEmpty()) foregroundClients.clear()
         updateFloating()
+        updatePlace()
     }
 
     private fun stateMessage(): Message = Message.obtain(null, LiveProtocol.MSG_STATE).apply {
@@ -760,6 +849,7 @@ class LiveService : Service(), ConnectChecker {
             putInt(LiveProtocol.KEY_MIC_VOLUME, micVolume)
             putInt(LiveProtocol.KEY_INTERNAL_VOLUME, internalVolume)
             putBoolean(LiveProtocol.KEY_PRIVACY, privacy)
+            putString(LiveProtocol.KEY_LOCK, lock.name)
             putLong(LiveProtocol.KEY_BITRATE, bitrateKbps)
             putLong(LiveProtocol.KEY_STARTED_AT, startedAt)
             putString(LiveProtocol.KEY_CHAT_STATE, chatState)
@@ -767,6 +857,8 @@ class LiveService : Service(), ConnectChecker {
             putString(LiveProtocol.KEY_VIEWERS, viewers)
             putBoolean(LiveProtocol.KEY_VOICE_SHARED, voiceShared)
             putString(LiveProtocol.KEY_MIC_NOTE, micNote)
+            putBoolean(LiveProtocol.KEY_TALL, overlays?.tall == true)
+            putBoolean(LiveProtocol.KEY_OVERLAYS_BROKEN, overlays?.broken == true)
         }
     }
 
@@ -854,6 +946,8 @@ class LiveService : Service(), ConnectChecker {
             status = LiveStatus.LIVE
             error = null
             if (startedAt == 0L) startedAt = System.currentTimeMillis()
+            //a escolha valia para esta live: a próxima começa de novo pela tela inicial
+            if (config.lock != LiveLock.START) saveConfig { it.copy(lock = LiveLock.START) }
             broadcastState(force = true)
         }
     }

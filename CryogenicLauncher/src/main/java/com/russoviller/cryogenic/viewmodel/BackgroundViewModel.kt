@@ -36,12 +36,13 @@ import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.unit.toSize
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.russoviller.cryogenic.context.copyLocalFile
+import com.russoviller.cryogenic.extras.SavedWallpapers
+import com.russoviller.cryogenic.extras.WallpaperSlot
+import com.russoviller.cryogenic.filemanager.ui.components.replaceWallpaper
 import com.russoviller.cryogenic.path.PathManager
 import com.russoviller.cryogenic.setting.AllSettings
 import com.russoviller.cryogenic.setting.enums.BackgroundBlur
 import com.russoviller.cryogenic.utils.image.isImageFile
-import com.russoviller.cryogenic.utils.image.extractMotionPhotoVideo
 import com.russoviller.cryogenic.utils.video.isVideoFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
@@ -179,16 +180,10 @@ class BackgroundViewModel: ViewModel() {
 
     suspend fun import(context: Context, result: Uri) {
         withContext(Dispatchers.IO) {
-            FileUtils.deleteQuietly(backgroundFile)
-            context.copyLocalFile(result, backgroundFile)
-            runCatching { backgroundFile.extractMotionPhotoVideo() }
-            if (!backgroundFile.isImageFile() && !backgroundFile.isVideoFile()) {
-                //不是媒体类文件
-                FileUtils.deleteQuietly(backgroundFile)
-                error("The selected file is not an image or a video!")
-            }
+            replaceWallpaper(context, result, backgroundFile)
             updateState()
         }
+        SavedWallpapers.keep(WallpaperSlot.MAIN)
     }
 }
 

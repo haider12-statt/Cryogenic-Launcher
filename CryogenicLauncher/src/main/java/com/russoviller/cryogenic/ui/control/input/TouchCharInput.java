@@ -5,6 +5,8 @@ import static android.content.Context.INPUT_METHOD_SERVICE;
 import android.content.Context;
 import android.util.AttributeSet;
 import android.view.KeyEvent;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputMethodManager;
 
 import androidx.annotation.NonNull;
@@ -34,6 +36,8 @@ public class TouchCharInput extends androidx.appcompat.widget.AppCompatEditText 
 
     private static TouchCharInput sActiveInput;
     private boolean mIsDoingInternalChanges = false;
+    /** O texto que o jogo já recebeu. */
+    private String mSent = TEXT_FILLER;
     private InputListener mListener;
 
     public void enableKeyboard() {
@@ -94,6 +98,7 @@ public class TouchCharInput extends androidx.appcompat.widget.AppCompatEditText 
         mIsDoingInternalChanges = true;
         setText(TEXT_FILLER);
         setSelection(TEXT_FILLER.length());
+        mSent = TEXT_FILLER;
         mIsDoingInternalChanges = false;
     }
 
@@ -140,24 +145,35 @@ public class TouchCharInput extends androidx.appcompat.widget.AppCompatEditText 
         disableKeyboard();
     }
 
+    /** O jogo foi tocado (outro campo, outra linha da placa): o teclado começa uma palavra nova. */
+    public static void forgetTyped() {
+        if (sActiveInput != null && !TEXT_FILLER.equals(sActiveInput.mSent)) sActiveInput.clear();
+    }
+
+    @Override
+    public InputConnection onCreateInputConnection(@NonNull EditorInfo outAttrs) {
+        InputConnection connection = super.onCreateInputConnection(outAttrs);
+        return connection == null ? null : new RepeatGuard(connection);
+    }
+
     /**
-     * We take the new chars, and send them to the game.
-     * If less chars are present, remove some.
-     * The text is always cleaned up.
+     * Manda ao jogo só o que mudou. Antes, a cada letra a palavra inteira era apagada e escrita de novo: bastava o jogo recusar uma
+     * letra (linha de placa cheia) ou perder uma tecla para sobrar pedaço da palavra repetido.
      */
     @Override
     protected void onTextChanged(CharSequence text, int start, int lengthBefore, int lengthAfter) {
         super.onTextChanged(text, start, lengthBefore, lengthAfter);
-        if (mIsDoingInternalChanges)
+        //o construtor do EditText chama isto antes de os campos daqui existirem
+        if (mIsDoingInternalChanges || mSent == null)
             return;
+        TypedText.Change change = TypedText.change(mSent, text);
+        mSent = text.toString();
         if (mListener != null) {
-            for (int i = 0; i < lengthBefore; ++i) {
+            for (int i = 0; i < change.erase; ++i) {
                 mListener.onBackspace();
             }
-
-            for (int i = start, count = 0; count < lengthAfter; ++i) {
-                mListener.onSend(text.charAt(i));
-                ++count;
+            for (int i = 0; i < change.write.length(); ++i) {
+                mListener.onSend(change.write.charAt(i));
             }
         }
 

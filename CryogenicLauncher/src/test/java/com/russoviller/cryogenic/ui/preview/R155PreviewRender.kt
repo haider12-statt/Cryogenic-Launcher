@@ -1,3 +1,22 @@
+/*
+ * Cryogenic Launcher
+ * Copyright (C) 2026 RussoViller
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/gpl-3.0.txt>.
+ *
+ * Additional terms under Section 7 of the License: see RVCLapk1.2.md, Section 3.
+ */
+
 package com.russoviller.cryogenic.ui.preview
 
 import android.app.Application
@@ -22,7 +41,6 @@ import com.russoviller.cryogenic.R
 import com.russoviller.cryogenic.ui.components.XModeButton
 import com.russoviller.cryogenic.ui.components.XModeMenu
 import com.russoviller.cryogenic.ui.components.cryoNeonBorder
-import com.russoviller.cryogenic.ui.screens.game.ReactorCore
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
@@ -77,23 +95,5 @@ class R155PreviewRender {
             }
         }
         shot("dock")
-    }
-
-    @Test
-    fun reactor() {
-        rule.setContent {
-            Box(Modifier.fillMaxSize().background(Color(0xFF05070A)), contentAlignment = Alignment.Center) {
-                ReactorCore(Modifier.size(196.dp), progress = 1f, drift = 0.37f, blink = 0.8f, ready = false)
-                Box(
-                    Modifier
-                        .align(Alignment.CenterEnd)
-                        .padding(40.dp)
-                        .size(180.dp, 110.dp)
-                        .background(Color(0xFF1B2430), RoundedCornerShape(22.dp))
-                        .cryoNeonBorder(22.dp)
-                )
-            }
-        }
-        shot("reactor")
     }
 }

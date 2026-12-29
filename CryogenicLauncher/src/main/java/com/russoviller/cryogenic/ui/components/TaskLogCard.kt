@@ -38,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -88,8 +89,8 @@ fun TaskLogCard(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(8.dp))
-                .background(color = MaterialTheme.colorScheme.surfaceContainer),
+                .clip(RoundedCornerShape(14.dp))
+                .background(color = Color.Black.copy(alpha = 0.35f)),
             state = listState,
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
         ) {

@@ -32,29 +32,30 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.foundation.layout.offset
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -201,4 +202,53 @@ fun SwappablePair(
             }
         }
     }
+}
+
+/**
+ * Um cartão e o resto da linha, que trocam de lado quando [atStart] muda: os dois deslizam, com o cartão passando por
+ * cima. Só a posição anda, então nada é medido ou desenhado de novo no caminho.
+ *
+ * @param atStart o cartão está no começo da linha
+ * @param width largura do cartão, a partir do tamanho da linha e do espaço entre os dois
+ */
+@Composable
+fun SideSwap(
+    atStart: Boolean,
+    width: (row: IntSize, gap: Int) -> Int,
+    modifier: Modifier = Modifier,
+    gap: Dp = 14.dp,
+    card: @Composable () -> Unit,
+    rest: @Composable () -> Unit
+) {
+    val side = remember { Animatable(if (atStart) 0f else 1f) }
+    LaunchedEffect(atStart) {
+        val to = if (atStart) 0f else 1f
+        if (side.value != to) side.animateTo(to, tween(520, easing = FastOutSlowInEasing))
+    }
+    Layout(
+        contents = listOf(
+            { Box(propagateMinConstraints = true) { card() } },
+            { Box(propagateMinConstraints = true) { rest() } }
+        ),
+        modifier = modifier
+    ) { (cards, rests), constraints ->
+        val w = constraints.maxWidth
+        val h = constraints.maxHeight
+        val space = gap.roundToPx()
+        val cardWidth = width(IntSize(w, h), space).coerceIn(0, w)
+        val restWidth = (w - space - cardWidth).coerceAtLeast(0)
+        val front = cards.first().measure(Constraints.fixed(cardWidth, h))
+        val back = rests.first().measure(Constraints.fixed(restWidth, h))
+        layout(w, h) {
+            back.placeRelativeWithLayer(((cardWidth + space) * (1f - side.value)).roundToInt(), 0) { swapDepth(side.value, -0.03f) }
+            front.placeRelativeWithLayer(((restWidth + space) * side.value).roundToInt(), 0, zIndex = 1f) { swapDepth(side.value, 0.02f) }
+        }
+    }
+}
+
+/** No meio do caminho um cartão chega um pouco para a frente e o outro vai para trás; parados, os dois ficam no tamanho certo. */
+private fun GraphicsLayerScope.swapDepth(side: Float, amount: Float) {
+    val scale = 1f + amount * 4f * side * (1f - side)
+    scaleX = scale
+    scaleY = scale
 }

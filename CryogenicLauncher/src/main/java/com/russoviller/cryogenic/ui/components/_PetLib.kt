@@ -99,7 +99,15 @@ fun PetModelView(
     crossFadeSeconds: Float? = null,
     /** Escala do buffer de renderização (menos pixels no rasterizador; a tela amplia). */
     renderScale: Float = 1f,
+    /** Limite de FPS quando a placa de vídeo desenha (o normal): ela aguenta o da tela sem pesar. */
+    gpuFps: Int = 60,
+    /** Camada própria por cima da janela, e onde o modelo fica nela (ver [PetPreview]). */
+    onTop: Boolean = false,
+    area: ((width: Int, height: Int) -> Triple<Int, Int, Int>)? = null,
+    /** Está atrás das janelas que pedem sossego ([CryoTheme.quiet]): parado enquanto uma delas está aberta. */
+    behindWindows: Boolean = true,
 ) {
+    val still = paused || (behindWindows && CryoTheme.quiet)
     val context = LocalContext.current
     val petController = remember {
         PetController(skin ?: context.loadDefaultSkin(arm), arm)
@@ -108,8 +116,9 @@ fun PetModelView(
         onDispose { petController.close() }
     }
 
-    LaunchedEffect(petController, maxFps, superSample, threadCap) {
+    LaunchedEffect(petController, maxFps, superSample, threadCap, gpuFps) {
         petController.setMaxFps(maxFps)
+        petController.setMaxGpuFps(gpuFps)
         superSample?.let { petController.setSuperSample(it) }
         petController.setThreadCap(threadCap)
     }
@@ -117,8 +126,8 @@ fun PetModelView(
         //mesmos tempos padrão da biblioteca, só a troca de animação muda
         crossFadeSeconds?.let { petController.setTau(0.10f, 0.15f, it, 0.35f) }
     }
-    LaunchedEffect(petController, paused) {
-        petController.setRenderingPaused(paused)
+    LaunchedEffect(petController, still) {
+        petController.setRenderingPaused(still)
     }
     LaunchedEffect(petController, skin, arm) {
         petController.setSkinDefaultable(context, skin, arm)
@@ -162,6 +171,8 @@ fun PetModelView(
         modifier = modifier.onGloballyPositioned { previewBounds = it.boundsInWindow() },
         tapReaction = tapReaction,
         dragYaw = dragYaw,
-        renderScale = renderScale
+        renderScale = renderScale,
+        onTop = onTop,
+        area = area
     )
 }

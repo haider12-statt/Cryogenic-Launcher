@@ -20,10 +20,39 @@ package com.russoviller.cryogenic.components
 
 import android.content.Context
 import com.russoviller.cryogenic.path.PathManager
+import org.apache.commons.io.FileUtils
+import java.io.File
+import java.util.concurrent.atomic.AtomicLong
 
 class UnpackComponentsTask(context: Context, val component: Components) : UnpackSingleTask(
     context = context,
     rootDir = PathManager.DIR_COMPONENTS,
     assetsDirName = component.assetsDir,
     fileDirName = component.component
-)
+) {
+    override suspend fun copyFiles(dir: File) {
+        val source = component.pack ?: return super.copyFiles(dir)
+        shared.take(
+            group = group(component),
+            others = { siblings().filter { UnpackComponentsTask(context, it).checkState() != InstallableItem.State.FINISHED }.map(::group).toSet() },
+            stillThere = { dir.list().orEmpty().isNotEmpty() },
+            onProgress = ::updateProgress
+        ) { groups, report ->
+            val pack = CryoPack(context, source)
+            val targets = groups.associateWith { g ->
+                val folder = File(rootDir, siblings().first { group(it) == g }.component)
+                FileUtils.deleteDirectory(folder)
+                val total = pack.parts.sumOf { it.groups[g] ?: 0L }.coerceAtLeast(1L); val done = AtomicLong()
+                CryoPack.Target(folder) { n -> report(g, (done.addAndGet(n.toLong()).toFloat() / total).coerceAtMost(1f)) }
+            }
+            pack.extract(pack.parts, targets)
+        }
+    }
+
+    private fun siblings() = Components.entries.filter { it.pack == component.pack }
+    private fun group(c: Components) = c.assetsDir.substringAfterLast('/')
+
+    private companion object {
+        val shared = SharedExtraction()
+    }
+}

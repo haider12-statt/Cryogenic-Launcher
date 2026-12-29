@@ -29,6 +29,7 @@ import com.russoviller.cryogenic.context.COPY_LABEL_DEVICE_CODE
 import com.russoviller.cryogenic.coroutine.Task
 import com.russoviller.cryogenic.coroutine.TaskSystem
 import com.russoviller.cryogenic.game.account.auth_server.AuthServerHelper
+import com.russoviller.cryogenic.game.account.auth_server.AuthRejection
 import com.russoviller.cryogenic.game.account.auth_server.ResponseException
 import com.russoviller.cryogenic.game.account.auth_server.data.AuthServer
 import com.russoviller.cryogenic.game.account.auth_server.getAuthServeInfo
@@ -57,11 +58,13 @@ import okhttp3.Request
 import okhttp3.Response
 import org.json.JSONObject
 import java.net.ConnectException
+import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.nio.channels.UnresolvedAddressException
 import java.util.Locale
 import java.util.Objects
 import java.util.UUID
+import javax.net.ssl.SSLException
 import kotlin.coroutines.CoroutineContext
 import io.ktor.client.plugins.ResponseException as KtorResponseException
 
@@ -318,7 +321,7 @@ fun otherLogin(
         onSuccess = onSuccess,
         onFailed = onFailed,
         onFinally = onFinally
-    ).justLogin(context, account)
+    ).justLogin(context, account, refreshOnTwoFactor = true)
 }
 
 /**
@@ -326,7 +329,7 @@ fun otherLogin(
  */
 fun Throwable.isReloginRequired(): Boolean {
     return this is CredentialsExpiredException ||
-            (this is ResponseException && statusCode == 403)
+            (this is ResponseException && isCredentialRejected)
 }
 
 fun accountErrorText(th: Throwable): AndroidStringText = when (th) {
@@ -336,8 +339,20 @@ fun accountErrorText(th: Throwable): AndroidStringText = when (th) {
     is HttpRequestTimeoutException -> androidText(R.string.error_timeout)
     is UnknownHostException, is UnresolvedAddressException -> androidText(R.string.error_network_unreachable)
     is ConnectException -> androidText(R.string.error_connection_failed)
+    is SocketTimeoutException -> androidText(R.string.error_timeout)
+    is SSLException -> androidText(R.string.cryo_auth_tls_failed)
     is KtorResponseException -> th.toLocal()
-    is ResponseException -> androidText(th.responseMessage)
+    is ResponseException -> when (th.rejection) {
+        AuthRejection.WRONG_CREDENTIALS -> androidText(
+            if (th.isElyBy) R.string.cryo_auth_ely_wrong_credentials else R.string.cryo_auth_wrong_credentials
+        )
+        AuthRejection.TWO_FACTOR -> androidText(R.string.cryo_auth_two_factor_message)
+        AuthRejection.WRONG_CODE -> androidText(R.string.cryo_auth_two_factor_wrong)
+        AuthRejection.SUSPENDED -> androidText(R.string.cryo_auth_suspended)
+        AuthRejection.TOKEN -> androidText(R.string.cryo_auth_session_expired)
+        AuthRejection.TOO_MANY_REQUESTS -> androidText(R.string.cryo_auth_too_many)
+        AuthRejection.OTHER -> androidText(th.responseMessage)
+    }
     else -> {
         Logger.error(TAG, "An unknown exception was caught!", th)
         androidText(

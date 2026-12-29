@@ -1,3 +1,22 @@
+/*
+ * Cryogenic Launcher
+ * Copyright (C) 2026 RussoViller
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/gpl-3.0.txt>.
+ *
+ * Additional terms under Section 7 of the License: see RVCLapk1.2.md, Section 3.
+ */
+
 package com.russoviller.cryogenic.ui.components
 
 import androidx.compose.ui.geometry.CornerRadius
@@ -100,7 +119,7 @@ fun Modifier.cryoChamferTile(
     }
     val liquid = cryoLiquid
     val fill = if (liquid) Brush.verticalGradient(
-        listOf(Color.White.copy(alpha = if (selected) 0.28f else 0.15f), ice.copy(alpha = if (selected) 0.16f else 0.04f), Color.White.copy(alpha = 0.05f))
+        listOf(androidx.compose.ui.graphics.lerp(CryoGlassColors.Deep, if (selected) ice else Color.White, if (selected) 0.40f else 0.24f).copy(alpha = 0.56f), CryoGlassColors.Deep.copy(alpha = if (selected) 0.46f else 0.42f), androidx.compose.ui.graphics.lerp(CryoGlassColors.Deep, ice, if (selected) 0.36f else 0.16f).copy(alpha = 0.58f))
     ) else Brush.horizontalGradient(
         listOf(ice.copy(alpha = if (selected) 0.24f else 0.10f), ice.copy(alpha = 0.02f))
     )

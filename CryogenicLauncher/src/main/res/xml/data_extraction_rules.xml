@@ -4,16 +4,11 @@
    for details.
 -->
 <data-extraction-rules>
+    <!-- The multiplayer number belongs to one device: two phones with the same one cannot be in the same room -->
     <cloud-backup>
-        <!-- TODO: Use <include> and <exclude> to control what is backed up.
-        <include .../>
-        <exclude .../>
-        -->
+        <exclude domain="file" path="net.burningtnt.terracotta/" />
     </cloud-backup>
-    <!--
     <device-transfer>
-        <include .../>
-        <exclude .../>
+        <exclude domain="file" path="net.burningtnt.terracotta/" />
     </device-transfer>
-    -->
 </data-extraction-rules>

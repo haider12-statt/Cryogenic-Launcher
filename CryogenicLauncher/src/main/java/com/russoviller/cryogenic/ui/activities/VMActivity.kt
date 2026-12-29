@@ -97,12 +97,14 @@ import com.russoviller.cryogenic.bridge.FliteTts
 import com.russoviller.cryogenic.bridge.LoggerBridge
 import com.russoviller.cryogenic.bridge.ZLBridge
 import com.russoviller.cryogenic.bridge.ZLBridgeStates
+import com.russoviller.cryogenic.bridge.ZLNativeInvoker
 import com.russoviller.cryogenic.coroutine.DataBridge
 import com.russoviller.cryogenic.game.account.Account
 import com.russoviller.cryogenic.game.input.AWTCharSender
 import com.russoviller.cryogenic.game.input.CharacterSenderStrategy
 import com.russoviller.cryogenic.game.input.LWJGLCharSender
 import com.russoviller.cryogenic.game.launch.GameLauncher
+import com.russoviller.cryogenic.game.launch.GameReturn
 import com.russoviller.cryogenic.game.launch.GameService
 import com.russoviller.cryogenic.game.launch.JvmLaunchInfo
 import com.russoviller.cryogenic.game.launch.JvmLauncher
@@ -146,6 +148,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.libsdl.app.SDLActivity
+import android.view.MotionEvent
+import com.russoviller.cryogenic.ui.control.input.TouchCharInput
 import org.libsdl.app.SDLSurface
 import org.lwjgl.glfw.CallbackBridge
 import java.io.File
@@ -478,16 +482,42 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
                 runCatching { com.russoviller.cryogenic.cmod.CmodGameHost.dispatchExit(exitCode) }
                 stopAllService()
                 if (exitCode != 0) {
+                    //pode ter sido um arquivo estragado: na próxima abertura tudo é conferido de novo
+                    com.russoviller.cryogenic.utils.file.VerifiedFiles.forgetAll()
                     val logPath = withLauncher {
                         getLogFile().absolutePath
                     }
                     showExitMessage(this@VMActivity, exitCode, isSignal, logPath)
                 } else {
-                    //重启启动器
-                    ProcessPhoenix.triggerRebirth(this@VMActivity)
+                    backToLauncher()
                 }
             }
         )
+        //desde já, e não só quando o Java liga: forçar a saída durante o carregamento também volta para o Launcher
+        ZLNativeInvoker.staticLauncher = vmViewModel.session.launcher
+
+        if (bundle.getBoolean(INTENT_RUN_GAME)) {
+            val gameDirectory = bundle.getParcelableSafely(
+                INTENT_GAME_CONFIG, LaunchConfig::class.java
+            )?.version?.let { runCatching { it.getGameDir() }.getOrNull() }
+            if (gameDirectory != null) {
+                runCatching {
+                    com.russoviller.cryogenic.gameclip.GameClipModInstaller.install(this, gameDirectory)
+                }.onFailure {
+                    android.util.Log.w("GameClip", "Could not install bundled Fabric mod", it)
+                }
+                val server = com.russoviller.cryogenic.gameclip.GameClipIpcServer(this)
+                runCatching { server.start(gameDirectory) }
+                    .onSuccess {
+                        gameClipIpcServer = server
+                        android.util.Log.i("GameClip", "Native OpenAL audio capture initialized without MediaProjection consent")
+                    }
+                    .onFailure {
+                        android.util.Log.w("GameClip", "Could not start mod control IPC", it)
+                        runCatching { server.close() }
+                    }
+            }
+        }
 
         if (bundle.getBoolean(INTENT_RUN_GAME)) {
             bundle.getParcelableSafely(INTENT_GAME_CONFIG, LaunchConfig::class.java)?.also { config ->
@@ -514,6 +544,17 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
                         runCatching { version.getGameDir() }.getOrNull()
                     )
                 }
+            }
+        }
+
+        //Visibilidade do teclado direto da janela: a View do jogo dentro do Compose nem sempre recebe
+        //os insets, e sem isso o fechamento do teclado pelo próprio teclado passava despercebido
+        if (Build.VERSION.SDK_INT >= 30) {
+            window?.decorView?.setOnApplyWindowInsetsListener { v, insets ->
+                if (SdlBridge.sdlEnabled) {
+                    SDLActivity.notifyImeVisibilityChanged(insets.isVisible(AndroidWindowInsets.Type.ime()))
+                }
+                v.onApplyWindowInsets(insets)
             }
         }
 
@@ -698,6 +739,20 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
         runCatching { com.russoviller.cryogenic.music.CryoPlayer.onForeground() }
     }
 
+    /** Fecha a tela do jogo: o Launcher está guardado embaixo dela (GameReturn), e o Android mostra ele sozinho. */
+    private fun backToLauncher() {
+        ZLNativeInvoker.returning = true
+        runCatching {
+            //sem nada embaixo (tela do jogo aberta por fora): abre o Launcher no lugar dela
+            if (isTaskRoot) startActivity(GameReturn.launcherIntent(this).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+            else finish()
+        }.onFailure {
+            ZLNativeInvoker.returning = false
+            com.russoviller.cryogenic.utils.logging.Logger.warning("VMActivity", "Could not go straight back to the launcher", it)
+            ProcessPhoenix.triggerRebirth(this)
+        }
+    }
+
     override fun onStop() {
         super.onStop()
         CallbackBridge.nativeSetWindowAttrib(LwjglGlfwKeycode.GLFW_HOVERED, 0)
@@ -705,6 +760,8 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
         com.russoviller.cryogenic.live.LiveClient.setForeground(false)
         //Música do Launcher: pausa quando o app sai da tela
         runCatching { com.russoviller.cryogenic.music.CryoPlayer.onBackground() }
+        //fechando de vez: daqui em diante a imagem do jogo seria desmontada com ele ainda desenhando, e ele cairia no meio do caminho
+        if (ZLNativeInvoker.returning) ZLNativeInvoker.holdUntilClosed()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -790,6 +847,8 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
     }
 
     override fun onDestroy() {
+        runCatching { gameClipIpcServer?.close() }
+        gameClipIpcServer = null
         //Versão Secundária: fecha junto com o jogo principal
         com.russoviller.cryogenic.game.secondary.SecondaryGame.stop()
         com.russoviller.cryogenic.game.input.GameFileDialog.detach(this)
@@ -809,11 +868,26 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
 
     private fun stopAllService() {
         stopService(Intent(this, GameService::class.java))
+        if (com.russoviller.cryogenic.terracotta.TerracottaVPNService.isRunning()) {
+            //a parada da VPN tem que ir por stopService
+            stopService(Intent(this, com.russoviller.cryogenic.terracotta.TerracottaVPNService::class.java))
+        }
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        //tocou no jogo com o teclado aberto: o cursor pode ter ido para outro lugar, e a palavra em montagem não vale mais
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            TouchCharInput.forgetTyped()
+            if (SDLActivity.isUsingSDLTextEdit()) SDLActivity.forgetTypedText()
+        }
+        return super.dispatchTouchEvent(event)
     }
 
     @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (!vmViewModel.keyHandle) return super.dispatchKeyEvent(event)
+        //digitando num campo do Launcher por cima do jogo: as teclas do teclado (apagar, enter...) são do campo, e não do jogo
+        if (com.russoviller.cryogenic.ui.control.input.TypedText.launcherIsTyping(this)) return super.dispatchKeyEvent(event)
 
         val isPressed = event.action == KeyEvent.ACTION_DOWN
 
@@ -892,6 +966,8 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
     }
 
     /** 游戏渲染用的 native Surface，保留引用供系统降档后重新发起刷新率请求 */
+    private var gameClipIpcServer: com.russoviller.cryogenic.gameclip.GameClipIpcServer? = null
+
     private var gameSurface: Surface? = null
 
     /** 已请求的目标刷新率，0 表示未请求；DisplayListener 据此判断系统是否中途降档 */
@@ -1241,6 +1317,7 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
             //Ajuste de posição das sobreposições (por cima de tudo enquanto aberto)
             com.russoviller.cryogenic.streamer.StreamOverlayEditor(modifier = Modifier.fillMaxSize())
             com.russoviller.cryogenic.streamer.StreamExtrasEditor(modifier = Modifier.fillMaxSize())
+            com.russoviller.cryogenic.streamer.StreamFormatEditorHost(modifier = Modifier.fillMaxSize())
 
             //Erro de modo gráfico do Minecraft 26.x (substitui a caixa padrão)
             com.russoviller.cryogenic.ui.screens.game.CryoGraphicsErrorOverlay(modifier = Modifier.fillMaxSize())
@@ -1269,7 +1346,7 @@ fun runGame(
         putExtra(INTENT_RUN_GAME, true)
         putExtra(INTENT_GAME_CONFIG, LaunchConfig(version, account))
     }
-    context.startActivity(intent)
+    GameReturn.openGame(context, intent)
 }
 
 /**

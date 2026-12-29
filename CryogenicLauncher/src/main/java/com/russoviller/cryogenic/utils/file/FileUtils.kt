@@ -33,7 +33,6 @@ import okio.buffer
 import okio.sink
 import okio.source
 import org.apache.commons.codec.binary.Hex
-import org.apache.commons.codec.digest.DigestUtils
 import org.apache.commons.compress.archivers.sevenz.SevenZFile
 import org.apache.commons.compress.archivers.zip.ZipArchiveEntry
 import org.apache.commons.io.IOUtils
@@ -57,9 +56,13 @@ fun compareSHA1(file: File, sourceSHA: String?, default: Boolean = false): Boole
     if (!file.exists()) return false //文件不存在
 
     val computedSHA = runCatching {
+        //o DigestUtils lia de 1 em 1 KB: em arquivo grande, a maior parte do tempo era só chamada de leitura
+        val digest = MessageDigest.getInstance("SHA-1")
         FileInputStream(file).use { fis ->
-            String(Hex.encodeHex(DigestUtils.sha1(fis)))
+            val buffer = ByteArray(file.length().coerceIn(4L * 1024, 256L * 1024).toInt())
+            while (true) { val n = fis.read(buffer); if (n < 0) break; digest.update(buffer, 0, n) }
         }
+        String(Hex.encodeHex(digest.digest()))
     }.getOrElse { e ->
         Logger.info(TAG, "An exception occurred while reading, returning the default value.", e)
         return default

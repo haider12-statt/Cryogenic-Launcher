@@ -136,7 +136,11 @@ class ZLApplication : Application(), SingletonImageLoader.Factory {
         if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
             runCatching { SingletonImageLoader.get(this).memoryCache?.clear() }
             com.russoviller.cryogenic.ui.components.CryoArtCache.clear()
+            com.russoviller.cryogenic.ui.components.CryoBackdrop.trim()
             com.russoviller.cryogenic.ui.screens.content.elements.WallpaperImageLoader.clearMemory()
+            com.russoviller.cryogenic.ui.screens.content.home.clearWallpaperThumbs()
+            com.russoviller.cryogenic.ui.screens.content.download.schematics.SchemImageLoader.clearMemory()
+            com.russoviller.cryogenic.ui.screens.content.download.schematics.SchemNetImages.clearMemory()
         }
     }
 

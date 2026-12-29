@@ -1,3 +1,22 @@
+/*
+ * Cryogenic Launcher
+ * Copyright (C) 2026 RussoViller
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/gpl-3.0.txt>.
+ *
+ * Additional terms under Section 7 of the License: see RVCLapk1.2.md, Section 3.
+ */
+
 package com.russoviller.cryogenic.cmod
 
 import android.app.Activity
@@ -62,7 +81,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
+import com.russoviller.cryogenic.ui.components.CryoDialog as Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.russoviller.cryogenic.R
 import com.russoviller.cryogenic.cmod.api.CryoModApi
@@ -91,8 +110,7 @@ import kotlinx.coroutines.launch
 fun LauncherExtrasSettingsScreen(
     key: NestedNavKey.Settings,
     settingsScreenKey: TitledNavKey?,
-    mainScreenKey: TitledNavKey?,
-    submitError: (com.russoviller.cryogenic.viewmodel.ErrorViewModel.ThrowableMessage) -> Unit = {}
+    mainScreenKey: TitledNavKey?
 ) {
     BaseScreen(
         Triple(key, mainScreenKey, false),
@@ -121,15 +139,9 @@ fun LauncherExtrasSettingsScreen(
                 )
                 if (open) LauncherModsDialog(onDismiss = { open = false })
             }
-            //Estúdio de temas, Modo descanso e Wallpaper principal (vieram de Aparência)
-            AnimatedItem { ctx ->
-                com.russoviller.cryogenic.ui.screens.content.settings.ThemeStudioBlock(modifier = Modifier.animated(ctx))
-            }
+            //o Estúdio de temas e o Wallpaper principal ficam na tela inicial
             AnimatedItem { ctx ->
                 com.russoviller.cryogenic.ui.screens.content.settings.IdleModeBlock(modifier = Modifier.animated(ctx))
-            }
-            AnimatedItem { ctx ->
-                com.russoviller.cryogenic.ui.screens.content.settings.WallpaperBlock(modifier = Modifier.animated(ctx), submitError = submitError)
             }
             AnimatedItem { ctx ->
                 com.russoviller.cryogenic.ui.screens.content.settings.LiquidGlassBlock(modifier = Modifier.animated(ctx))
@@ -496,6 +508,8 @@ internal fun LauncherModsContent(
                     ModChip(text = stringResource(status.text), selected = true, color = status.color)
                     if (info.hasLauncherSide) ModChip(text = stringResource(R.string.cryo_cmods_cap_launcher), selected = false)
                     if (info.hasGameSide) ModChip(text = stringResource(R.string.cryo_cmods_cap_game), selected = false)
+                    if (info.hasClientSide) ModChip(text = stringResource(R.string.cryo_cmods_cap_client), selected = false)
+                    if (info.hasMenu) ModChip(text = stringResource(R.string.cryo_cmods_cap_menu), selected = false)
                     if (info.jvmArgs.isNotEmpty()) ModChip(text = stringResource(R.string.cryo_cmods_cap_jvm), selected = false)
                     if (info.gameArgs.isNotEmpty()) ModChip(text = stringResource(R.string.cryo_cmods_cap_args), selected = false)
                 }
@@ -634,6 +648,8 @@ internal fun LauncherModsContent(
                     }
                 }
                 if (info.hasGameSide) NoteBox(stringResource(R.string.cryo_cmods_game_note))
+                if (info.hasClientSide) NoteBox(stringResource(R.string.cryo_cmods_client_note))
+                if (info.hasMenu) NoteBox(stringResource(R.string.cryo_cmods_menu_note))
                 if (info.jvmArgs.isNotEmpty() || info.gameArgs.isNotEmpty()) {
                     NoteBox(stringResource(R.string.cryo_cmods_args_note, (info.jvmArgs + info.gameArgs).joinToString(" ")), mono = true)
                 }

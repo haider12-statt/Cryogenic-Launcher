@@ -1,3 +1,22 @@
+/*
+ * Cryogenic Launcher
+ * Copyright (C) 2026 RussoViller
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/gpl-3.0.txt>.
+ *
+ * Additional terms under Section 7 of the License: see RVCLapk1.2.md, Section 3.
+ */
+
 package com.russoviller.cryogenic.live
 
 import android.Manifest
@@ -6,7 +25,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.media.projection.MediaProjectionConfig
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
@@ -23,6 +41,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import com.russoviller.cryogenic.R
+import com.russoviller.cryogenic.extras.CryoWallpaperLibrary
+import com.russoviller.cryogenic.streamer.StreamExtrasStore
 import java.io.File
 
 /** Configuração da live em Compose state (um por processo), sempre gravada no arquivo compartilhado. */
@@ -50,26 +70,65 @@ object LiveConfigStore {
         LiveClient.configChanged()
     }
 
-    /** Copia o PNG escolhido para a pasta privada da live (reduzido para no máximo 1920 px). */
-    fun importPrivacyImage(context: Context, uri: Uri): String? = runCatching {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-        var sample = 1
-        while (bounds.outWidth / sample > 3840 || bounds.outHeight / sample > 3840) sample *= 2
-        val bitmap = context.contentResolver.openInputStream(uri)?.use {
-            BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
-        } ?: return null
-        val scale = minOf(1f, 1920f / maxOf(bitmap.width, bitmap.height))
-        val scaled = if (scale < 1f) Bitmap.createScaledBitmap(bitmap, (bitmap.width * scale).toInt().coerceAtLeast(1), (bitmap.height * scale).toInt().coerceAtLeast(1), true) else bitmap
+    /**
+     * Copia a imagem (PNG, JPG ou GIF) ou o vídeo escolhido para a pasta privada da live. O GIF e o vídeo ficam como vieram; o resto vira
+     * PNG de até 1920 px. null = não deu para abrir.
+     */
+    fun importLockImage(context: Context, uri: Uri): String? {
         val dir = File(context.filesDir, "live").apply { mkdirs() }
-        dir.listFiles()?.filter { it.name.startsWith("privacy_") }?.forEach { it.delete() }
-        val out = File(dir, "privacy_${System.currentTimeMillis()}.png")
-        out.outputStream().use { scaled.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        if (scaled !== bitmap) scaled.recycle()
-        bitmap.recycle()
-        out.absolutePath
-    }.getOrNull()
+        val name = "$LOCK_FILE${System.currentTimeMillis()}"
+        return runCatching {
+            if (isVideo(context, uri)) File(dir, "$name.mp4").takeIf { copyVideo(context, uri, it) }
+            else if (StreamExtrasStore.isGif(context, uri)) File(dir, "$name.gif").takeIf { StreamExtrasStore.copyGif(context, uri, it) }
+            else StreamExtrasStore.decodeScaled(context, uri, MAX_LOCK_SIDE)?.let { bitmap ->
+                File(dir, "$name.png").takeIf { out -> out.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) } }.also { bitmap.recycle() }
+            }
+        }.getOrNull()?.absolutePath
+    }
+
+    /** Pelo tipo que o Android informa ou pelo começo do arquivo (MP4 mandado por um gerenciador sem tipo). */
+    private fun isVideo(context: Context, uri: Uri): Boolean {
+        if (context.contentResolver.getType(uri)?.startsWith("video/", ignoreCase = true) == true) return true
+        return runCatching {
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                val head = ByteArray(8)
+                input.read(head) == 8 && String(head, 4, 4, Charsets.US_ASCII) == "ftyp"
+            }
+        }.getOrNull() == true
+    }
+
+    /** false = grande demais, sem espaço, ou um arquivo sem imagem que dê para abrir. */
+    private fun copyVideo(context: Context, uri: Uri, file: File): Boolean {
+        val ok = runCatching {
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                file.outputStream().use { out ->
+                    val buffer = ByteArray(256 * 1024); var total = 0L
+                    while (true) {
+                        val n = input.read(buffer); if (n < 0) break
+                        total += n
+                        if (total > MAX_VIDEO_BYTES) throw java.io.IOException("Video too large")
+                        out.write(buffer, 0, n)
+                    }
+                }
+                lockFrame(file.absolutePath, 64) != null
+            } ?: false
+        }.getOrDefault(false)
+        if (!ok) file.delete()
+        return ok
+    }
+
+    /** Um quadro do vídeo, para mostrar nos cartões. */
+    fun lockFrame(path: String, side: Int): Bitmap? = CryoWallpaperLibrary.decodeThumb(File(path), video = true, maxSide = side)
+
+    /** Troca (ou tira, com vazio) a imagem de uma tela de bloqueio e apaga os arquivos que nenhuma delas usa mais. */
+    fun setLockImage(context: Context, screen: LiveLock, path: String) {
+        update(context) { it.withLockImage(screen, path) }
+        val used = LiveLock.entries.map { config.lockImage(it) }
+        File(context.filesDir, "live").listFiles()?.filter { it.name.startsWith(LOCK_FILE) && it.absolutePath !in used }?.forEach { it.delete() }
+    }
+    private const val LOCK_FILE = "privacy_"
+    private const val MAX_LOCK_SIDE = 1920
+    private const val MAX_VIDEO_BYTES = 500L * 1024 * 1024
 
     fun canDrawOverlays(context: Context): Boolean = Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(context)
 

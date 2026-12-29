@@ -1,3 +1,22 @@
+/*
+ * Cryogenic Launcher
+ * Copyright (C) 2026 RussoViller
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/gpl-3.0.txt>.
+ *
+ * Additional terms under Section 7 of the License: see RVCLapk1.2.md, Section 3.
+ */
+
 package com.russoviller.cryogenic.ui.components
 
 import androidx.compose.animation.core.animateDpAsState
@@ -50,21 +69,7 @@ private val tileShape = RoundedCornerShape(18.dp)
 /** Fundo dos cartões dos painéis. */
 @Composable
 fun Modifier.cryoTile(active: Boolean = false, accent: Color = CryoGlassColors.Ice): Modifier {
-    if (cryoLiquid) {
-        //Liquid Glass: vidro claro com brilho em cima e aro branco
-        return this
-            .clip(tileShape)
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        Color.White.copy(alpha = if (active) 0.26f else 0.14f),
-                        accent.copy(alpha = if (active) 0.20f else 0.05f),
-                        Color.White.copy(alpha = 0.05f)
-                    )
-                )
-            )
-            .border(if (active) 1.5.dp else 1.dp, cryoLiquidRim(if (active) 1.1f else 0.7f), tileShape)
-    }
+    if (cryoLiquid) return this.cryoGlassTile(18.dp, active, if (accent == CryoGlassColors.Ice) Color.Unspecified else accent)
     return this
         .clip(tileShape)
         .background(
@@ -87,7 +92,10 @@ fun Modifier.cryoTile(active: Boolean = false, accent: Color = CryoGlassColors.I
 
 /** Título de seção: texto pequeno espaçado com linha de destaque. */
 @Composable
-fun CryoSectionHeader(text: String, modifier: Modifier = Modifier) {
+fun CryoSectionHeader(text: String, modifier: Modifier = Modifier) = CryoSectionHeader(text, CryoGlassColors.Ice, modifier)
+
+@Composable
+fun CryoSectionHeader(text: String, color: Color, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -99,13 +107,13 @@ fun CryoSectionHeader(text: String, modifier: Modifier = Modifier) {
             text = text.uppercase(),
             style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace, letterSpacing = 2.sp, shadow = null),
             fontWeight = FontWeight.Bold,
-            color = CryoGlassColors.Ice
+            color = color
         )
         Box(
             modifier = Modifier
                 .weight(1f)
                 .height(1.dp)
-                .background(Brush.horizontalGradient(listOf(CryoGlassColors.Ice.copy(alpha = 0.5f), Color.Transparent)))
+                .background(Brush.horizontalGradient(listOf(color.copy(alpha = 0.5f), Color.Transparent)))
         )
     }
 }
